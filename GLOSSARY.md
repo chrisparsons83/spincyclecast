@@ -39,3 +39,29 @@ _Avoid_: reading, data point, tick
 **Telemetry Source**:
 Where a ride's live telemetry comes from: the bike and HR Strap, a simulated ride, or a replay of a recorded ride.
 _Avoid_: mock, feed, provider
+
+## Training
+
+**Free Ride**:
+A ride with no targets: telemetry is recorded and shown, and it counts toward the rider's fitness history, but it never changes a Workout Level.
+_Avoid_: just ride, open ride, manual mode
+
+**Workout**:
+A generated ride made of timed steps, each with an intensity target the rider tries to hold.
+_Avoid_: program, session, class
+
+**Workout Family**:
+The kind of Workout: Endurance, Intervals, Hills or Variance.
+_Avoid_: workout type, category, zone
+
+**Workout Level**:
+How hard the rider's next Intervals, Hills or Variance Workout is, on a 1–10 scale kept separately for each of those families; Endurance has none.
+_Avoid_: difficulty, tier, stage
+
+**Fitness Baseline**:
+The rider's current estimated sustainable power, which every watt target is scaled from; it rises on new evidence and falls only after a gap or a manual edit.
+_Avoid_: FTP (except when the rider enters one manually), threshold, zFTP
+
+**Watts at Target HR**:
+The average power a rider holds while their heart rate sits in their Endurance HR band, recorded per Endurance ride as its measure of progress.
+_Avoid_: efficiency, aerobic score, power-to-HR
