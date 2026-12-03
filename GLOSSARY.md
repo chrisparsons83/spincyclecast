@@ -26,6 +26,14 @@ _Avoid_: dashboard, phone overlay
 The ordered set of YouTube videos chosen before a ride to play on the TV for its duration.
 _Avoid_: playlist (except for the YouTube playlist that carries it), lineup
 
+**Fallback Channel**:
+A live channel the rider has chosen to end every Ride Queue with, so the TV keeps playing if the chosen videos run out before the ride does.
+_Avoid_: backup stream, default channel, filler
+
+**Watch Progress**:
+How far into a YouTube video the rider has got, as seen by the app during rides; a video is watched once nearly all of it has played.
+_Avoid_: watch history, viewed, seen
+
 ## Telemetry
 
 **HR Strap**:
