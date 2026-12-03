@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE (throwaway): TV Telemetry Overlay layouts</title>
+<!--
+  PROTOTYPE, throwaway. Answers the ticket "How should the TV screen split video and the telemetry sidebar?"
+  Four overlay layouts, switchable with ?variant=A|B|C|D, the floating bar, or the ← → keys.
+  Constraint from the Onn test (ADR 0001): YouTube's TV app plays full-screen and the Telemetry Overlay
+  draws ON TOP; the video can't be shrunk to sit beside it. The stage is 1920×1080 px, the Onn's UI
+  resolution. Android TV runs at xhdpi there, so 1 dp = 2 px: the probe's 28 sp text is 56 px here.
+  Telemetry is simulated (Steady Watts 125 W). Nothing is persisted.
+-->
+<style>
+  :root { --bg:#111; --ui:#1d1f24; --line:#33363d; --fg:#e8e8e8; --dim:#9aa0a6; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0b0b0c; color:var(--fg); font:14px/1.4 system-ui, sans-serif; }
+  #controls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding:10px 16px; background:var(--ui); border-bottom:1px solid var(--line); }
+  #controls label { display:flex; gap:6px; align-items:center; color:var(--dim); }
+  #controls select, #controls input[type=range] { background:#2a2d33; color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:3px 6px; }
+  #controls .tag { background:#7a2f2f; color:#fff; padding:2px 8px; border-radius:3px; font-weight:600; letter-spacing:.04em; }
+  #wrap { display:flex; justify-content:center; align-items:flex-start; padding:16px; min-height:calc(100vh - 60px); }
+  #tv { position:relative; background:#000; border:10px solid #050505; border-radius:6px; box-shadow:0 0 0 2px #222, 0 20px 60px #000; overflow:hidden; }
+  #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; overflow:hidden; font-family:Roboto, "Google Sans", system-ui, sans-serif; }
+  #video { position:absolute; inset:0; }
+  #overlay { position:absolute; inset:0; pointer-events:none; }
+  #captions { position:absolute; left:50%; bottom:90px; transform:translateX(-50%); background:rgba(8,8,8,.75); color:#fff; font-size:44px; padding:4px 14px; display:none; white-space:nowrap; }
+  #notes { max-width:1100px; margin:0 auto 90px; padding:0 16px; color:var(--dim); }
+  #notes b { color:var(--fg); }
+  /* switcher: deliberately not part of the design under test */
+  #switcher { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); display:flex; gap:10px; align-items:center; background:#fff; color:#000; border-radius:999px; padding:6px 10px; box-shadow:0 6px 24px rgba(0,0,0,.6); z-index:99; font-weight:600; }
+  #switcher button { border:0; background:#000; color:#fff; border-radius:999px; width:32px; height:32px; font-size:16px; cursor:pointer; }
+  #switcher span { min-width:300px; text-align:center; }
+
+  /* shared overlay bits (sizes in stage px; 2 px = 1 dp) */
+  .tnum { font-variant-numeric:tabular-nums; }
+  .glass { background:rgba(10,12,16,.72); color:#fff; }
+  .lbl { font-size:24px; color:#b8bec7; letter-spacing:.06em; text-transform:uppercase; }
+  .under { color:#5ec8ff; } .in { color:#7dff9a; } .over { color:#ffb347; } .none { color:#fff; }
+  .arrow { font-size:.6em; vertical-align:.25em; margin-left:.12em; }
+</style>
+</head>
+<body>
+<div id="controls">
+  <span class="tag">PROTOTYPE</span>
+  <label>Ride <select id="mode">
+    <option value="intervals">Intervals · Workout · 45 min</option>
+    <option value="endurance">Endurance · Workout · 60 min</option>
+    <option value="free">Free Ride · 45 min planned</option>
+  </select></label>
+  <label>Video <select id="bg">
+    <option value="chess">Chess stream (board left, facecam top-right)</option>
+    <option value="podcast">Podcast (two hosts, lower-third)</option>
+    <option value="biathlon">Biathlon (scoreboard top-left, ticker bottom)</option>
+  </select></label>
+  <label>Ride time <input id="scrub" type="range" min="0" max="2700" value="900" style="width:260px"><span id="scrubv" class="tnum"></span></label>
+  <label>Speed <select id="speed"><option value="0">paused</option><option value="1" selected>1×</option><option value="10">10×</option><option value="60">60×</option></select></label>
+  <label title="Shrinks the TV to roughly how big it looks from the saddle">From the bike <input id="dist" type="range" min="20" max="100" value="100"></label>
+  <label><input id="showov" type="checkbox" checked> Overlay (H)</label>
+  <label><input id="caps" type="checkbox"> YouTube captions</label>
+</div>
+
+<div id="wrap"><div id="tv"><div id="stage">
+  <div id="video"></div>
+  <div id="captions">…and that's why the knight on f5 is so strong here</div>
+  <div id="overlay"></div>
+</div></div></div>
+
+<div id="notes">
+  <p><b>What to react to:</b> legibility with "From the bike" dragged down to how big the TV looks from the saddle; what each layout hides on each kind of video; whether you can tell at a glance <i>am I on target, and how long is left in this step</i>; and what's missing or surplus.</p>
+  <p><b>Variants:</b> A is the probe's 18% right strip, filled in. B is a bottom band built around the JRNY-style step profile. C is a small top-right card: only the target question. D is two small corner pieces, with a coloured edge as a peripheral on-target cue.</p>
+</div>
+
+<div id="switcher"><button id="prev">←</button><span id="vlabel"></span><button id="next">→</button></div>
+
+<script>
+// ---------- ride model (simulated) ----------
+const STEADY = 125;            // Steady Watts
+const HR_BAND = [120, 130];    // Endurance HR band
+function workout(mode) {
+  const s = [];
+  const add = (name, min, pct) => s.push({ name, dur: Math.round(min * 60), pct });
+  if (mode === 'free') return { steps: [], total: 45 * 60 };
+  add('Warm-up', 8/3, 55); add('Warm-up', 8/3, 65); add('Warm-up', 8/3, 75);
+  if (mode === 'intervals') {
+    for (let i = 1; i <= 6; i++) { add(`Interval ${i} of 6`, 3, 110); add('Recover', 2, 60); }
+    add('Steady', 2, 75);
+  } else {
+    add('Endurance', 47, 100);
+  }
+  add('Cool-down', 5, 50);
+  let t = 0; s.forEach(x => { x.start = t; t += x.dur; });
+  return { steps: s, total: t };
+}
+const zoneColor = p => p < 65 ? '#3d7bff' : p < 85 ? '#2bb5a0' : p < 100 ? '#e8c43a' : p < 110 ? '#ff8a2b' : '#ff4b3a';
+
+function stateAt(W, t) {
+  const step = W.steps.find(x => t >= x.start && t < x.start + x.dur) || null;
+  const target = step ? Math.round(STEADY * step.pct / 100) : null;
+  // rider wobbles around the target, sags late in hard steps
+  const sag = step && step.pct >= 110 ? Math.max(0, (t - step.start) / step.dur - .6) * 40 : 0;
+  const base = target ?? 120;
+  const watts = Math.max(0, Math.round(base + 9 * Math.sin(t / 37) + 5 * Math.sin(t / 7.3) + 3 * Math.sin(t * 1.7) - sag));
+  // HR: lagged response to watts (integrate from 0 so scrubbing is consistent)
+  let hr = 88;
+  for (let u = 0; u <= t; u += 5) {
+    const st = W.steps.find(x => u >= x.start && u < x.start + x.dur);
+    const w = st ? STEADY * st.pct / 100 : 120;
+    hr += ((68 + .47 * w) - hr) * (5 / 35);
+  }
+  hr = Math.round(hr + 1.5 * Math.sin(t / 11));
+  const cad = Math.round(86 + 4 * Math.sin(t / 23) - sag / 4);
+  const hint = target ? Math.round(21 + .139 * target) : null;               // rough watts→resistance at ~85 rpm
+  const res = Math.round(21 + .139 * base + (Math.sin(t / 90) > .3 ? 1 : 0));
+  const band = target ? [Math.round(target * .95), Math.round(target * 1.05)] : null;
+  const status = !band ? 'none' : watts < band[0] ? 'under' : watts > band[1] ? 'over' : 'in';
+  const idx = step ? W.steps.indexOf(step) : -1;
+  const next = idx >= 0 ? W.steps[idx + 1] || null : null;
+  return { t, step, idx, next, target, band, watts, hr, cad, res, hint, status,
+           stepLeft: step ? step.start + step.dur - t : null, left: W.total - t, kcal: Math.round(t * 120 / 1000) };
+}
+const mmss = s => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, '0')}`; };
+const arrow = st => st === 'under' ? '<span class="arrow">▲</span>' : st === 'over' ? '<span class="arrow">▼</span>' : '';
+const hrCls = (S, mode) => mode !== 'endurance' ? 'none' : S.hr < HR_BAND[0] ? 'under' : S.hr > HR_BAND[1] ? 'over' : 'in';
+
+function profileSVG(W, t, w, h, opts = {}) {
+  if (!W.steps.length) {
+    const x = w * t / W.total;
+    return `<svg width="${w}" height="${h}"><rect x="0" y="${h*.55}" width="${w}" height="${h*.45}" fill="#555" opacity=".6"/>
+      <rect x="0" y="${h*.55}" width="${x}" height="${h*.45}" fill="#aaa"/></svg>`;
+  }
+  let out = '';
+  W.steps.forEach(s => {
+    const x = w * s.start / W.total, sw = w * s.dur / W.total, sh = h * Math.min(1, s.pct / 120);
+    const done = t >= s.start + s.dur;
+    out += `<rect x="${x + .5}" y="${h - sh}" width="${Math.max(1, sw - 1)}" height="${sh}" fill="${zoneColor(s.pct)}" opacity="${done ? .35 : .95}"/>`;
+  });
+  const cx = w * t / W.total;
+  out += `<rect x="${cx - 2}" y="0" width="4" height="${h}" fill="#fff"/>`;
+  return `<svg width="${w}" height="${h}">${out}</svg>`;
+}
+
+// ---------- variants ----------
+const V = {};
+V.A = { name: 'Right strip (18%)', render(S, W, mode) {
+  const w = 346;
+  const stepBlock = S.step ? `
+    <div class="lbl">${S.step.name}</div>
+    <div class="tnum" style="font-size:96px;font-weight:700;line-height:1">${mmss(S.stepLeft)}</div>
+    <div style="font-size:26px;color:#b8bec7;margin-top:4px">${S.next ? `next: ${S.next.name.replace(/ \d+ of \d+/, '')} ${Math.round(STEADY*S.next.pct/100)} W` : 'last step'}</div>`
+    : `<div class="lbl">Free Ride</div><div class="tnum" style="font-size:96px;font-weight:700;line-height:1">${mmss(S.t)}</div>`;
+  return `<div class="glass" style="position:absolute;right:0;top:0;bottom:0;width:${w}px;padding:36px 30px;display:flex;flex-direction:column;gap:30px">
+    <div>${stepBlock}</div>
+    <div>
+      <div class="lbl">Watts${S.band ? ` · target ${S.band[0]}–${S.band[1]}` : ''}</div>
+      <div class="tnum ${S.status}" style="font-size:112px;font-weight:800;line-height:1;white-space:nowrap">${S.watts}${arrow(S.status)}</div>
+    </div>
+    ${S.hint ? `<div style="font-size:30px;line-height:1.3">Resistance <b>${S.hint-2}–${S.hint+2}</b> · at <b>${S.res}</b><br>Cadence <b>80–90</b> rpm</div>` : ''}
+    <div style="display:flex;gap:28px">
+      <div><div class="lbl">RPM</div><div class="tnum" style="font-size:64px;font-weight:700">${S.cad}</div></div>
+      <div><div class="lbl">HR${mode==='endurance'?' 120–130':''}</div><div class="tnum ${hrCls(S,mode)}" style="font-size:64px;font-weight:700">${S.hr}</div></div>
+    </div>
+    ${S.hint ? '' : `<div><div class="lbl">Resistance</div><div class="tnum" style="font-size:64px;font-weight:700">${S.res}</div></div>`}
+    <div style="margin-top:auto">
+      ${profileSVG(W, S.t, w - 60, 70)}
+      <div class="tnum" style="display:flex;justify-content:space-between;font-size:28px;margin-top:8px"><span>${mmss(S.t)}</span><span style="color:#b8bec7">−${mmss(S.left)}</span></div>
+    </div>
+  </div>`;
+}};
+
+V.B = { name: 'Bottom band + step profile', render(S, W, mode) {
+  const cell = (lbl, val, cls = 'none', big = 64) => `<div style="min-width:150px"><div class="lbl">${lbl}</div><div class="tnum ${cls}" style="font-size:${big}px;font-weight:700;line-height:1.05">${val}</div></div>`;
+  return `<div class="glass" style="position:absolute;left:0;right:0;bottom:0;padding:20px 48px 28px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;align-items:flex-end;gap:48px">
+      ${S.step ? cell(S.step.name, mmss(S.stepLeft), 'none', 80) : cell('Free Ride', mmss(S.t), 'none', 80)}
+      ${cell(S.band ? `Watts · ${S.band[0]}–${S.band[1]}` : 'Watts', S.watts + arrow(S.status), S.status, 96)}
+      ${S.hint ? cell('Resistance', `${S.hint-2}–${S.hint+2} <span style="font-size:36px;color:#b8bec7">at ${S.res}</span>`) : cell('Resistance', S.res)}
+      ${cell('RPM', S.cad)}
+      ${cell(mode==='endurance' ? 'HR · 120–130' : 'HR', S.hr, hrCls(S, mode))}
+      <div style="margin-left:auto;text-align:right">${cell('Ride left', mmss(S.left), 'none', 64)}</div>
+    </div>
+    ${profileSVG(W, S.t, 1824, 56)}
+  </div>`;
+}};
+
+V.C = { name: 'Corner card (target only)', render(S, W, mode) {
+  const top = 40, right = 40, w = 440;
+  let gauge = '';
+  if (S.band) {
+    // horizontal band gauge: target band in the middle, a dot for watts
+    const lo = S.target * .75, hi = S.target * 1.25, X = v => Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * (w - 60);
+    gauge = `<svg width="${w-60}" height="34" style="margin-top:10px">
+      <rect x="0" y="12" width="${w-60}" height="10" rx="5" fill="#ffffff30"/>
+      <rect x="${X(S.band[0])}" y="8" width="${X(S.band[1]) - X(S.band[0])}" height="18" rx="4" fill="#7dff9a90"/>
+      <circle cx="${X(S.watts)}" cy="17" r="15" fill="#fff"/></svg>`;
+  }
+  return `<div class="glass" style="position:absolute;top:${top}px;right:${right}px;width:${w}px;padding:24px 30px;border-radius:20px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline">
+      <div class="lbl">${S.step ? S.step.name : 'Free Ride'}</div>
+      <div class="tnum" style="font-size:44px;font-weight:700">${S.step ? mmss(S.stepLeft) : mmss(S.t)}</div>
+    </div>
+    <div style="display:flex;align-items:baseline;gap:16px">
+      <div class="tnum ${S.status}" style="font-size:120px;font-weight:800;line-height:1">${S.watts}</div>
+      <div style="font-size:34px;color:#b8bec7;white-space:nowrap">${S.band ? `/ ${S.target} W` : "W"}</div>
+    </div>
+    ${gauge}
+    <div class="tnum" style="display:flex;justify-content:space-between;font-size:30px;margin-top:12px;color:#d6dae0">
+      <span>${S.hint ? `R ${S.hint}±2` : `R ${S.res}`}</span><span>${S.cad} rpm</span><span class="${hrCls(S,mode)}">♥ ${S.hr}</span>
+    </div>
+    <div class="tnum" style="font-size:26px;color:#9aa0a6;margin-top:6px;text-align:right">ride −${mmss(S.left)}</div>
+  </div>`;
+}};
+
+V.D = { name: 'Split corners + edge cue', render(S, W, mode) {
+  const edgeCol = { under: '#5ec8ff', in: '#7dff9a00', over: '#ffb347', none: '#0000' }[S.status];
+  return `
+  <div style="position:absolute;top:0;bottom:0;right:0;width:22px;background:linear-gradient(to left, ${edgeCol}, transparent)"></div>
+  <div style="position:absolute;top:0;bottom:0;left:0;width:22px;background:linear-gradient(to right, ${edgeCol}, transparent)"></div>
+  <div class="glass" style="position:absolute;top:36px;left:44px;padding:16px 26px;border-radius:16px;display:flex;gap:30px;align-items:center">
+    <div><div class="lbl">${S.step ? S.step.name : 'Free Ride'}</div><div class="tnum" style="font-size:72px;font-weight:700;line-height:1">${S.step ? mmss(S.stepLeft) : mmss(S.t)}</div></div>
+    ${S.step ? `<div>${profileSVG(W, S.t, 300, 64)}<div class="tnum" style="font-size:24px;color:#b8bec7;text-align:right">ride −${mmss(S.left)}</div></div>` : ''}
+  </div>
+  <div class="glass" style="position:absolute;bottom:36px;right:44px;padding:16px 26px;border-radius:16px;display:flex;gap:34px;align-items:flex-end">
+    <div><div class="lbl">${S.band ? `${S.band[0]}–${S.band[1]} W` : 'Watts'}</div><div class="tnum ${S.status}" style="font-size:104px;font-weight:800;line-height:1">${S.watts}${arrow(S.status)}</div></div>
+    <div style="font-size:30px;line-height:1.35" class="tnum">
+      <div>${S.hint ? `R <b>${S.hint-2}–${S.hint+2}</b> <span style="color:#9aa0a6">at ${S.res}</span>` : `R <b>${S.res}</b>`}</div>
+      <div><b>${S.cad}</b> rpm</div>
+      <div class="${hrCls(S,mode)}">♥ <b>${S.hr}</b>${mode==='endurance' ? ' <span style="color:#9aa0a6">120–130</span>' : ''}</div>
+    </div>
+  </div>`;
+}};
+
+// ---------- fake video backgrounds ----------
+function videoBG(kind) {
+  if (kind === 'chess') {
+    let sq = ''; for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++)
+      sq += `<div style="background:${(r + c) % 2 ? '#7a9a5a' : '#eeeed2'}"></div>`;
+    return `<div style="position:absolute;inset:0;background:#1b1d22"></div>
+      <div style="position:absolute;left:180px;top:90px;width:900px;height:900px;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr)">${sq}</div>
+      <div style="position:absolute;left:1120px;top:120px;width:560px;height:520px;background:#2a2e36;color:#9aa0a6;font-size:34px;padding:24px">Engine lines<br>+0.8 Nf5 Bxf5 exf5<br>+0.6 Qd2 …<br><br>Move list…</div>
+      <div style="position:absolute;right:40px;top:40px;width:420px;height:300px;background:linear-gradient(135deg,#6b4f3f,#2f2520);border:4px solid #000;color:#ddd;font-size:28px;display:flex;align-items:flex-end;padding:12px">facecam</div>`;
+  }
+  if (kind === 'podcast') {
+    return `<div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 40%,#4a3a2e,#141010)"></div>
+      <div style="position:absolute;left:330px;top:200px;width:520px;height:720px;border-radius:260px 260px 40px 40px;background:#6d5446"></div>
+      <div style="position:absolute;left:1070px;top:220px;width:520px;height:700px;border-radius:260px 260px 40px 40px;background:#5a4a52"></div>
+      <div style="position:absolute;left:120px;bottom:120px;background:#c33;color:#fff;font-size:40px;padding:10px 24px;font-weight:700">EP 212 · Base training myths</div>`;
+  }
+  return `<div style="position:absolute;inset:0;background:linear-gradient(#cfe3f5 0 40%,#f4f7fa 40%)"></div>
+    <div style="position:absolute;left:0;right:0;top:430px;height:16px;background:#9fb6c8"></div>
+    ${[...Array(5)].map((_, i) => `<div style="position:absolute;left:${700 + i * 120}px;top:520px;width:70px;height:70px;border-radius:50%;background:${i < 3 ? '#fff' : '#111'};border:6px solid #111"></div>`).join('')}
+    <div style="position:absolute;left:40px;top:40px;width:560px;background:#0d2a52;color:#fff;font-size:30px;padding:14px 20px;line-height:1.5">1 BØ &nbsp; 0 &nbsp; 24:31.2<br>2 FILLON M. &nbsp;1 &nbsp; +12.4<br>3 LAEGREID &nbsp;0 &nbsp; +18.0</div>
+    <div style="position:absolute;left:0;right:0;bottom:0;height:70px;background:#0d2a52;color:#fff;font-size:30px;padding:16px 40px">Men's 20 km Individual · Shooting stage 3 · Prone</div>`;
+}
+
+// ---------- wiring ----------
+const keys = Object.keys(V);
+const params = new URLSearchParams(location.search);
+let variant = keys.includes(params.get('variant')) ? params.get('variant') : 'A';
+const $ = id => document.getElementById(id);
+let W = workout($('mode').value), t = +$('scrub').value;
+
+function fit() {
+  const avail = Math.min(window.innerWidth - 60, 1600) * (+$('dist').value / 100);
+  const s = avail / 1920;
+  $('stage').style.transform = `scale(${s})`;
+  $('tv').style.width = `${1920 * s}px`; $('tv').style.height = `${1080 * s}px`;
+}
+function render() {
+  const S = stateAt(W, t);
+  $('overlay').style.display = $('showov').checked ? '' : 'none';
+  $('overlay').innerHTML = V[variant].render(S, W, $('mode').value);
+  $('scrub').max = W.total; $('scrub').value = t; $('scrubv').textContent = mmss(t);
+  $('vlabel').textContent = `${variant} (${V[variant].name})`;
+}
+function setVariant(k) {
+  variant = k; params.set('variant', k);
+  history.replaceState(null, '', `${location.pathname}?${params}`); render();
+}
+const cycle = d => setVariant(keys[(keys.indexOf(variant) + d + keys.length) % keys.length]);
+$('prev').onclick = () => cycle(-1); $('next').onclick = () => cycle(1);
+addEventListener('keydown', e => {
+  if (e.target.matches('input,textarea,select,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') cycle(-1);
+  if (e.key === 'ArrowRight') cycle(1);
+  if (e.key === 'h' || e.key === 'H') { $('showov').checked = !$('showov').checked; render(); }
+});
+$('mode').onchange = () => { W = workout($('mode').value); t = Math.min(t, W.total - 1); render(); };
+$('bg').onchange = () => { $('video').innerHTML = videoBG($('bg').value); };
+$('scrub').oninput = () => { t = +$('scrub').value; render(); };
+$('showov').onchange = render;
+$('caps').onchange = () => { $('captions').style.display = $('caps').checked ? 'block' : 'none'; };
+$('dist').oninput = fit; addEventListener('resize', fit);
+
+let timer;
+function setSpeed() {
+  clearInterval(timer); const sp = +$('speed').value; if (!sp) return;
+  timer = setInterval(() => { t = (t + 1) % W.total; render(); }, 1000 / sp);   // the real overlay ticks once per Sample
+}
+$('speed').onchange = setSpeed;
+
+$('video').innerHTML = videoBG('chess');
+fit(); render(); setSpeed();
+</script>
+</body>
+</html>
