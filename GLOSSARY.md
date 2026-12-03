@@ -43,7 +43,7 @@ _Avoid_: mock, feed, provider
 ## Training
 
 **Free Ride**:
-A ride with no targets: telemetry is recorded and shown, and it counts toward the rider's fitness history, but it never changes a Workout Level.
+A ride with no targets: telemetry is recorded and shown, and it counts toward the rider's ride history, but it is never evidence for changing Steady Watts.
 _Avoid_: just ride, open ride, manual mode
 
 **Workout**:
@@ -54,14 +54,14 @@ _Avoid_: program, session, class
 The kind of Workout: Endurance, Intervals, Hills or Variance.
 _Avoid_: workout type, category, zone
 
-**Workout Level**:
-How hard the rider's next Intervals, Hills or Variance Workout is, on a 1–10 scale kept separately for each of those families; Endurance has none.
-_Avoid_: difficulty, tier, stage
+**Workout Shape**:
+One of the fixed step patterns a Workout Family rotates through, such as Short Intervals or Long Climbs; shapes in a family are meant to be about equally hard.
+_Avoid_: template, program, level
 
-**Fitness Baseline**:
-The rider's current estimated sustainable power, which every watt target is scaled from; it rises on new evidence and falls only after a gap or a manual edit.
-_Avoid_: FTP (except when the rider enters one manually), threshold, zFTP
+**Steady Watts**:
+The rider's own standing number for the power they can ride steadily, set by the rider, that every step's watt target is scaled from; it changes only when the rider accepts a change.
+_Avoid_: Fitness Baseline, FTP, threshold, target watts
 
 **Watts at Target HR**:
-The average power a rider holds while their heart rate sits in their Endurance HR band, recorded per Endurance ride as its measure of progress.
+The average power a rider holds while their heart rate sits in their Endurance HR band, recorded per Endurance ride as its measure of progress and the evidence for changing Steady Watts.
 _Avoid_: efficiency, aerobic score, power-to-HR
