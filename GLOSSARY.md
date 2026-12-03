@@ -48,7 +48,15 @@ _Avoid_: reading, data point, tick
 Where a ride's live telemetry comes from: the bike and HR Strap, a simulated ride, or a replay of a recorded ride.
 _Avoid_: mock, feed, provider
 
+**Sandbox**:
+The throwaway copy of the rider's history that the app uses whenever a simulated or replayed Telemetry Source is chosen, so nothing done there reaches real history.
+_Avoid_: test mode, debug database
+
 ## Training
+
+**Ride**:
+One recorded session on the bike, either a Free Ride or a Workout, with its Samples, pauses, Ride Queue and summary.
+_Avoid_: session, activity, workout (when any ride is meant)
 
 **Free Ride**:
 A ride with no targets: telemetry is recorded and shown, and it counts toward the rider's ride history, but it is never evidence for changing Steady Watts.
