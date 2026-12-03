@@ -13,7 +13,7 @@ The small app on the bike TV's Google TV device that receives telemetry from the
 _Avoid_: receiver, TV app, Cast receiver
 
 **Telemetry Overlay**:
-The strip of live ride numbers drawn on top of the TV's full-screen video, shown or hidden on demand from the Ride Hub.
+The live ride numbers drawn on top of the TV's full-screen video, grouped into cards and docked to one side of the screen (a strip on the left or right, a band on the top or bottom); the rider moves it to another side, shows it or hides it from the Ride Hub mid-ride.
 _Avoid_: sidebar, HUD, panel
 
 **Ride Screen**:
