@@ -25,3 +25,13 @@ _Avoid_: dashboard, phone overlay
 **Ride Queue**:
 The ordered set of YouTube videos chosen before a ride to play on the TV for its duration.
 _Avoid_: playlist (except for the YouTube playlist that carries it), lineup
+
+## Telemetry
+
+**HR Strap**:
+The rider's chest heart-rate monitor, connected directly to the Ride Hub and never to the bike's console.
+_Avoid_: HR monitor (when the bike console's HR pairing is meant), sensor
+
+**Sample**:
+One second of recorded ride telemetry: the latest watts, cadence, resistance and heart rate, each left empty when no fresh value was received.
+_Avoid_: reading, data point, tick
