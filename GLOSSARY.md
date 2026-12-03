@@ -1,0 +1,27 @@
+# Ride Companion
+
+A personal companion for riding the BowFlex IC Bike SE: it reads live telemetry, runs the workout, and shows video plus telemetry on the TV while the rider controls everything from a phone.
+
+## Devices & screens
+
+**Ride Hub**:
+The rider's Android phone during a ride: the one device that reads the bike and heart-rate strap, runs the workout, and controls the TV.
+_Avoid_: controller, main app, phone app (when the role is meant)
+
+**TV Companion**:
+The small app on the bike TV's Google TV device that receives telemetry from the Ride Hub and draws the Telemetry Overlay; it does not play video.
+_Avoid_: receiver, TV app, Cast receiver
+
+**Telemetry Overlay**:
+The strip of live ride numbers drawn on top of the TV's full-screen video, shown or hidden on demand from the Ride Hub.
+_Avoid_: sidebar, HUD, panel
+
+**Ride Screen**:
+The live telemetry view on the Ride Hub, present for every ride whether or not the Telemetry Overlay is showing.
+_Avoid_: dashboard, phone overlay
+
+## Video
+
+**Ride Queue**:
+The ordered set of YouTube videos chosen before a ride to play on the TV for its duration.
+_Avoid_: playlist (except for the YouTube playlist that carries it), lineup
