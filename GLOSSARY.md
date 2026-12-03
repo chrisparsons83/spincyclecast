@@ -35,3 +35,7 @@ _Avoid_: HR monitor (when the bike console's HR pairing is meant), sensor
 **Sample**:
 One second of recorded ride telemetry: the latest watts, cadence, resistance and heart rate, each left empty when no fresh value was received.
 _Avoid_: reading, data point, tick
+
+**Telemetry Source**:
+Where a ride's live telemetry comes from: the bike and HR Strap, a simulated ride, or a replay of a recorded ride.
+_Avoid_: mock, feed, provider
