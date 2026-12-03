@@ -64,11 +64,23 @@
   <div id="video"></div>
   <div id="captions">…and that's why the knight on f5 is so strong here</div>
   <div id="overlay"></div>
-</div></div></div>
+</div></div>
+<div id="phone">
+  <div style="font-size:12px;color:#9aa0a6;letter-spacing:.06em">RIDE HUB (mock) · OVERLAY</div>
+  <div id="pad"></div>
+  <div style="font-size:12px;color:#9aa0a6">corners = card · edges = strip/band · centre = hide (variant E)</div>
+</div></div>
+<style>
+  #wrap { gap:20px; }
+  #phone { width:200px; flex:none; background:#16181c; border:2px solid #333; border-radius:24px; padding:16px; display:flex; flex-direction:column; gap:12px; }
+  #pad { display:grid; grid-template:repeat(3,52px)/repeat(3,52px); gap:6px; justify-content:center; }
+  #pad button { background:#2a2d33; color:#fff; border:1px solid #444; border-radius:10px; font-size:18px; cursor:pointer; }
+  #pad button.on { background:#3d7bff; border-color:#3d7bff; }
+</style>
 
 <div id="notes">
   <p><b>What to react to:</b> legibility with "From the bike" dragged down to how big the TV looks from the saddle; what each layout hides on each kind of video; whether you can tell at a glance <i>am I on target, and how long is left in this step</i>; and what's missing or surplus.</p>
-  <p><b>Variants:</b> A is the probe's 18% right strip, filled in. B is a bottom band built around the JRNY-style step profile. C is a small top-right card: only the target question. D is two small corner pieces, with a coloured edge as a peripheral on-target cue.</p>
+  <p><b>Variants:</b> A is the probe's 18% right strip, filled in. B is a bottom band built around the JRNY-style step profile. C is a small top-right card: only the target question. D is two small corner pieces, with a coloured edge as a peripheral on-target cue. <b>E</b> is C's style, moved live with the mock Ride Hub pad: corners give a card, edges dock a full-height strip or full-width band, centre hides.</p>
 </div>
 
 <div id="switcher"><button id="prev">←</button><span id="vlabel"></span><button id="next">→</button></div>
@@ -230,6 +242,44 @@ V.D = { name: 'Split corners + edge cue', render(S, W, mode) {
   </div>`;
 }};
 
+// E: C's card style, moved live from the (mock) Ride Hub. pos is one of tl,tr,bl,br (card), left,right (strip), top,bottom (band)
+let pos = new URLSearchParams(location.search).get('pos') || 'right';
+function gaugeSVG(S, w) {
+  if (!S.band) return '';
+  const lo = S.target * .75, hi = S.target * 1.25, X = v => Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * w;
+  return `<svg width="${w}" height="34"><rect x="0" y="12" width="${w}" height="10" rx="5" fill="#ffffff30"/>
+    <rect x="${X(S.band[0])}" y="8" width="${X(S.band[1]) - X(S.band[0])}" height="18" rx="4" fill="#7dff9a90"/>
+    <circle cx="${X(S.watts)}" cy="17" r="15" fill="#fff"/></svg>`;
+}
+V.E = { name: 'C card style, movable from phone', render(S, W, mode) {
+  const stepLbl = S.step ? S.step.name : 'Free Ride', stepT = S.step ? mmss(S.stepLeft) : mmss(S.t);
+  const R = S.hint ? `R ${S.hint}±2` : `R ${S.res}`;
+  const watts = (sz, stack) => `<div style="display:flex;${stack ? 'flex-direction:column;gap:4px' : 'align-items:baseline;gap:14px'};white-space:nowrap">
+      <div class="tnum ${S.status}" style="font-size:${sz}px;font-weight:800;line-height:1">${S.watts}</div>
+      <div style="font-size:34px;color:#b8bec7">${S.band ? `/ ${S.target} W` : 'W'}</div></div>`;
+  if (['tl','tr','bl','br'].includes(pos)) {
+    const v = pos[0] === 't' ? 'top:40px' : 'bottom:40px', h = pos[1] === 'l' ? 'left:40px' : 'right:40px', w = 440;
+    return `<div class="glass" style="position:absolute;${v};${h};width:${w}px;padding:24px 30px;border-radius:20px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><div class="lbl">${stepLbl}</div><div class="tnum" style="font-size:44px;font-weight:700">${stepT}</div></div>
+      ${watts(120)}<div style="margin-top:10px">${gaugeSVG(S, w - 60)}</div>
+      <div class="tnum" style="display:flex;justify-content:space-between;font-size:30px;margin-top:12px;color:#d6dae0"><span>${R}</span><span>${S.cad} rpm</span><span class="${hrCls(S,mode)}">♥ ${S.hr}</span></div>
+      <div class="tnum" style="font-size:26px;color:#9aa0a6;margin-top:6px;text-align:right">ride −${mmss(S.left)}</div></div>`;
+  }
+  if (pos === 'left' || pos === 'right') {
+    const w = 346;
+    return `<div class="glass" style="position:absolute;${pos}:0;top:0;bottom:0;width:${w}px;padding:40px 30px;display:flex;flex-direction:column;gap:28px">
+      <div><div class="lbl">${stepLbl}</div><div class="tnum" style="font-size:88px;font-weight:700;line-height:1">${stepT}</div></div>
+      <div>${watts(112, true)}<div style="margin-top:14px">${gaugeSVG(S, w - 60)}</div></div>
+      <div class="tnum" style="font-size:40px;line-height:1.5;color:#d6dae0"><div>${R}</div><div>${S.cad} rpm</div><div class="${hrCls(S,mode)}">♥ ${S.hr}</div></div>
+      <div class="tnum" style="margin-top:auto;font-size:30px;color:#9aa0a6">ride −${mmss(S.left)}</div></div>`;
+  }
+  return `<div class="glass" style="position:absolute;${pos}:0;left:0;right:0;padding:22px 48px;display:flex;align-items:center;gap:44px;white-space:nowrap">
+    <div><div class="lbl">${stepLbl}</div><div class="tnum" style="font-size:80px;font-weight:700;line-height:1">${stepT}</div></div>
+    <div>${watts(104)}</div><div>${gaugeSVG(S, 360)}</div>
+    <div class="tnum" style="display:flex;gap:40px;font-size:40px;color:#d6dae0"><span>${R}</span><span>${S.cad} rpm</span><span class="${hrCls(S,mode)}">♥ ${S.hr}</span></div>
+    <div class="tnum" style="margin-left:auto;font-size:30px;color:#9aa0a6">ride −${mmss(S.left)}</div></div>`;
+}};
+
 // ---------- fake video backgrounds ----------
 function videoBG(kind) {
   if (kind === 'chess') {
@@ -256,12 +306,12 @@ function videoBG(kind) {
 // ---------- wiring ----------
 const keys = Object.keys(V);
 const params = new URLSearchParams(location.search);
-let variant = keys.includes(params.get('variant')) ? params.get('variant') : 'A';
+let variant = keys.includes(params.get('variant')) ? params.get('variant') : 'E';
 const $ = id => document.getElementById(id);
 let W = workout($('mode').value), t = +$('scrub').value;
 
 function fit() {
-  const avail = Math.min(window.innerWidth - 60, 1600) * (+$('dist').value / 100);
+  const avail = Math.min(window.innerWidth - 300, 1600) * (+$('dist').value / 100);
   const s = avail / 1920;
   $('stage').style.transform = `scale(${s})`;
   $('tv').style.width = `${1920 * s}px`; $('tv').style.height = `${1080 * s}px`;
@@ -272,7 +322,16 @@ function render() {
   $('overlay').innerHTML = V[variant].render(S, W, $('mode').value);
   $('scrub').max = W.total; $('scrub').value = t; $('scrubv').textContent = mmss(t);
   $('vlabel').textContent = `${variant} (${V[variant].name})`;
+  document.querySelectorAll('#pad button').forEach(b => b.classList.toggle('on', variant === 'E' && (b.dataset.p === pos || (b.dataset.p === 'hide' && !$('showov').checked))));
 }
+const PAD = [['tl','◤'],['top','▲'],['tr','◥'],['left','◀'],['hide','✕'],['right','▶'],['bl','◣'],['bottom','▼'],['br','◢']];
+$('pad').innerHTML = PAD.map(([p, g]) => `<button data-p="${p}" title="${p}">${g}</button>`).join('');
+$('pad').onclick = e => {
+  const p = e.target.dataset && e.target.dataset.p; if (!p) return;
+  if (p === 'hide') { $('showov').checked = !$('showov').checked; }
+  else { pos = p; $('showov').checked = true; params.set('pos', p); }
+  if (variant !== 'E') setVariant('E'); else { history.replaceState(null, '', `${location.pathname}?${params}`); render(); }
+};
 function setVariant(k) {
   variant = k; params.set('variant', k);
   history.replaceState(null, '', `${location.pathname}?${params}`); render();
