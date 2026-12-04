@@ -44,6 +44,10 @@ _Avoid_: HR monitor (when the bike console's HR pairing is meant), sensor
 One second of recorded ride telemetry: the latest watts, cadence, resistance and heart rate, each left empty when no fresh value was received.
 _Avoid_: reading, data point, tick
 
+**Signal Lost**:
+The state in which the Ride Hub has gone about three seconds without a fresh value from the bike or the HR Strap; the rider is warned at once, and when it is the bike, the ride pauses itself shortly after.
+_Avoid_: dropout, disconnect (when a data source is meant), pause (which the rider starts)
+
 **Telemetry Source**:
 Where a ride's live telemetry comes from: the bike and HR Strap, a simulated ride, or a replay of a recorded ride.
 _Avoid_: mock, feed, provider
