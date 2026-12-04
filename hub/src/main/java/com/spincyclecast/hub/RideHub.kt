@@ -1,6 +1,6 @@
 package com.spincyclecast.hub
 
-import com.spincyclecast.hub.ride.RideSession
+import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.RideSummary
 import com.spincyclecast.hub.storage.RideDao
 import com.spincyclecast.hub.telemetry.MonotonicClock
@@ -17,7 +17,7 @@ import java.time.Clock
 /** Where the Ride Hub is: before a ride, riding, or looking at the summary of the ride just ended. */
 sealed interface RideHubState {
     data object Start : RideHubState
-    data class Riding(val session: RideSession) : RideHubState
+    data class Riding(val ride: RideInProgress) : RideHubState
     data class Ended(val summary: RideSummary) : RideHubState
 }
 
@@ -41,15 +41,15 @@ class RideHub(
     /** Starts a Free Ride recording in [recordingScope], unless a ride is already under way. */
     suspend fun startFreeRide(recordingScope: CoroutineScope) = changing.withLock {
         if (_state.value != RideHubState.Start) return@withLock
-        val session = RideSession.startFreeRide(newTelemetrySource(), clock, wallClock, rides, recordingScope)
-        _state.value = RideHubState.Riding(session)
+        val ride = RideInProgress.startFreeRide(newTelemetrySource(), clock, wallClock, rides, recordingScope)
+        _state.value = RideHubState.Riding(ride)
     }
 
     fun endRide() {
         scope.launch {
             changing.withLock {
                 val riding = _state.value as? RideHubState.Riding ?: return@withLock
-                _state.value = RideHubState.Ended(riding.session.end())
+                _state.value = RideHubState.Ended(riding.ride.end())
             }
         }
     }

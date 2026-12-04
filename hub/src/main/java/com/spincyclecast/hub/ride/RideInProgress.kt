@@ -16,7 +16,7 @@ import java.time.Clock
  * A ride in progress: its Ride row is written when it starts, a Sample every
  * second while it runs, and its summary when it ends.
  */
-class RideSession private constructor(
+class RideInProgress private constructor(
     val rideId: Long,
     /** The live numbers and elapsed time, for the Ride Screen. */
     val recorder: RideRecorder,
@@ -44,13 +44,13 @@ class RideSession private constructor(
             wallClock: Clock,
             rides: RideDao,
             scope: CoroutineScope,
-        ): RideSession {
+        ): RideInProgress {
             val rideId = rides.insert(
                 Ride(startedAt = wallClock.instant(), timeZone = wallClock.zone.id, mode = RideMode.FreeRide),
             )
             val recorder = RideRecorder(source, clock)
             val recording = scope.launch { recorder.record(rideId) { rides.insert(it) } }
-            return RideSession(rideId, recorder, recording, rides)
+            return RideInProgress(rideId, recorder, recording, rides)
         }
     }
 }

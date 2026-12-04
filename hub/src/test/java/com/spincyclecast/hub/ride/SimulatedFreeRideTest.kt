@@ -46,18 +46,19 @@ class SimulatedFreeRideTest {
         }
         val clock = TestClock(testScheduler)
 
-        val session = RideSession.startFreeRide(
+        val ride = RideInProgress.startFreeRide(
             SimulatedTelemetrySource(script, clock), clock, wallClock, database.rides(), backgroundScope,
         )
         advanceTimeBy(3.minutes)
         runCurrent()
-        val summary = session.end()
+        val summary = ride.end()
 
-        val samples = database.rides().samples(session.rideId)
+        val samples = database.rides().samples(ride.rideId)
         assertEquals((0 until 180).toList(), samples.map { it.secondOffset })
         assertEquals(List(120) { 100 } + List(60) { 200 }, samples.map { it.watts })
         assertEquals(List(120) { 110 } + List(60) { 140 }, samples.map { it.heartRateBpm })
         assertEquals(List(120) { 20 } + List(60) { 40 }, samples.map { it.resistance })
+        assertEquals(List(120) { 80.0 } + List(60) { 95.0 }, samples.map { it.cadenceRpm })
 
         // 120 s at 100 W + 60 s at 200 W = 24 kJ
         assertEquals(180, summary.secondsRidden)
@@ -71,7 +72,7 @@ class SimulatedFreeRideTest {
 
         assertEquals(
             Ride(
-                id = session.rideId,
+                id = ride.rideId,
                 startedAt = Instant.parse("2026-12-03T18:40:00Z"),
                 timeZone = "America/Los_Angeles",
                 mode = RideMode.FreeRide,
@@ -79,7 +80,7 @@ class SimulatedFreeRideTest {
                 status = RideStatus.Complete,
                 summary = summary,
             ),
-            database.rides().ride(session.rideId),
+            database.rides().ride(ride.rideId),
         )
     }
 
@@ -87,16 +88,16 @@ class SimulatedFreeRideTest {
     fun `no Samples are recorded after the ride ends`() = runTest(dispatcher) {
         val script = simulatedRide { segment(5.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
         val clock = TestClock(testScheduler)
-        val session = RideSession.startFreeRide(
+        val ride = RideInProgress.startFreeRide(
             SimulatedTelemetrySource(script, clock), clock, wallClock, database.rides(), backgroundScope,
         )
         advanceTimeBy(1.minutes)
         runCurrent()
 
-        session.end()
+        ride.end()
         advanceTimeBy(1.minutes)
         runCurrent()
 
-        assertEquals(60, database.rides().samples(session.rideId).size)
+        assertEquals(60, database.rides().samples(ride.rideId).size)
     }
 }

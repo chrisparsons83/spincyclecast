@@ -8,7 +8,7 @@
     <string name="watts">W</string>
     <string name="heart_rate">HR</string>
     <string name="cadence">RPM</string>
-    <string name="resistance">Resistance</string>
+    <string name="knob">Knob</string>
     <string name="elapsed">Elapsed</string>
     <string name="end_ride">End ride</string>
     <string name="end_ride_question">End the ride?</string>

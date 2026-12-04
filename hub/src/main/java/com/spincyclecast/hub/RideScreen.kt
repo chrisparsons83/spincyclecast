@@ -53,7 +53,7 @@ fun RideScreen(numbers: LiveNumbers, secondsRidden: Int, onEndRide: () -> Unit, 
                 Readout(stringResource(R.string.watts), numbers.watts?.toString())
                 Readout(stringResource(R.string.heart_rate), numbers.heartRateBpm?.toString())
                 Readout(stringResource(R.string.cadence), numbers.cadenceRpm?.let { String.format(Locale.US, "%.0f", it) })
-                Readout(stringResource(R.string.resistance), numbers.resistance?.toString())
+                Readout(stringResource(R.string.knob), numbers.resistance?.toString())
                 Readout(stringResource(R.string.elapsed), formatDuration(secondsRidden))
             }
             OutlinedButton(

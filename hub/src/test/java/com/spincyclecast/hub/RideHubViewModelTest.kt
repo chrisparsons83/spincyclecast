@@ -55,7 +55,7 @@ class RideHubViewModelTest {
             val riding = assertIs<RideHubState.Riding>(viewModel.state.value)
             advanceTimeBy(5.minutes)
             runCurrent()
-            assertEquals(300, riding.session.recorder.secondsRidden.value)
+            assertEquals(300, riding.ride.recorder.secondsRidden.value)
 
             viewModel.endRide()
             runCurrent()

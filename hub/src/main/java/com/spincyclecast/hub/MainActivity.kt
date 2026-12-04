@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                     )
-                    is RideHubState.Riding -> RideScreen(current.session.recorder, onEndRide = viewModel::endRide)
+                    is RideHubState.Riding -> RideScreen(current.ride.recorder, onEndRide = viewModel::endRide)
                     is RideHubState.Ended -> SummaryScreen(current.summary, onDone = viewModel::done)
                 }
             }
