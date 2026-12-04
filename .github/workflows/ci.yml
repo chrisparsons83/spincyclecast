@@ -25,7 +25,9 @@ jobs:
 
       # AGP installs the compile SDK platform on first use; the runner's SDK
       # licences are already accepted.
-      - name: Unit tests, lint and both APKs
+      # `test` includes the Room migration tests against hub/schemas and the
+      # simulated-ride tests (Robolectric, no device needed).
+      - name: Unit tests, migration tests, lint and both APKs
         run: ./gradlew test lint assembleDebug
 
       - name: Upload APKs

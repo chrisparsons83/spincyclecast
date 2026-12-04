@@ -1,3 +1,25 @@
 <resources>
     <string name="app_name">Ride Hub</string>
+    <string name="start_free_ride">Start Free Ride</string>
+
+    <string name="ride_channel_name">Ride in progress</string>
+    <string name="ride_notification_title">Recording your ride</string>
+
+    <string name="watts">W</string>
+    <string name="heart_rate">HR</string>
+    <string name="cadence">RPM</string>
+    <string name="resistance">Resistance</string>
+    <string name="elapsed">Elapsed</string>
+    <string name="end_ride">End ride</string>
+    <string name="end_ride_question">End the ride?</string>
+    <string name="keep_riding">Keep riding</string>
+    <string name="end">End</string>
+
+    <string name="ride_summary">Ride summary</string>
+    <string name="time">Time</string>
+    <string name="work">Work</string>
+    <string name="watts_avg_peak">Avg · peak watts</string>
+    <string name="heart_rate_avg_max">Avg · max HR</string>
+    <string name="cadence_avg">Avg cadence</string>
+    <string name="done">Done</string>
 </resources>

@@ -1,50 +1,70 @@
 package com.spincyclecast.hub
 
-import com.spincyclecast.hub.telemetry.ConnectionState
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
 import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.simulatedRide
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class RideHubViewModelTest {
 
+    private val dispatcher = StandardTestDispatcher()
+    private val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), RideHubDatabase::class.java)
+        .setQueryCoroutineContext(dispatcher)
+        .build()
+
     @AfterTest
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        database.close()
+        Dispatchers.resetMain()
+    }
 
     @Test
-    fun `the Ride Hub view model exposes the live numbers of a simulated ride`() {
-        val dispatcher = StandardTestDispatcher()
+    fun `a Free Ride goes from the start to the Ride Screen to its summary, and Done returns to the start`() {
         Dispatchers.setMain(dispatcher)
         runTest(dispatcher) {
-            val ride = simulatedRide {
-                segment(1.minutes, watts = 100, cadenceRpm = 80.0, resistance = 20, heartRateBpm = 110)
-                segment(1.minutes, watts = 175, cadenceRpm = 90.0, resistance = 35, heartRateBpm = 131)
-            }
-            val rideHub = RideHubViewModel(SimulatedTelemetrySource(ride, TestClock(testScheduler)))
+            val clock = TestClock(testScheduler)
+            val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
+            val rideHub = RideHub({ SimulatedTelemetrySource(script, clock) }, clock, Clock.systemUTC(), database.rides(), backgroundScope)
+            // The ride service starts the ride in its own scope.
+            val viewModel = RideHubViewModel(rideHub) { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } }
+            assertEquals(RideHubState.Start, viewModel.state.value)
 
-            advanceTimeBy(75.seconds)
+            viewModel.startFreeRide()
             runCurrent()
+            val riding = assertIs<RideHubState.Riding>(viewModel.state.value)
+            advanceTimeBy(5.minutes)
+            runCurrent()
+            assertEquals(300, riding.session.recorder.secondsRidden.value)
 
-            assertEquals(
-                LiveNumbers(
-                    watts = 175, cadenceRpm = 90.0, resistance = 35, heartRateBpm = 131,
-                    bike = ConnectionState.Connected, hrStrap = ConnectionState.Connected,
-                ),
-                rideHub.numbers.value,
-            )
+            viewModel.endRide()
+            runCurrent()
+            val ended = assertIs<RideHubState.Ended>(viewModel.state.value)
+            assertEquals(300, ended.summary.secondsRidden)
+            assertEquals(45.0, ended.summary.kilojoules, 1e-9)
+
+            viewModel.done()
+            assertEquals(RideHubState.Start, viewModel.state.value)
         }
     }
 }
