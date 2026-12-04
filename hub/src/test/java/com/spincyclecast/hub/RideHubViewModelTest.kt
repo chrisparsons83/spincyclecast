@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
 import com.spincyclecast.hub.telemetry.TestClock
+import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.telemetry.simulatedRide
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,6 +23,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -65,6 +67,81 @@ class RideHubViewModelTest {
 
             viewModel.done()
             assertEquals(RideHubState.Start, viewModel.state.value)
+        }
+    }
+
+    @Test
+    fun `a ride under five minutes ridden is offered for discard however long it was paused, and discarding deletes it with its Samples and pauses`() {
+        Dispatchers.setMain(dispatcher)
+        runTest(dispatcher) {
+            val clock = TestClock(testScheduler)
+            val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
+            val rideHub = RideHub(
+                { SimulatedTelemetrySource(script, clock) }, clock, TestWallClock(testScheduler), database.rides(), backgroundScope,
+            )
+            val viewModel = RideHubViewModel(rideHub) { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } }
+
+            viewModel.startFreeRide()
+            runCurrent()
+            val riding = assertIs<RideHubState.Riding>(viewModel.state.value)
+            val rideId = riding.ride.rideId
+
+            advanceTimeBy(2.minutes)
+            runCurrent()
+            viewModel.pause()
+            runCurrent()
+            assertEquals(true, riding.ride.recorder.paused.value)
+            advanceTimeBy(4.minutes)
+            runCurrent()
+            viewModel.resume()
+            runCurrent()
+            assertEquals(false, riding.ride.recorder.paused.value)
+            advanceTimeBy(1.minutes)
+            runCurrent()
+
+            viewModel.endRide()
+            runCurrent()
+            val ended = assertIs<RideHubState.Ended>(viewModel.state.value)
+            assertEquals(180, ended.summary.secondsRidden)
+            assertEquals(true, ended.offersDiscard)
+
+            viewModel.deleteRide(ended.rideId)
+            runCurrent()
+
+            assertEquals(RideHubState.Start, viewModel.state.value)
+            assertNull(database.rides().ride(rideId))
+            assertEquals(emptyList(), database.rides().samples(rideId))
+            assertEquals(emptyList(), database.rides().pauses(rideId))
+        }
+    }
+
+    @Test
+    fun `a ride of five minutes or more is not offered for discard, and any ride can be deleted with its Samples`() {
+        Dispatchers.setMain(dispatcher)
+        runTest(dispatcher) {
+            val clock = TestClock(testScheduler)
+            val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
+            val rideHub = RideHub(
+                { SimulatedTelemetrySource(script, clock) }, clock, TestWallClock(testScheduler), database.rides(), backgroundScope,
+            )
+            val viewModel = RideHubViewModel(rideHub) { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } }
+
+            viewModel.startFreeRide()
+            runCurrent()
+            advanceTimeBy(5.minutes)
+            runCurrent()
+            viewModel.endRide()
+            runCurrent()
+            val ended = assertIs<RideHubState.Ended>(viewModel.state.value)
+            assertEquals(false, ended.offersDiscard)
+            val rideId = ended.rideId
+
+            viewModel.deleteRide(rideId)
+            runCurrent()
+
+            assertEquals(RideHubState.Start, viewModel.state.value)
+            assertNull(database.rides().ride(rideId))
+            assertEquals(emptyList(), database.rides().samples(rideId))
         }
     }
 }

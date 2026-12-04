@@ -8,10 +8,11 @@ import java.time.Instant
 
 /**
  * One recorded session on the bike. Written when the ride starts and completed
- * with its summary when it ends.
+ * with its summary when it ends. Its pauses are start/end pairs in the pause
+ * table.
  *
- * Steps, pauses and the Steady Watts offer arrive with the tickets that record
- * them, each through a migration.
+ * Steps and the Steady Watts offer arrive with the tickets that record them,
+ * each through a migration.
  */
 @Entity(tableName = "ride")
 data class Ride(

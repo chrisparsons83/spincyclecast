@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -24,6 +25,9 @@ import kotlin.time.Duration.Companion.seconds
  * The Sample for a second holds the latest value of each field received by the
  * end of that second; a value older than [STALE_AFTER], or from a device that
  * has disconnected, is left empty.
+ *
+ * The ride clock can be paused: while paused the clock stops and no Samples are
+ * written, and resuming picks up where it stopped.
  */
 class RideRecorder(private val source: TelemetrySource, private val clock: MonotonicClock) {
 
@@ -37,8 +41,31 @@ class RideRecorder(private val source: TelemetrySource, private val clock: Monot
     /** The latest numbers, for the Ride Screen. */
     val live: StateFlow<LiveNumbers> = _live.asStateFlow()
 
+    private val _paused = MutableStateFlow(false)
+
+    /** True while the rider has paused the ride and the ride clock is stopped. */
+    val paused: StateFlow<Boolean> = _paused.asStateFlow()
+
+    private var pausedAt: Duration? = null
+    private var pausedTotal: Duration = Duration.ZERO
+
     private var bike: BikeReading? = null
     private var hr: HrReading? = null
+
+    /** Stops the ride clock; no Samples are written until [resume]. */
+    fun pause() {
+        if (pausedAt != null) return
+        pausedAt = clock.now()
+        _paused.value = true
+    }
+
+    /** Restarts the ride clock where it stopped. */
+    fun resume() {
+        val pausedAt = pausedAt ?: return
+        pausedTotal += clock.now() - pausedAt
+        this.pausedAt = null
+        _paused.value = false
+    }
 
     /** Plays the Telemetry Source and hands each second's Sample to [write], until cancelled. */
     suspend fun record(rideId: Long, write: suspend (Sample) -> Unit): Unit = coroutineScope {
@@ -46,10 +73,24 @@ class RideRecorder(private val source: TelemetrySource, private val clock: Monot
         launch { source.events.collect(::onEvent) }
         var second = 0
         while (true) {
-            delay(startedAt + (second + 1).seconds - clock.now())
+            awaitSecond(startedAt, second + 1)
             write(sample(rideId, second, clock.now()))
             second++
             _secondsRidden.value = second
+        }
+    }
+
+    /** Waits until [second] seconds have been ridden, ignoring time spent paused. */
+    private suspend fun awaitSecond(startedAt: Duration, second: Int) {
+        while (true) {
+            if (_paused.value) {
+                _paused.first { !it }
+                continue
+            }
+            val ridden = clock.now() - startedAt - pausedTotal
+            val target = second.seconds
+            if (ridden >= target) return
+            delay(target - ridden)
         }
     }
 

@@ -8,6 +8,7 @@ import com.spincyclecast.hub.storage.RideMode
 import com.spincyclecast.hub.storage.RideStatus
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
 import com.spincyclecast.hub.telemetry.TestClock
+import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.telemetry.simulatedRide
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -99,5 +100,57 @@ class SimulatedFreeRideTest {
         runCurrent()
 
         assertEquals(60, database.rides().samples(ride.rideId).size)
+    }
+
+    @Test
+    fun `pausing stops the ride clock and writes no Samples, and the pause is stored as a start and end pair`() = runTest(dispatcher) {
+        val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
+        val clock = TestClock(testScheduler)
+        val wallClock = TestWallClock(testScheduler)
+        val ride = RideInProgress.startFreeRide(
+            SimulatedTelemetrySource(script, clock), clock, wallClock, database.rides(), backgroundScope,
+        )
+
+        advanceTimeBy(2.minutes)
+        runCurrent()
+        ride.pause()
+        advanceTimeBy(5.minutes)
+        runCurrent()
+
+        assertEquals(120, ride.recorder.secondsRidden.value)
+        assertEquals((0 until 120).toList(), database.rides().samples(ride.rideId).map { it.secondOffset })
+
+        ride.resume()
+        advanceTimeBy(1.minutes)
+        runCurrent()
+        val summary = ride.end()
+
+        assertEquals(180, summary.secondsRidden)
+        assertEquals((0 until 180).toList(), database.rides().samples(ride.rideId).map { it.secondOffset })
+        val pause = database.rides().pauses(ride.rideId).single()
+        assertEquals(Instant.parse("2026-12-03T18:42:00Z"), pause.startedAt)
+        assertEquals(Instant.parse("2026-12-03T18:47:00Z"), pause.endedAt)
+    }
+
+    @Test
+    fun `ending while paused closes the pause at the moment the ride ended`() = runTest(dispatcher) {
+        val script = simulatedRide { segment(5.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
+        val clock = TestClock(testScheduler)
+        val wallClock = TestWallClock(testScheduler)
+        val ride = RideInProgress.startFreeRide(
+            SimulatedTelemetrySource(script, clock), clock, wallClock, database.rides(), backgroundScope,
+        )
+
+        advanceTimeBy(2.minutes)
+        runCurrent()
+        ride.pause()
+        advanceTimeBy(1.minutes)
+        runCurrent()
+        val summary = ride.end()
+
+        assertEquals(120, summary.secondsRidden)
+        val pause = database.rides().pauses(ride.rideId).single()
+        assertEquals(Instant.parse("2026-12-03T18:42:00Z"), pause.startedAt)
+        assertEquals(Instant.parse("2026-12-03T18:43:00Z"), pause.endedAt)
     }
 }
