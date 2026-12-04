@@ -168,7 +168,7 @@ class SimulatedFreeRideTest {
         assertNotNull(database.rides().pauses(ride.rideId).single().endedAt)
         val summary = ride.end()
         assertTrue(summary.secondsRidden in 22..25, "only the ridden seconds count")
-        assertTrue(summary.estimatedSeconds in 9..11, "the short dropout is estimated in the summary")
+        assertTrue(summary.estimatedSeconds in 9..11, "the short Signal Lost gap is estimated in the summary")
     }
 
     @Test

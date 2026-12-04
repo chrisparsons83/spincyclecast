@@ -10,11 +10,11 @@ data class SimulatedRide(val segments: List<Segment>) {
 
     data class Segment(
         val length: Duration,
-        /** Null scripts a bike dropout: no bike readings while the strap carries on. */
+        /** Null scripts a bike Signal Lost: no bike readings while the strap carries on. */
         val watts: Int?,
         val cadenceRpm: Double,
         val resistance: Int,
-        /** Null when the rider is riding without the HR Strap, or the strap has dropped out. */
+        /** Null when the rider is riding without the HR Strap, or the strap has gone Signal Lost. */
         val heartRateBpm: Int?,
     )
 

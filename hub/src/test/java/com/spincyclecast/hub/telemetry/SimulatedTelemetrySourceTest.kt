@@ -58,7 +58,7 @@ class SimulatedTelemetrySourceTest {
     }
 
     @Test
-    fun `a bike dropout sends no bike readings while the strap carries on`() = runTest {
+    fun `a bike that goes Signal Lost sends no bike readings while the strap carries on`() = runTest {
         val ride = simulatedRide {
             segment(1.seconds, watts = 120, cadenceRpm = 84.5, resistance = 25, heartRateBpm = 118)
             segment(2.seconds, watts = null, cadenceRpm = 0.0, resistance = 0, heartRateBpm = 118)
