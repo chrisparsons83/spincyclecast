@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE · Ride Hub screens (before / during / after)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  THROWAWAY PROTOTYPE, never merged. Answers: "What do the Ride Hub's screens
+  before and after a ride look like, and how do they flow?" (map ticket #22)
+  Three structurally different variants, switch with ?variant=A|B|C, the
+  bottom bar, or the arrow keys. The bar along the top jumps between scenes.
+  Everything is fake and lives in memory.
+-->
+<style>
+  :root { --bg:#0e1116; --card:#181c24; --card2:#222835; --line:#2c3342; --tx:#e8ecf3; --mut:#8b94a7;
+          --ok:#3ecf8e; --warn:#f5b041; --bad:#ff4d4f; --acc:#4da3ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.35 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:#05070a; color:var(--tx); }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  #proto-top { position:fixed; top:0; left:0; right:0; background:#fff3; backdrop-filter:blur(6px); padding:6px 10px; display:flex; gap:6px; flex-wrap:wrap; align-items:center; z-index:50; border-bottom:2px dashed #ff0; }
+  #proto-top b { color:#ff0; margin-right:6px; }
+  #proto-top button { background:#000a; border:1px solid #ff08; border-radius:4px; padding:3px 8px; font-size:12px; }
+  #proto-top button.on { background:#ff0; color:#000; }
+  #stage { display:flex; gap:24px; justify-content:center; align-items:flex-start; padding:64px 16px 90px; }
+  .phone { width:380px; height:780px; background:var(--bg); border-radius:34px; border:10px solid #222; position:relative; overflow:hidden; display:flex; flex-direction:column; flex:none; }
+  .phone.land { width:780px; height:380px; }
+  #state { width:300px; font:11px/1.4 ui-monospace, monospace; background:#111; border:1px dashed #555; border-radius:8px; padding:10px; white-space:pre-wrap; color:#9fb; max-height:780px; overflow:auto; }
+  #state h4 { margin:0 0 6px; color:#ff0; font-family:system-ui; }
+  #switcher { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#ff0; color:#000; border-radius:999px; padding:6px 10px; display:flex; gap:10px; align-items:center; box-shadow:0 4px 20px #000c; z-index:60; font-weight:600; }
+  #switcher button { background:#000; color:#ff0; border:0; border-radius:999px; width:30px; height:30px; }
+  /* shared app bits */
+  .scroll { flex:1; overflow:auto; padding:14px; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .sp { flex:1; }
+  .mut { color:var(--mut); }
+  .small { font-size:12px; }
+  .card { background:var(--card); border-radius:14px; padding:12px; margin-bottom:10px; }
+  .btn { background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:10px 14px; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#001; font-weight:700; }
+  .btn.big { width:100%; padding:16px; font-size:17px; }
+  .btn.bad { background:#3a1416; border-color:var(--bad); color:#ffb3b3; }
+  .chip { display:inline-flex; gap:5px; align-items:center; padding:3px 9px; border-radius:999px; background:var(--card2); font-size:12px; border:1px solid var(--line); }
+  .dot { width:8px; height:8px; border-radius:50%; display:inline-block; }
+  .seg { display:flex; background:var(--card2); border-radius:10px; padding:3px; gap:2px; }
+  .seg button { flex:1; border:0; background:none; padding:7px 2px; border-radius:8px; font-size:12px; }
+  .seg button.on { background:var(--acc); color:#001; font-weight:700; }
+  .badge { font-size:10px; padding:2px 6px; border-radius:6px; background:#2a3f5c; color:#9cc8ff; text-transform:uppercase; letter-spacing:.04em; }
+  .meter { height:10px; background:var(--card2); border-radius:6px; overflow:hidden; display:flex; }
+  .meter i { display:block; height:100%; }
+  h2 { margin:4px 0 10px; font-size:20px; }
+  h3 { margin:0 0 6px; font-size:15px; }
+  .big-n { font-size:64px; font-weight:800; line-height:1; letter-spacing:-.02em; }
+  .stat { background:var(--card2); border-radius:10px; padding:8px 10px; }
+  .stat b { display:block; font-size:20px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+  .vid { display:flex; gap:8px; align-items:center; padding:7px 0; border-bottom:1px solid var(--line); }
+  .thumb { width:56px; height:32px; border-radius:4px; flex:none; display:grid; place-items:center; font-size:10px; color:#000a; font-weight:700; }
+  .sheet { position:absolute; left:0; right:0; bottom:0; background:var(--card); border-radius:18px 18px 0 0; padding:14px; box-shadow:0 -8px 30px #000; z-index:5; }
+  .dim { position:absolute; inset:0; background:#000a; z-index:4; }
+  .modal { position:absolute; left:14px; right:14px; top:50%; transform:translateY(-50%); background:var(--card); border-radius:18px; padding:16px; z-index:5; max-height:92%; overflow:auto; }
+  .banner-bad { background:var(--bad); color:#fff; padding:10px 12px; font-weight:700; display:flex; gap:8px; align-items:center; }
+  .tv { position:relative; width:220px; height:124px; margin:8px auto; background:#000; border:3px solid #444; border-radius:6px; }
+  .tv .vidarea { position:absolute; inset:0; background:linear-gradient(135deg,#1d3a5f,#3b1d5f); display:grid; place-items:center; color:#fff6; font-size:11px; }
+  .tv .ov { position:absolute; background:#0e1116e6; border:1px solid var(--acc); }
+  .tv .edge { position:absolute; background:transparent; border:0; }
+  .tv .edge:hover { background:#4da3ff44; }
+  .nav { display:flex; border-top:1px solid var(--line); background:var(--card); }
+  .nav button { flex:1; border:0; background:none; padding:10px 0 12px; font-size:12px; color:var(--mut); }
+  .nav button.on { color:var(--acc); font-weight:700; }
+  .statusbar { height:22px; display:flex; justify-content:space-between; padding:3px 18px 0; font-size:11px; color:var(--mut); flex:none; }
+</style>
+</head>
+<body>
+<div id="proto-top"></div>
+<div id="stage"><div id="phone" class="phone"></div><div id="state"></div></div>
+<div id="switcher"></div>
+
+<script>
+// ───────────────────────── fake domain ─────────────────────────
+const FAM = {
+  'Free Ride': { shapes:[{ name:'Free Ride' }] },
+  Endurance:   { shapes:[{ name:'Steady Endurance' }] },
+  Intervals: { shapes:[
+    { name:'Short Intervals',   reps:8, rest:2,   work:[['Work',1,150]] },
+    { name:'Classic Intervals', reps:6, rest:2,   work:[['Work',2,145]] },
+    { name:'Long Intervals',    reps:4, rest:2.5, work:[['Work',4,140]] } ] },
+  Hills: { shapes:[
+    { name:'Short Climbs',  reps:4, rest:3,   work:[['Climb',5/3,120],['Climb',5/3,125],['Climb',5/3,130]] },
+    { name:'Steady Climbs', reps:3, rest:2.5, work:[['Climb',8/3,120],['Climb',8/3,125],['Climb',8/3,130]] },
+    { name:'Long Climbs',   reps:2, rest:4,   long:true, work:[['Climb',4,120],['Climb',4,125],['Climb',4,130]] } ] },
+  Variance: { shapes:[
+    { name:'Quick Swings', reps:3, rest:3,   work:[['Under',2,110],['Over',1,135],['Under',2,110],['Over',1,135]] },
+    { name:'Long Swings',  reps:2, rest:4,   long:true, work:[['Under',2,110],['Over',1,135],['Under',2,110],['Over',1,135],['Under',2,110],['Over',1,135],['Under',2,110],['Over',1,135]] },
+    { name:'Surges',       reps:4, rest:2.5, work:[['Under',4,110],['Over',1,135]] } ] },
+};
+const FAMS = Object.keys(FAM);
+const NEXT_IN_ROTATION = { Intervals:1, Hills:1, Variance:0, Endurance:0, 'Free Ride':0 };
+const SUGGESTED_FAMILY = 'Hills';   // weekly plan: 2 Endurance + 2 intensity; this week so far 1 Endurance, 1 Intervals
+
+function build(f, si, len) {
+  if (f === 'Free Ride') return [];
+  const wu = len <= 35 ? [2,2,2] : [3,3,2];
+  const S = [['Warm-up',wu[0],60],['Warm-up',wu[1],70],['Warm-up',wu[2],85]];
+  const main = len - wu[0]-wu[1]-wu[2] - 5;
+  if (f === 'Endurance') S.push(['Steady',main,100]);
+  else {
+    const sh = FAM[f].shapes[si];
+    const work = sh.work.reduce((a,w)=>a+w[1],0), rep = work + sh.rest;
+    let reps = Math.max(2, Math.round(sh.reps*main/32));
+    while (reps > 2 && reps*rep - sh.rest > main) reps--;
+    for (let i=0;i<reps;i++) { sh.work.forEach(w=>S.push([...w])); if (i<reps-1) S.push(['Recovery',sh.rest,70]); }
+    const left = main - (reps*rep - sh.rest);
+    if (left >= 1) S.push(['Steady',left,100]);
+  }
+  S.push(['Cool-down',5,60]);
+  return S.map(([n,m,p]) => ({ n, m, p }));
+}
+const shapeOk = (f,si,len) => !(FAM[f].shapes[si].long && len <= 35);
+const colour = p => p<65?'#3b82f6':p<80?'#38bdf8':p<=105?'#34d399':p<125?'#facc15':p<140?'#fb923c':'#ef4444';
+const watts = p => Math.round(p/100*sw()/1);
+const sw = () => st.sw + st.nudge;
+const cadHint = s => s.n==='Climb'?'60–75 rpm':s.n==='Work'?'90–105 rpm':'80–95 rpm';
+const knobHint = s => Math.round((s.n==='Climb'?28:18) + watts(s.p)*0.13);
+const fmt = sec => { sec=Math.max(0,Math.round(sec)); return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'); };
+
+const VIDEOS = [
+  { id:1, t:'Carlsen vs Nakamura: the 2026 Speed Chess final', ch:'agadmator', m:24, c:'#c4b5fd', prog:0 },
+  { id:2, t:'Every trap in the London System, ranked', ch:'GothamChess', m:31, c:'#fda4af', prog:0.4 },
+  { id:3, t:'Oestersund Sprint · Men 10 km · full race', ch:'IBU Biathlon', m:52, c:'#93c5fd', prog:0 },
+  { id:4, t:'Ep. 212: The training-load myth', ch:'Fast Talk', m:68, c:'#fde68a', prog:1 },
+  { id:5, t:'Hochfilzen Pursuit · Women 10 km', ch:'IBU Biathlon', m:41, c:'#93c5fd', prog:0 },
+  { id:6, t:'Kasparov\'s Immortal, explained slowly', ch:'agadmator', m:18, c:'#c4b5fd', prog:0 },
+  { id:7, t:'Ep. 88: Zone 2 with Dr. X', ch:'The Endurance Pod', m:57, c:'#a7f3d0', prog:0 },
+];
+const vidLeft = v => v.m*(1-(v.prog>=0.9?0:v.prog));
+
+// ───────────────────────── state ─────────────────────────
+const st = {
+  scene:'pre', fam:SUGGESTED_FAMILY, shape:{...NEXT_IN_ROTATION}, len:45, sw:125, nudge:0,
+  queue:[1,3], fallback:true, tv:'connected', signal:'ok', overlay:{ side:'right', visible:true },
+  elapsed:14*60+20, paused:false, autoPauseIn:null, ui:{}, steadyAnswer:null,
+};
+const steps = () => build(st.fam, st.shape[st.fam], st.len);
+const queued = () => st.queue.map(id=>VIDEOS.find(v=>v.id===id));
+const queueMin = () => queued().reduce((a,v)=>a+vidLeft(v),0);
+function curStep() {
+  const S = steps(); let t = 0;
+  for (let i=0;i<S.length;i++) { const e=t+S[i].m*60; if (st.elapsed<e) return { i, s:S[i], left:e-st.elapsed, next:S[i+1] }; t=e; }
+  return { i:S.length-1, s:S[S.length-1], left:0 };
+}
+function liveWatts() { const c = curStep(); if (!c.s) return 112 + Math.round(Math.random()*20); return Math.round(watts(c.s.p)*(0.96+Math.random()*0.08)); }
+const suggestion = () => (st.fam==='Endurance' && st.nudge===0) ? { from:st.sw, to:st.sw+5 } : null;
+
+// ───────────────────────── shared widgets ─────────────────────────
+function profile(S, { h=60, cur=-1, labels=false }={}) {
+  if (!S.length) return `<div class="mut small" style="height:${h}px;display:grid;place-items:center;border:1px dashed var(--line);border-radius:8px">Free Ride: no steps, no targets</div>`;
+  const tot = S.reduce((a,s)=>a+s.m,0); let x = 0;
+  const now = cur>=0 ? (st.elapsed/60)/tot*100 : -1;
+  const bars = S.map((s,i)=>{ const w=s.m/tot*100, hh=s.p/150*h; const r=`<rect x="${x}%" y="${h-hh}" width="${w}%" height="${hh}" fill="${colour(s.p)}" opacity="${cur>=0&&i<cur?.45:1}" stroke="#0e1116" stroke-width="0.6"/>`; x+=w; return r; }).join('');
+  const lab = labels ? `<div class="row small mut" style="justify-content:space-between"><span>${watts(60)} W</span><span>peak ${watts(Math.max(...S.map(s=>s.p)))} W</span><span>${tot} min</span></div>` : '';
+  return `<svg width="100%" height="${h}" style="display:block">${bars}${now>=0?`<line x1="${now}%" x2="${now}%" y1="0" y2="${h}" stroke="#fff" stroke-width="2"/>`:''}</svg>${lab}`;
+}
+function meter() {
+  const q = queued(), tot = st.len; let html = '';
+  q.forEach(v => html += `<i style="width:${Math.min(100,vidLeft(v)/tot*100)}%;background:${v.c};border-right:2px solid var(--card)"></i>`);
+  if (st.fallback) html += `<i style="flex:1;background:repeating-linear-gradient(45deg,#ef444455 0 6px,#ef444422 6px 12px)"></i>`;
+  return `<div class="meter">${html}</div>`;
+}
+function queueLine() {
+  const m = Math.round(queueMin()), short = m < st.len && !st.fallback;
+  return `${m} of ${st.len} min · ${st.queue.length} video${st.queue.length===1?'':'s'}${st.fallback?' + BBC News (live)':''}${short?' <span style="color:var(--warn)">· short</span>':''}`;
+}
+function queueBuilder() {
+  const q = queued();
+  return `
+    <div class="card">${meter()}<div class="small mut" style="margin-top:6px">${queueLine()}</div></div>
+    <h3>In this ride</h3>
+    ${q.map((v,i)=>`<div class="vid"><span class="mut">≡</span><div class="thumb" style="background:${v.c}">${v.m}m</div><div class="sp small">${v.t}<div class="mut">${v.ch}${v.prog>0&&v.prog<.9?` · partly watched, ${Math.round(vidLeft(v))} min left`:''}</div></div><button class="btn" style="padding:4px 9px" onclick="act.unqueue(${v.id})">×</button></div>`).join('')}
+    ${st.fallback?`<div class="vid"><span class="mut">≡</span><div class="thumb" style="background:#ef4444">LIVE</div><div class="sp small">BBC News<div class="mut">Fallback Channel · always last</div></div><button class="btn" style="padding:4px 9px" onclick="act.set('fallback',false)">×</button></div>`:`<button class="btn small" style="margin-top:6px" onclick="act.set('fallback',true)">+ Add Fallback Channel (BBC News)</button>`}
+    <div class="seg" style="margin:14px 0 8px"><button class="on">Subscriptions</button><button>Channels</button><button>Playlists</button><button>Search</button></div>
+    <div class="row small mut" style="margin-bottom:4px"><span class="chip">All lengths ▾</span><span class="chip">All channels ▾</span><span class="sp"></span>last 14 days</div>
+    ${VIDEOS.filter(v=>!st.queue.includes(v.id)).map(v=>`<div class="vid"><div class="thumb" style="background:${v.c}">${v.m}m</div><div class="sp small">${v.t}<div class="mut">${v.ch}${v.prog>=.9?' · <span style="color:var(--ok)">watched</span>':v.prog>0?' · partly watched':''}</div></div><button class="btn" style="padding:4px 9px" onclick="act.enqueue(${v.id})">+</button></div>`).join('')}`;
+}
+function tvDiagram(scale=1) {
+  const o = st.overlay, W=220*scale, H=124*scale;
+  const pos = { left:`left:0;top:0;bottom:0;width:26%`, right:`right:0;top:0;bottom:0;width:26%`, top:`left:0;right:0;top:0;height:24%`, bottom:`left:0;right:0;bottom:0;height:24%` }[o.side];
+  const e = (side, css) => `<button class="edge" style="${css}" title="Dock ${side}" onclick="act.dock('${side}')"></button>`;
+  return `<div class="tv" style="width:${W}px;height:${H}px"><div class="vidarea">YouTube</div>
+    ${o.visible?`<div class="ov" style="${pos}"></div>`:''}
+    ${e('left','left:0;top:20%;bottom:20%;width:22%')}${e('right','right:0;top:20%;bottom:20%;width:22%')}${e('top','left:22%;right:22%;top:0;height:28%')}${e('bottom','left:22%;right:22%;bottom:0;height:28%')}
+  </div>`;
+}
+const tvChip = () => ({ connected:`<span class="chip"><span class="dot" style="background:var(--ok)"></span>TV</span>`, notfound:`<span class="chip"><span class="dot" style="background:var(--mut)"></span>TV: not found</span>`, lost:`<span class="chip" style="border-color:var(--warn)"><span class="dot" style="background:var(--warn)"></span>TV: reconnecting…</span>` })[st.tv];
+const srcChip = (k,label) => { const bad = st.signal===k; return `<span class="chip" ${bad?'style="border-color:var(--bad)"':''}><span class="dot" style="background:${bad?'var(--bad)':'var(--ok)'}"></span>${label}</span>`; };
+function signalText() {
+  if (st.signal==='bike') return st.paused ? 'Bike signal lost · ride paused' : `Bike signal lost · auto-pause in ${st.autoPauseIn}s`;
+  if (st.signal==='hr') return 'HR Strap signal lost · ride carries on';
+  return '';
+}
+function stepBlock(c) {
+  if (!c.s) return `<div class="mut">Free Ride · no target</div>`;
+  return `<div class="row"><b style="font-size:18px">${c.s.n}</b><span class="badge" style="background:${colour(c.s.p)}33;color:${colour(c.s.p)}">${watts(c.s.p*0.95)}–${watts(c.s.p*1.05)} W</span><span class="sp"></span><b style="font-size:18px">${fmt(c.left)}</b></div>
+    <div class="small mut">Knob ~${knobHint(c.s)} · ${cadHint(c.s)}${c.next?` · next: ${c.next.n} ${watts(c.next.p)} W`:''}</div>`;
+}
+const hr = () => st.signal==='hr' ? '—' : 124 + Math.round(Math.random()*4);
+const rideTotals = () => { const tot=steps().reduce((a,s)=>a+s.m,0)||st.len; return { tot, rem: tot*60-st.elapsed }; };
+
+// summary numbers (fake, derived)
+function summary() {
+  const S = steps(), mins = S.reduce((a,s)=>a+s.m,0)||st.len;
+  const avg = S.length ? Math.round(S.reduce((a,s)=>a+watts(s.p)*s.m,0)/mins*0.97) : 118;
+  const kj = Math.round(avg*mins*60/1000);
+  return { mins, avg, peak: S.length?Math.round(watts(Math.max(...S.map(s=>s.p)))*1.08):164, kj, kcal:kj, hrAvg:126, hrMax: st.fam==='Endurance'?134:158, inBand: S.length?78:null, cad:87,
+    wath: st.fam==='Endurance'?128:null };
+}
+function stepCompliance(S) { return S.map((s,i)=>({ ...s, pct: [92,88,95,71,84,90,62,80,93,76,85,97][i%12] })); }
+
+// ───────────────────────── actions ─────────────────────────
+const act = {
+  set(k,v){ st[k]=v; render(); },
+  ui(k,v){ st.ui[k]=v; render(); },
+  scene(s){ st.scene=s; st.ui={}; if(s==='ride'){ st.paused=false; } render(); },
+  fam(f){ st.fam=f; render(); },
+  shape(i){ if(!shapeOk(st.fam,i,st.len)) return; st.shape[st.fam]=i; render(); },
+  shapeStep(d){ const n=FAM[st.fam].shapes.length; let i=st.shape[st.fam]; do { i=(i+d+n)%n; } while(!shapeOk(st.fam,i,st.len)); st.shape[st.fam]=i; render(); },
+  len(l){ st.len=Math.max(30,Math.min(60,l)); if(!shapeOk(st.fam,st.shape[st.fam],st.len)) st.shape[st.fam]=NEXT_IN_ROTATION[st.fam]===2?0:NEXT_IN_ROTATION[st.fam]; render(); },
+  nudge(d){ st.nudge=Math.max(-20,Math.min(20,st.nudge+d)); render(); },
+  enqueue(id){ st.queue.push(id); render(); },
+  unqueue(id){ st.queue=st.queue.filter(x=>x!==id); render(); },
+  dock(s){ st.overlay.side=s; st.overlay.visible=true; render(); },
+  toggleOverlay(){ st.overlay.visible=!st.overlay.visible; render(); },
+  pause(){ st.paused=!st.paused; render(); },
+  start(){ st.elapsed=0; st.signal='ok'; st.steadyAnswer=null; act.scene('ride'); },
+  end(){ st.steadyAnswer=null; act.scene('summary'); },
+  answer(a){ st.steadyAnswer=a; if(a==='accept'){ st.sw+=5; } render(); },
+  signal(k){ st.signal=k; st.autoPauseIn = k==='bike'?10:null; if(k==='ok'&&st.paused) st.paused=false; render(); },
+  resume(){ st.scene='ride'; st.paused=false; st.ui={}; render(); },
+};
+
+// ───────────────────────── VARIANT A: Wizard ─────────────────────────
+const A = { name:'Wizard', land:false, render() {
+  const S = steps(), s = st.scene;
+  if (s==='resume') return `<div class="scroll" style="display:flex;flex-direction:column;justify-content:center;text-align:center">
+      <div style="font-size:44px">⏸</div><h2>Your ride was interrupted</h2>
+      <p class="mut">Hills · Steady Climbs · stopped at 22:10 of 45:00, 6:40 pm.<br>The gap will be saved as a pause.</p>
+      <button class="btn pri big" onclick="act.resume()">Resume at Climb 2</button><div style="height:8px"></div>
+      <button class="btn big" onclick="act.end()">End and save</button><div style="height:8px"></div>
+      <button class="btn big bad" onclick="act.scene('pre')">Discard ride</button></div>`;
+  if (s==='queue') return `<div class="row" style="padding:12px 14px"><button class="btn" onclick="act.scene('pre')">‹ Done</button><b>Ride Queue</b></div><div class="scroll" style="padding-top:0">${queueBuilder()}</div>`;
+  if (s==='pre') {
+    const step = st.ui.wiz ?? 0;
+    const head = (t) => `<div class="row" style="padding:12px 14px">${step>0?`<button class="btn" onclick="act.ui('wiz',${step===2&&(st.fam==='Endurance'||st.fam==='Free Ride')?0:step-1})">‹</button>`:''}<div class="sp"><div class="small mut">Step ${step+1} of 4</div><b>${t}</b></div>
+      <div class="row">${[0,1,2,3].map(i=>`<span class="dot" style="background:${i<=step?'var(--acc)':'var(--line)'}"></span>`).join('')}</div></div>`;
+    if (step===0) return head('What kind of ride?') + `<div class="scroll">${FAMS.map(f=>`
+      <button class="card" style="width:100%;text-align:left;border:1px solid ${f===st.fam?'var(--acc)':'transparent'}" onclick="st.fam='${f}';act.ui('wiz',${f==='Endurance'||f==='Free Ride'?2:1})">
+        <div class="row"><b style="font-size:16px">${f}</b>${f===SUGGESTED_FAMILY?'<span class="badge">Suggested this week</span>':''}<span class="sp"></span><span class="mut">›</span></div>
+        <div class="small mut">${{'Free Ride':'No targets, just record','Endurance':'Steady at Steady Watts, HR 120–130','Intervals':'Short hard efforts, high cadence','Hills':'Rising climbs, low cadence','Variance':'Swings under and over'}[f]}</div>
+        ${f!=='Free Ride'?`<div style="margin-top:6px">${profile(build(f,st.shape[f],st.len),{h:26})}</div>`:''}
+      </button>`).join('')}<div class="small mut" style="text-align:center">This week: Endurance Mon · Intervals Tue</div></div>`;
+    if (step===1) return head(`Pick a ${st.fam} shape`) + `<div class="scroll">${FAM[st.fam].shapes.map((sh,i)=>{ const ok=shapeOk(st.fam,i,st.len), on=st.shape[st.fam]===i;
+      return `<button class="card" style="width:100%;text-align:left;opacity:${ok?1:.4};border:1px solid ${on?'var(--acc)':'transparent'}" onclick="act.shape(${i})">
+        <div class="row"><b>${sh.name}</b>${i===NEXT_IN_ROTATION[st.fam]?'<span class="badge">Next in rotation</span>':''}<span class="sp"></span>${on?'✓':''}</div>
+        <div style="margin:8px 0 2px">${profile(build(st.fam,i,st.len),{h:50,labels:true})}</div>${ok?'':'<div class="small" style="color:var(--warn)">Needs a ride longer than 35 min</div>'}</button>`; }).join('')}
+      <button class="btn pri big" onclick="act.ui('wiz',2)">Next</button></div>`;
+    if (step===2) return head('Length and watts') + `<div class="scroll">
+      <div class="card"><h3>${st.fam}${st.fam!=='Endurance'&&st.fam!=='Free Ride'?' · '+FAM[st.fam].shapes[st.shape[st.fam]].name:''}</h3>${profile(S,{h:90,labels:true})}</div>
+      <h3>Ride length</h3><div class="seg" style="margin-bottom:14px">${[30,35,40,45,50,55,60].map(l=>`<button class="${l===st.len?'on':''}" onclick="act.len(${l})">${l}</button>`).join('')}</div>
+      ${st.fam!=='Free Ride'?`<h3>Steady Watts for this ride</h3><div class="card row"><button class="btn" onclick="act.nudge(-5)">−5</button><div class="sp" style="text-align:center"><b style="font-size:28px">${sw()} W</b><div class="small mut">${st.nudge?`nudged ${st.nudge>0?'+':''}${st.nudge} from ${st.sw} W · won't count toward a change`:'your Steady Watts'}</div></div><button class="btn" onclick="act.nudge(5)">+5</button></div>`:''}
+      <button class="btn pri big" onclick="act.ui('wiz',3)">Next: videos</button></div>`;
+    return head('Videos for the TV') + `<div class="scroll">
+      <div class="card">${meter()}<div class="small mut" style="margin-top:6px">${queueLine()}</div></div>
+      ${queued().map(v=>`<div class="vid"><div class="thumb" style="background:${v.c}">${v.m}m</div><div class="sp small">${v.t}<div class="mut">${v.ch}</div></div></div>`).join('')}
+      <button class="btn big" style="margin:12px 0" onclick="act.scene('queue')">+ Add or change videos</button>
+      <div class="card small"><div class="row">${tvChip()}<span class="sp"></span><span class="mut">Overlay starts on the ${st.overlay.side}</span></div></div>
+      <button class="btn pri big" onclick="act.start()">Start ride</button></div>`;
+  }
+  if (s==='ride') {
+    const c = curStep(), T = rideTotals(), lost = st.signal!=='ok';
+    return `<div class="row" style="padding:10px 12px;gap:6px">${tvChip()}${srcChip('bike','Bike')}${srcChip('hr','HR')}<span class="sp"></span>${st.paused?'<span class="chip" style="border-color:var(--warn)">PAUSED</span>':''}</div>
+      ${lost?`<div class="banner-bad">⚠ ${signalText()}</div>`:''}
+      <div class="scroll">
+        <div class="card">${stepBlock(c)}</div>
+        <div class="card" style="text-align:center"><div class="big-n">${st.signal==='bike'?'—':liveWatts()}</div><div class="mut">watts</div></div>
+        <div class="grid3"><div class="stat"><span class="small mut">HR</span><b>${hr()}</b></div><div class="stat"><span class="small mut">Cadence</span><b>${st.signal==='bike'?'—':86}</b></div><div class="stat"><span class="small mut">Knob</span><b>${st.signal==='bike'?'—':42}</b></div></div>
+        <div class="card" style="margin-top:10px">${profile(steps(),{h:44,cur:c.i})}<div class="row small mut" style="margin-top:4px"><span>${fmt(st.elapsed)} elapsed</span><span class="sp"></span><span>${fmt(T.rem)} left</span></div></div>
+      </div>
+      <div class="row" style="padding:10px;gap:6px;border-top:1px solid var(--line)">
+        <button class="btn sp" onclick="act.pause()">${st.paused?'▶ Resume':'⏸ Pause'}</button>
+        <button class="btn sp" onclick="">⏭ Video</button>
+        <button class="btn sp" onclick="act.ui('sheet',1)">📺 TV ▴</button>
+        <button class="btn bad sp" onclick="act.ui('confirmEnd',1)">End</button></div>
+      ${st.ui.sheet?`<div class="dim" onclick="act.ui('sheet',0)"></div><div class="sheet"><div class="row"><b>TV</b><span class="sp"></span>${tvChip()}</div>
+        <div class="small mut" style="margin-top:6px">Tap an edge to move the Telemetry Overlay</div>${tvDiagram()}
+        <div class="row"><button class="btn sp" onclick="act.toggleOverlay()">${st.overlay.visible?'Hide overlay':'Show overlay'}</button><button class="btn sp">⏯ Video</button><button class="btn sp">⏭ Skip video</button></div>
+        <div class="small mut" style="margin-top:8px">Now playing: ${queued()[0]?.t??'BBC News'}</div></div>`:''}
+      ${st.ui.confirmEnd?`<div class="dim"></div><div class="modal"><h3>End the ride?</h3><p class="mut">${fmt(T.rem)} of the Workout left. The video keeps playing on the TV.</p><div class="row"><button class="btn sp" onclick="act.ui('confirmEnd',0)">Keep riding</button><button class="btn bad sp" onclick="act.end()">End ride</button></div></div>`:''}`;
+  }
+  // summary
+  const m = summary(), sg = suggestion();
+  return `<div class="scroll">
+    ${sg?`<div class="card" style="border:1px solid var(--acc)">${st.steadyAnswer?`<b>${st.steadyAnswer==='accept'?`Steady Watts is now ${st.sw} W`:'Kept at '+st.sw+' W'}</b>`:`<div class="small mut">Your last 6 Endurance rides averaged ${m.wath} W at 120–130 bpm</div><h3 style="margin-top:4px">Raise Steady Watts ${sg.from} → ${sg.to} W?</h3><div class="row"><button class="btn pri sp" onclick="act.answer('accept')">Accept</button><button class="btn sp" onclick="act.answer('notnow')">Not now</button></div>`}</div>`:''}
+    <h2>Ride done</h2><div class="mut small" style="margin-top:-6px;margin-bottom:10px">${st.fam}${S.length&&st.fam!=='Endurance'?' · '+FAM[st.fam].shapes[st.shape[st.fam]].name:''} · ${m.mins} min</div>
+    <div class="grid2"><div class="stat"><span class="small mut">Time</span><b>${m.mins}:00</b></div><div class="stat"><span class="small mut">Work · calories</span><b>${m.kj} kJ · ${m.kcal} kcal</b></div>
+    <div class="stat"><span class="small mut">Watts avg · peak</span><b>${m.avg} · ${m.peak}</b></div><div class="stat"><span class="small mut">HR avg · max</span><b>${m.hrAvg} · ${m.hrMax}</b></div>
+    ${m.inBand!=null?`<div class="stat"><span class="small mut">Time in target band</span><b>${m.inBand}%</b></div>`:''}${m.wath?`<div class="stat"><span class="small mut">Watts at Target HR</span><b>${m.wath} W</b></div>`:''}</div>
+    ${S.length?`<div class="card" style="margin-top:10px"><h3>Steps</h3>${profile(S,{h:50})}<div class="small mut">Hold-the-band per step: ${stepCompliance(S).filter(s=>s.p>100).map(s=>s.pct+'%').join(' · ')}</div></div>`:''}
+    ${!sg&&S.length?`<div class="small mut" style="text-align:center;margin:8px 0">${st.nudge?'Nudged ride':'Intensity rides'} don't change Steady Watts.</div>`:''}
+    <button class="btn pri big" onclick="act.scene('pre');st.ui.wiz=0">Done</button></div>`;
+}};
+
+// ───────────────────────── VARIANT B: Today card ─────────────────────────
+const B = { name:'Today card', land:false, render() {
+  const S = steps(), s = st.scene;
+  if (s==='queue' || s==='pre' || s==='resume') {
+    const sh = FAM[st.fam].shapes[st.shape[st.fam]];
+    const home = `<div class="scroll">
+      <div class="row"><div><div class="small mut">Thursday</div><h2 style="margin:0">Today</h2></div><span class="sp"></span><span class="chip">2 of 4 rides this week</span></div>
+      <div style="height:10px"></div>
+      ${s==='resume'?`<div class="card" style="border:1px solid var(--warn)"><div class="row"><b>Unfinished ride</b><span class="sp"></span><span class="small mut">6:40 pm</span></div><div class="small mut" style="margin:4px 0 8px">Hills · Steady Climbs stopped at 22:10 of 45:00</div><div class="row"><button class="btn pri sp" onclick="act.resume()">Resume</button><button class="btn sp" onclick="act.end()">Save as is</button><button class="btn bad" onclick="act.scene('pre')">Discard</button></div></div>`:''}
+      <div class="card" style="padding:14px">
+        <div class="row" style="flex-wrap:wrap;gap:5px;margin-bottom:10px">${FAMS.map(f=>`<button class="chip" style="${f===st.fam?'background:var(--acc);color:#001;font-weight:700':''}" onclick="act.fam('${f}')">${f}${f===SUGGESTED_FAMILY?' ★':''}</button>`).join('')}</div>
+        <div class="row"><div><div class="small mut">${st.fam===SUGGESTED_FAMILY?'Suggested · ':''}${st.fam}</div><b style="font-size:20px">${sh.name}</b></div><span class="sp"></span>${FAM[st.fam].shapes.length>1?`<button class="btn" onclick="act.ui('swap',${st.ui.swap?0:1})">⇄ Swap</button>`:''}</div>
+        ${st.ui.swap?`<div class="row" style="margin-top:8px;gap:6px">${FAM[st.fam].shapes.map((x,i)=>`<button class="card" style="flex:1;margin:0;padding:6px;opacity:${shapeOk(st.fam,i,st.len)?1:.35};border:1px solid ${i===st.shape[st.fam]?'var(--acc)':'var(--line)'}" onclick="act.shape(${i})">${profile(build(st.fam,i,st.len),{h:22})}<div class="small" style="margin-top:3px">${x.name}</div></button>`).join('')}</div>`:''}
+        <div style="margin:12px 0 4px">${profile(S,{h:80,labels:true})}</div>
+        <div class="row" style="margin-top:10px"><div class="seg sp">${[30,45,60].map(l=>`<button class="${l===st.len?'on':''}" onclick="act.len(${l})">${l} min</button>`).join('')}<button onclick="act.len(st.len+5>60?30:st.len+5)" class="${[30,45,60].includes(st.len)?'':'on'}">${[30,45,60].includes(st.len)?'…':st.len}</button></div></div>
+        ${st.fam!=='Free Ride'?`<div class="row" style="margin-top:10px"><span class="small mut">Watts</span><span class="sp"></span><button class="btn" style="padding:4px 10px" onclick="act.nudge(-5)">−</button><b style="width:70px;text-align:center">${sw()} W</b><button class="btn" style="padding:4px 10px" onclick="act.nudge(5)">+</button></div>${st.nudge?`<div class="small" style="color:var(--warn);text-align:right">this ride only · won't count toward a change</div>`:''}`:''}
+      </div>
+      <button class="card" style="width:100%;text-align:left" onclick="act.scene('queue')"><div class="row"><b>📺 Videos</b><span class="sp"></span>${tvChip()}<span class="mut">›</span></div><div style="margin:8px 0 4px">${meter()}</div><div class="small mut">${queueLine()}</div></button>
+    </div>
+    <div style="padding:12px 14px 16px;border-top:1px solid var(--line)"><button class="btn pri big" onclick="act.start()">Start · ${st.len} min ${st.fam}</button></div>`;
+    if (s!=='queue') return home;
+    return home + `<div class="dim"></div><div class="sheet" style="top:40px;overflow:auto;padding-top:8px"><div style="width:40px;height:4px;background:var(--line);border-radius:4px;margin:0 auto 8px"></div><div class="row" style="margin-bottom:8px"><b>Ride Queue</b><span class="sp"></span><button class="btn pri" onclick="act.scene('pre')">Done</button></div>${queueBuilder()}</div>`;
+  }
+  if (s==='ride') {
+    const c = curStep(), T = rideTotals(), lost=st.signal!=='ok';
+    const worst = lost ? 'var(--bad)' : st.tv!=='connected' ? 'var(--warn)' : 'var(--ok)';
+    const band = c.s ? [watts(c.s.p*0.95), watts(c.s.p*1.05)] : null, w = st.signal==='bike'?null:liveWatts();
+    return `<div class="row" style="padding:12px 16px"><span class="small mut">${fmt(st.elapsed)} / ${fmt(T.tot*60)}</span><span class="sp"></span>${st.paused?'<span class="chip" style="border-color:var(--warn)">PAUSED</span>':''}<button class="chip" onclick="act.ui('pop',${st.ui.pop?0:1})"><span class="dot" style="background:${worst}"></span>status</button></div>
+      ${st.ui.pop?`<div class="card" style="position:absolute;right:12px;top:48px;z-index:3;border:1px solid var(--line)"><div class="row" style="flex-direction:column;align-items:flex-start;gap:6px">${tvChip()}${srcChip('bike','Bike · FTMS')}${srcChip('hr','HR Strap')}</div></div>`:''}
+      <div style="flex:1;display:flex;flex-direction:column;justify-content:center;padding:0 18px">
+        <div class="mut" style="font-size:18px">${c.s?c.s.n:'Free Ride'} ${c.s?`· <b style="color:var(--tx)">${fmt(c.left)}</b>`:''}</div>
+        <div style="font-size:120px;font-weight:800;line-height:1;letter-spacing:-.04em">${w??'—'}</div>
+        ${band?`<div style="position:relative;height:16px;background:var(--card2);border-radius:8px;margin:6px 0"><div style="position:absolute;left:35%;width:30%;top:0;bottom:0;background:${colour(c.s.p)}66;border-radius:8px"></div>${w?`<div style="position:absolute;left:${Math.max(0,Math.min(100,35+(w-band[0])/(band[1]-band[0])*30))}%;top:-4px;width:4px;height:24px;background:#fff;border-radius:2px"></div>`:''}</div><div class="row mut"><span>${band[0]} W</span><span class="sp"></span><span>${band[1]} W</span></div>`:''}
+        ${c.s?`<div style="font-size:16px;margin-top:10px">Knob ~${knobHint(c.s)} · ${cadHint(c.s)}</div>`:''}
+        <div class="row" style="margin-top:22px;gap:26px"><div><div class="mut small">HR</div><b style="font-size:34px">${hr()}</b></div><div><div class="mut small">RPM</div><b style="font-size:34px">${w?86:'—'}</b></div><div><div class="mut small">Knob</div><b style="font-size:34px">${w?42:'—'}</b></div></div>
+      </div>
+      <div style="padding:0 16px 6px">${profile(steps(),{h:34,cur:c.i})}</div>
+      <div style="padding:8px 16px 16px"><button class="btn big" onclick="act.ui('ctl',1)">Controls</button></div>
+      ${lost?`<div style="position:absolute;inset:0;background:#b3171bf0;z-index:6;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px"><div style="font-size:60px">⚠</div><div style="font-size:30px;font-weight:800">${st.signal==='bike'?'BIKE':'HR STRAP'} SIGNAL LOST</div><div style="font-size:18px;margin-top:10px">${signalText().split('·')[1]??''}</div><div class="small" style="margin-top:20px;opacity:.8">Reconnecting on its own…</div><button class="btn" style="margin-top:20px" onclick="act.ui('ctl',1)">Controls</button></div>`:''}
+      ${st.ui.ctl?`<div class="dim" style="z-index:7" onclick="act.ui('ctl',0)"></div><div class="modal" style="z-index:8"><div class="row"><h3 style="margin:0">Controls</h3><span class="sp"></span>${tvChip()}</div>${tvDiagram()}
+        <div class="row" style="margin-bottom:8px"><button class="btn sp" onclick="act.toggleOverlay()">${st.overlay.visible?'Hide overlay':'Show overlay'}</button><button class="btn sp">⏭ Skip video</button></div>
+        <div class="row"><button class="btn sp" onclick="act.pause()">${st.paused?'▶ Resume ride':'⏸ Pause ride'}</button><button class="btn bad sp" onclick="act.end()">End ride</button></div></div>`:''}`;
+  }
+  // summary: dialog over the ride screen
+  const m = summary(), sg = suggestion();
+  return `<div style="flex:1;opacity:.25;padding:30px;font-size:100px;font-weight:800">${m.avg}</div>
+    <div class="dim"></div><div class="modal">
+      ${sg && !st.steadyAnswer ? `<div style="text-align:center"><div class="small mut">From your last 6 Endurance rides at 120–130 bpm</div><div style="font-size:15px;margin-top:8px">Steady Watts</div><div style="font-size:40px;font-weight:800">${sg.from} → <span style="color:var(--acc)">${sg.to} W</span></div>
+        <div class="row" style="margin:12px 0 16px"><button class="btn pri sp" onclick="act.answer('accept')">Accept</button><button class="btn sp" onclick="act.answer('notnow')">Not now</button></div></div><hr style="border:0;border-top:1px solid var(--line)">`
+        : sg ? `<div class="small" style="color:var(--acc);text-align:center;margin-bottom:8px">${st.steadyAnswer==='accept'?'Steady Watts now '+st.sw+' W':'Steady Watts kept at '+st.sw+' W'}</div>` : ''}
+      <h3>${st.fam} · ${m.mins} min</h3>
+      <div class="row" style="justify-content:space-around;text-align:center;margin:10px 0"><div><b style="font-size:26px">${m.kcal}</b><div class="small mut">kcal</div></div><div><b style="font-size:26px">${m.avg}</b><div class="small mut">avg W</div></div><div><b style="font-size:26px">${m.inBand??'—'}${m.inBand?'%':''}</b><div class="small mut">in band</div></div></div>
+      ${st.ui.det?`<div class="grid2 small"><div class="stat">Work <b>${m.kj} kJ</b></div><div class="stat">Peak <b>${m.peak} W</b></div><div class="stat">HR avg/max <b>${m.hrAvg}/${m.hrMax}</b></div><div class="stat">Cadence <b>${m.cad}</b></div>${m.wath?`<div class="stat">W at Target HR <b>${m.wath}</b></div>`:''}</div>${S.length?`<div style="margin-top:8px">${profile(S,{h:40})}</div>`:''}`:`<button class="btn" style="width:100%" onclick="act.ui('det',1)">Details ▾</button>`}
+      <button class="btn pri big" style="margin-top:12px" onclick="act.scene('pre')">Done</button></div>`;
+}};
+
+// ───────────────────────── VARIANT C: Tabs + control rail ─────────────────────────
+const C = { name:'Tabs + rail (landscape ride)', get land(){ return st.scene==='ride'; }, render() {
+  const S = steps(), s = st.scene, sh = FAM[st.fam].shapes[st.shape[st.fam]];
+  const tab = s==='queue' ? 'queue' : s==='summary' ? 'history' : 'ride';
+  const rideBar = `<div style="padding:8px 14px;background:var(--card);border-bottom:1px solid var(--line)"><div class="row small"><b>${st.fam}${S.length&&st.fam!=='Endurance'?' · '+sh.name:''}</b><span class="mut">· ${st.len} min${st.fam!=='Free Ride'?' · '+sw()+' W':''}</span><span class="sp"></span><span class="mut">${Math.round(queueMin())}/${st.len}${st.fam?'':''}</span></div><div style="margin-top:5px">${meter()}</div></div>`;
+  const nav = `<div class="nav"><button class="${tab==='ride'?'on':''}" onclick="act.scene('pre')">🚲<br>Ride</button><button class="${tab==='queue'?'on':''}" onclick="act.scene('queue')">📺<br>Queue</button><button class="${tab==='history'?'on':''}" onclick="act.scene('summary')">📈<br>History</button></div>`;
+  if (s==='pre' || s==='resume') {
+    const n = FAM[st.fam].shapes.length;
+    return rideBar + `<div class="scroll">
+      <div class="seg" style="margin-bottom:12px">${FAMS.map(f=>`<button class="${f===st.fam?'on':''}" onclick="act.fam('${f}')">${f.replace('Free Ride','Free')}</button>`).join('')}</div>
+      <div class="card" style="padding:16px;min-height:220px;position:relative">
+        ${n>1?`<button class="btn" style="position:absolute;left:4px;top:45%;padding:4px 8px" onclick="act.shapeStep(-1)">‹</button><button class="btn" style="position:absolute;right:4px;top:45%;padding:4px 8px" onclick="act.shapeStep(1)">›</button>`:''}
+        <div style="padding:0 26px"><div class="row"><b style="font-size:20px">${sh.name}</b><span class="sp"></span>${st.shape[st.fam]===NEXT_IN_ROTATION[st.fam]&&n>1?'<span class="badge">Up next</span>':''}</div>
+        <div class="small mut" style="margin-bottom:10px">${st.fam===SUGGESTED_FAMILY?'★ Suggested family this week':'&nbsp;'}</div>
+        ${profile(S,{h:120,labels:true})}
+        ${n>1?`<div class="row" style="justify-content:center;margin-top:10px">${FAM[st.fam].shapes.map((_,i)=>`<span class="dot" style="background:${i===st.shape[st.fam]?'var(--acc)':shapeOk(st.fam,i,st.len)?'var(--line)':'#333'}"></span>`).join('')}</div>`:''}</div>
+      </div>
+      <div class="grid2">
+        <div class="card" style="text-align:center"><div class="small mut">Length</div><div class="row" style="justify-content:center"><button class="btn" onclick="act.len(st.len-5)">−</button><b style="font-size:24px;width:60px">${st.len}</b><button class="btn" onclick="act.len(st.len+5)">+</button></div><div class="small mut">min</div></div>
+        <div class="card" style="text-align:center;${st.fam==='Free Ride'?'opacity:.3':''}"><div class="small mut">Watts</div><div class="row" style="justify-content:center"><button class="btn" onclick="act.nudge(-5)">−</button><b style="font-size:24px;width:60px">${sw()}</b><button class="btn" onclick="act.nudge(5)">+</button></div><div class="small" style="color:${st.nudge?'var(--warn)':'var(--mut)'}">${st.nudge?(st.nudge>0?'+':'')+st.nudge+' this ride':'Steady Watts'}</div></div>
+      </div>
+      <button class="btn pri big" onclick="act.start()">Start ride</button>
+      <div class="small mut" style="text-align:center;margin-top:6px">${queueMin()<st.len&&!st.fallback?'<span style="color:var(--warn)">Queue is short · add videos in the Queue tab</span>':'Turn the phone sideways when you start'}</div>
+    </div>${nav}
+    ${s==='resume'?`<div class="dim"></div><div class="modal"><h3>Resume your ride?</h3><p class="mut small">Hills · Steady Climbs stopped at 22:10 of 45:00 (6:40 pm). The missing time becomes a pause.</p><button class="btn pri big" onclick="act.resume()">Resume</button><div class="row" style="margin-top:8px"><button class="btn sp" onclick="act.end()">End &amp; save</button><button class="btn bad sp" onclick="act.scene('pre')">Discard</button></div></div>`:''}`;
+  }
+  if (s==='queue') return rideBar + `<div class="scroll">${queueBuilder()}</div>` + nav;
+  if (s==='ride') {
+    const c = curStep(), T = rideTotals(), bike = st.signal==='bike', hrl = st.signal==='hr', w = bike?null:liveWatts();
+    const tile = (lab, val, bad, note) => `<div class="stat" style="${bad?'background:#5a1517;border:1px solid var(--bad)':''}"><span class="small ${bad?'':'mut'}">${lab}</span><b style="font-size:${lab==='Watts'?54:30}px;line-height:1.05">${val}</b>${note?`<div class="small">${note}</div>`:''}</div>`;
+    const dp = (side, ch, css) => `<button class="btn" style="position:absolute;${css};width:34px;height:34px;padding:0;${st.overlay.side===side&&st.overlay.visible?'background:var(--acc);color:#001':''}" onclick="act.dock('${side}')">${ch}</button>`;
+    return `<div style="display:flex;flex:1;min-height:0">
+      <div style="flex:1;padding:10px 12px;display:flex;flex-direction:column;gap:8px">
+        <div class="row" style="gap:6px">${tvChip()}${srcChip('bike','Bike')}${srcChip('hr','HR')}<span class="sp"></span>${st.paused?'<span class="chip" style="border-color:var(--warn)">PAUSED</span>':''}<span class="small mut">${fmt(st.elapsed)} · ${fmt(T.rem)} left</span></div>
+        <div class="card" style="margin:0;padding:8px 10px">${stepBlock(c)}</div>
+        <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;flex:1">
+          ${tile('Watts', w??'—', bike, bike?(st.paused?'Ride paused':`Bike lost · pause in ${st.autoPauseIn}s`):'')}
+          <div style="display:grid;gap:8px">${tile('HR', hr(), hrl, hrl?'Strap lost':'')}${tile('RPM', bike?'—':86, bike)}</div>
+          <div style="display:grid;gap:8px">${tile('Knob', bike?'—':42, bike)}${tile('kcal', Math.round(st.elapsed*0.14))}</div>
+        </div>
+        ${profile(steps(),{h:26,cur:c.i})}
+      </div>
+      <div style="width:150px;border-left:1px solid var(--line);background:var(--card);padding:10px;display:flex;flex-direction:column;gap:8px;align-items:center">
+        <div class="small mut">Overlay</div>
+        <div style="position:relative;width:110px;height:110px">${dp('top','▲','left:38px;top:0')}${dp('left','◀','left:0;top:38px')}${dp('right','▶','right:0;top:38px')}${dp('bottom','▼','left:38px;bottom:0')}
+          <button class="btn" style="position:absolute;left:38px;top:38px;width:34px;height:34px;padding:0" title="show/hide" onclick="act.toggleOverlay()">${st.overlay.visible?'👁':'⊘'}</button></div>
+        <button class="btn" style="width:100%">⏭ Skip video</button>
+        <button class="btn" style="width:100%" onclick="act.pause()">${st.paused?'▶ Resume':'⏸ Pause'}</button>
+        <span class="sp"></span>
+        <button class="btn bad" style="width:100%" onclick="act.ui('confirmEnd',1)">Hold to end</button>
+      </div></div>
+      ${st.ui.confirmEnd?`<div class="dim"></div><div class="modal" style="left:200px;right:200px"><h3>End the ride?</h3><div class="row"><button class="btn sp" onclick="act.ui('confirmEnd',0)">Keep riding</button><button class="btn bad sp" onclick="act.end()">End</button></div></div>`:''}`;
+  }
+  // summary → History tab, ride detail on top of a list
+  const m = summary(), sg = suggestion();
+  return `<div class="scroll">
+    ${sg && !st.steadyAnswer?`<div class="card row" style="background:#123055;border:1px solid var(--acc)"><div class="sp"><b>Steady Watts ${sg.from} → ${sg.to} W?</b><div class="small mut">Based on your last 6 Endurance rides</div></div><button class="btn pri" onclick="act.answer('accept')">Accept</button><button class="btn" onclick="act.answer('notnow')">Not now</button></div>`:sg?`<div class="small" style="color:var(--acc);margin-bottom:8px">${st.steadyAnswer==='accept'?'Steady Watts now '+st.sw+' W':'Kept at '+st.sw+' W'}</div>`:''}
+    <div class="small mut">Today · 6:40 pm</div><h2 style="margin-top:0">${st.fam}${S.length&&st.fam!=='Endurance'?' · '+sh.name:''}</h2>
+    <div class="grid3" style="margin-bottom:10px"><div class="stat"><span class="small mut">Time</span><b>${m.mins}:00</b></div><div class="stat"><span class="small mut">kcal</span><b>${m.kcal}</b></div><div class="stat"><span class="small mut">kJ</span><b>${m.kj}</b></div>
+      <div class="stat"><span class="small mut">Avg W</span><b>${m.avg}</b></div><div class="stat"><span class="small mut">Peak W</span><b>${m.peak}</b></div><div class="stat"><span class="small mut">HR</span><b>${m.hrAvg}<span class="small mut">/${m.hrMax}</span></b></div></div>
+    ${S.length?`<h3>Step by step <span class="small mut">· ${m.inBand}% in band</span></h3>${stepCompliance(S).map(s=>`<div class="row small" style="padding:4px 0;border-bottom:1px solid var(--line)"><span style="width:10px;height:22px;border-radius:3px;background:${colour(s.p)}"></span><span class="sp">${s.n} · ${Math.round(s.m*10)/10} min</span><span class="mut">${watts(s.p)} W</span><b style="width:44px;text-align:right;color:${s.pct>85?'var(--ok)':s.pct>70?'var(--warn)':'var(--bad)'}">${s.pct}%</b></div>`).join('')}`:''}
+    ${m.wath?`<div class="card" style="margin-top:10px">Watts at Target HR <b>${m.wath} W</b> <span class="small mut">· trend ▲ 3 W over 6 rides</span></div>`:''}
+    <h3 style="margin-top:14px">Earlier</h3><div class="small mut">Tue · Intervals · Classic Intervals · 45 min · 402 kcal<br>Mon · Endurance · 60 min · 455 kcal</div>
+  </div>${nav}`;
+}};
+
+// ───────────────────────── harness ─────────────────────────
+const VARIANTS = { A, B, C };
+const KEYS = Object.keys(VARIANTS);
+let variant = new URLSearchParams(location.search).get('variant'); if (!VARIANTS[variant]) variant = 'A';
+function go(v) { variant = v; const u = new URL(location); u.searchParams.set('variant', v); history.replaceState(null,'',u); st.ui={}; render(); }
+function cycle(d) { go(KEYS[(KEYS.indexOf(variant)+d+KEYS.length)%KEYS.length]); }
+addEventListener('keydown', e => { if (e.target.closest('input,textarea,[contenteditable]')) return; if (e.key==='ArrowLeft') cycle(-1); if (e.key==='ArrowRight') cycle(1); });
+
+const SCENES = [ ['pre','Before: pick'], ['queue','Before: queue'], ['ride','During'], ['summary','After'], ['resume','Resume prompt'] ];
+function render() {
+  const V = VARIANTS[variant];
+  document.getElementById('proto-top').innerHTML = `<b>PROTOTYPE</b>` +
+    SCENES.map(([k,l])=>`<button class="${st.scene===k?'on':''}" onclick="act.scene('${k}')">${l}</button>`).join('') +
+    `<span style="width:12px"></span><span class="small">Ride:</span>` +
+    [['ok','signal OK'],['bike','Bike lost'],['hr','HR lost']].map(([k,l])=>`<button class="${st.signal===k?'on':''}" onclick="act.signal('${k}')">${l}</button>`).join('') +
+    [['connected','TV ok'],['notfound','TV not found'],['lost','TV link lost']].map(([k,l])=>`<button class="${st.tv===k?'on':''}" onclick="act.set('tv','${k}')">${l}</button>`).join('') +
+    `<span style="width:12px"></span>` + ['Endurance','Hills'].map(f=>`<button onclick="st.fam='${f}';st.nudge=0;act.scene('summary')">After ${f}</button>`).join('');
+  const ph = document.getElementById('phone');
+  ph.className = 'phone' + (V.land ? ' land' : '');
+  ph.innerHTML = `<div class="statusbar"><span>6:40</span><span>▮▮▮ 82%</span></div>` + V.render();
+  document.getElementById('switcher').innerHTML = `<button onclick="cycle(-1)">‹</button><span>${variant} (${V.name})</span><button onclick="cycle(1)">›</button>`;
+  const { ui, ...rest } = st;
+  document.getElementById('state').innerHTML = `<h4>state</h4>` + JSON.stringify({ variant, ...rest, steadyWattsThisRide: sw(), steps: steps().length, queueMin: Math.round(queueMin()), ui }, null, 1);
+}
+setInterval(() => {
+  if (st.scene!=='ride') return;
+  if (st.signal==='bike' && !st.paused && st.autoPauseIn!=null) { st.autoPauseIn--; if (st.autoPauseIn<=0) { st.paused=true; st.autoPauseIn=null; } }
+  if (!st.paused) st.elapsed++;
+  if (!st.ui.sheet && !st.ui.ctl && !st.ui.confirmEnd && !st.ui.pop) render(); else render();
+}, 1000);
+render();
+</script>
+</body>
+</html>
