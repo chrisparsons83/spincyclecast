@@ -1,0 +1,103 @@
+package com.spincyclecast.hub.ride
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.spincyclecast.hub.storage.Ride
+import com.spincyclecast.hub.storage.RideHubDatabase
+import com.spincyclecast.hub.storage.RideMode
+import com.spincyclecast.hub.storage.RideStatus
+import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
+import com.spincyclecast.hub.telemetry.TestClock
+import com.spincyclecast.hub.telemetry.simulatedRide
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.minutes
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class SimulatedFreeRideTest {
+
+    private val dispatcher = StandardTestDispatcher()
+    private val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), RideHubDatabase::class.java)
+        .setQueryCoroutineContext(dispatcher)
+        .build()
+    private val wallClock = Clock.fixed(Instant.parse("2026-12-03T18:40:00Z"), ZoneId.of("America/Los_Angeles"))
+
+    @AfterTest
+    fun closeDatabase() = database.close()
+
+    @Test
+    fun `a simulated Free Ride is recorded a Sample a second and summarised when it ends`() = runTest(dispatcher) {
+        val script = simulatedRide {
+            segment(2.minutes, watts = 100, cadenceRpm = 80.0, resistance = 20, heartRateBpm = 110)
+            segment(1.minutes, watts = 200, cadenceRpm = 95.0, resistance = 40, heartRateBpm = 140)
+            segment(1.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 125)
+        }
+        val clock = TestClock(testScheduler)
+
+        val ride = RideInProgress.startFreeRide(
+            SimulatedTelemetrySource(script, clock), clock, wallClock, database.rides(), backgroundScope,
+        )
+        advanceTimeBy(3.minutes)
+        runCurrent()
+        val summary = ride.end()
+
+        val samples = database.rides().samples(ride.rideId)
+        assertEquals((0 until 180).toList(), samples.map { it.secondOffset })
+        assertEquals(List(120) { 100 } + List(60) { 200 }, samples.map { it.watts })
+        assertEquals(List(120) { 110 } + List(60) { 140 }, samples.map { it.heartRateBpm })
+        assertEquals(List(120) { 20 } + List(60) { 40 }, samples.map { it.resistance })
+        assertEquals(List(120) { 80.0 } + List(60) { 95.0 }, samples.map { it.cadenceRpm })
+
+        // 120 s at 100 W + 60 s at 200 W = 24 kJ
+        assertEquals(180, summary.secondsRidden)
+        assertEquals(24.0, summary.kilojoules, 1e-9)
+        assertEquals(23.901, summary.kilocalories, 0.001)
+        assertEquals(133.333, summary.averageWatts!!, 0.001)
+        assertEquals(200, summary.peakWatts)
+        assertEquals(120.0, summary.averageHeartRateBpm)
+        assertEquals(140, summary.maxHeartRateBpm)
+        assertEquals(85.0, summary.averageCadenceRpm)
+
+        assertEquals(
+            Ride(
+                id = ride.rideId,
+                startedAt = Instant.parse("2026-12-03T18:40:00Z"),
+                timeZone = "America/Los_Angeles",
+                mode = RideMode.FreeRide,
+                actualLengthSeconds = 180,
+                status = RideStatus.Complete,
+                summary = summary,
+            ),
+            database.rides().ride(ride.rideId),
+        )
+    }
+
+    @Test
+    fun `no Samples are recorded after the ride ends`() = runTest(dispatcher) {
+        val script = simulatedRide { segment(5.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
+        val clock = TestClock(testScheduler)
+        val ride = RideInProgress.startFreeRide(
+            SimulatedTelemetrySource(script, clock), clock, wallClock, database.rides(), backgroundScope,
+        )
+        advanceTimeBy(1.minutes)
+        runCurrent()
+
+        ride.end()
+        advanceTimeBy(1.minutes)
+        runCurrent()
+
+        assertEquals(60, database.rides().samples(ride.rideId).size)
+    }
+}

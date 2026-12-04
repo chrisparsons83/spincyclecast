@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 android {
@@ -26,10 +28,27 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        // Robolectric runs the Room tests (DAO, migrations, simulated rides) on the JVM.
+        unitTests.isIncludeAndroidResources = true
+    }
+
+    sourceSets {
+        // MigrationTestHelper reads the schema history from assets, and under
+        // Robolectric unit tests only the app variant's assets are visible (AGP
+        // merges no unit-test assets), so the debug APK carries the schema JSON.
+        getByName("debug").assets.directories.add("$projectDir/schemas")
+    }
+
     lint {
         warningsAsErrors = false
         abortOnError = true
     }
+}
+
+room {
+    // Exported schemas are the history the migration tests check against.
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {
@@ -42,8 +61,14 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.service)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.room.runtime)
+    ksp(libs.room.compiler)
 
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.room.testing)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
