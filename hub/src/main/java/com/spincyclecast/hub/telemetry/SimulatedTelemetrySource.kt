@@ -23,8 +23,11 @@ class SimulatedTelemetrySource(
         if (usesStrap) emit(ConnectionChange(clock.now(), TelemetryDevice.HrStrap, ConnectionState.Connected))
 
         var elapsed = Duration.ZERO
+        // Segment ends are kept on the script's timeline, so a segment that is
+        // not a whole number of bike intervals doesn't push the next one late.
+        var segmentEnd = Duration.ZERO
         for (segment in ride.segments) {
-            val segmentEnd = elapsed + segment.length
+            segmentEnd += segment.length
             while (elapsed < segmentEnd) {
                 val now = clock.now()
                 emit(BikeReading(now, segment.watts, segment.cadenceRpm, segment.resistance))

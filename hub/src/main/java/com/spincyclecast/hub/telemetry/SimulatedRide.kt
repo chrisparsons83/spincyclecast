@@ -17,8 +17,6 @@ data class SimulatedRide(val segments: List<Segment>) {
         val heartRateBpm: Int?,
     )
 
-    val length: Duration get() = segments.fold(Duration.ZERO) { total, segment -> total + segment.length }
-
     class Builder {
         private val segments = mutableListOf<Segment>()
 

@@ -41,6 +41,23 @@ class SimulatedTelemetrySourceTest {
     }
 
     @Test
+    fun `segments that are not whole bike intervals keep to the script's timeline`() = runTest {
+        val ride = simulatedRide {
+            segment(750.milliseconds, watts = 100, cadenceRpm = 80.0, resistance = 20)
+            segment(750.milliseconds, watts = 200, cadenceRpm = 90.0, resistance = 40)
+            segment(500.milliseconds, watts = 300, cadenceRpm = 95.0, resistance = 60)
+        }
+
+        val events = SimulatedTelemetrySource(ride, TestClock(testScheduler)).events.toList()
+
+        assertEquals(
+            listOf(0.milliseconds to 100, 500.milliseconds to 100, 1_000.milliseconds to 200, 1_500.milliseconds to 300),
+            events.filterIsInstance<BikeReading>().map { it.at to it.watts },
+        )
+        assertEquals(2.seconds, events.last().at)
+    }
+
+    @Test
     fun `a two-hour ride plays to the end without waiting in real time`() = runTest {
         val ride = simulatedRide {
             segment(2.hours, watts = 140, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 125)

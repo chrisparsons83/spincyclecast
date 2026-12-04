@@ -1,4 +1,8 @@
 [versions]
+# Both apps (ADR 0002: minSdk 31 for both).
+android-compileSdk = "37"
+android-minSdk = "31"
+android-targetSdk = "36"
 agp = "9.5.3"
 kotlin = "2.4.21"
 coroutines = "1.11.0"
@@ -25,3 +29,4 @@ kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref =
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+android-lint = { id = "com.android.lint", version.ref = "agp" }

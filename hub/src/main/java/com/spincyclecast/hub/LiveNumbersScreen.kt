@@ -30,7 +30,7 @@ fun LiveNumbersScreen(numbers: LiveNumbers, modifier: Modifier = Modifier) {
             Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                 Readout("W", numbers.watts?.toString())
                 Readout("RPM", numbers.cadenceRpm?.let { String.format(Locale.US, "%.1f", it) })
-                Readout("Knob", numbers.resistance?.toString())
+                Readout("Resistance", numbers.resistance?.toString())
                 Readout("HR", numbers.heartRateBpm?.toString())
             }
             Text(
@@ -51,7 +51,6 @@ private fun Readout(label: String, value: String?) {
 
 private fun ConnectionState.label() = when (this) {
     ConnectionState.Disconnected -> "not connected"
-    ConnectionState.Connecting -> "connecting"
     ConnectionState.Connected -> "connected"
 }
 

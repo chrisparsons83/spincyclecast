@@ -6,13 +6,13 @@ plugins {
 android {
     namespace = "com.spincyclecast.hub"
     compileSdk {
-        version = release(37) { minorApiLevel = 1 }
+        version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = 1 }
     }
 
     defaultConfig {
         applicationId = "com.spincyclecast.hub"
-        minSdk = 31
-        targetSdk = 36
+        minSdk = libs.versions.android.minSdk.get().toInt()
+        targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "0.1.0"
     }

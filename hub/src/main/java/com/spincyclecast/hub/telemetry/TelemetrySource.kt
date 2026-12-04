@@ -19,7 +19,7 @@ interface TelemetrySource {
 /** The devices a Telemetry Source reports on. */
 enum class TelemetryDevice { Bike, HrStrap }
 
-enum class ConnectionState { Disconnected, Connecting, Connected }
+enum class ConnectionState { Disconnected, Connected }
 
 sealed interface TelemetryEvent {
     /** When it happened, on the [MonotonicClock] the source was given. */
