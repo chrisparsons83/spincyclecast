@@ -7,7 +7,7 @@
 <!--
   THROWAWAY PROTOTYPE, never merged. Answers: "Which ride history and trend views
   does the Ride Hub show, and how are they laid out?" (map ticket #23)
-  Three structurally different variants; switch with ?variant=A|B|C, the bottom
+  Three structurally different variants; switch with #A|#B|#C (or ?variant=), the bottom
   bar, or the arrow keys. Decided going in: no body weight in V1; the habit is
   rides per week against 4; "this week" leads. Everything is fake, in memory.
 -->
@@ -206,7 +206,7 @@ function profile(r, { h=110, showTrace=true } = {}) {
 const legendP = `<div class="row tiny mut" style="gap:12px"><span><b>━</b> watts</span><span><b style="color:var(--hr)">━</b> HR</span><span>blocks = step targets</span></div>`;
 
 // ───────────────────────── state ─────────────────────────
-const st = { variant: new URLSearchParams(location.search).get('variant') || 'A', view:'home', ride:null, range:'16w', metric:'week', calMonth:11, open:{} };
+const st = { variant: (/^#[ABC]$/.test(location.hash) && location.hash[1]) || new URLSearchParams(location.search).get('variant') || 'A', view:'home', ride:null, range:'16w', metric:'week', calMonth:11, open:{} };
 const VARIANTS = { A:'One scroll', B:'Tabs + calendar', C:'History is home' };
 const set = p => { Object.assign(st, p); render(); };
 const rideById = id => RIDES.find(r => r.id === id);
@@ -365,7 +365,7 @@ week off: ${fmtS(ws[WEEKS-9].s)}
 }
 function cycle(d) {
   const k = Object.keys(VARIANTS), v = k[(k.indexOf(st.variant)+d+k.length)%k.length];
-  const u = new URL(location); u.searchParams.set('variant', v); history.replaceState(null,'',u);
+  try { location.hash = v; } catch (e) {}
   set({ variant:v, view: v==='C' ? 'home' : 'history', ride:null });
 }
 addEventListener('keydown', e => { if (e.target.closest('input,textarea,[contenteditable]')) return; if (e.key==='ArrowLeft') cycle(-1); if (e.key==='ArrowRight') cycle(1); });
