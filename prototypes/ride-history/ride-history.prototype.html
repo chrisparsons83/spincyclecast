@@ -7,7 +7,7 @@
 <!--
   THROWAWAY PROTOTYPE, never merged. Answers: "Which ride history and trend views
   does the Ride Hub show, and how are they laid out?" (map ticket #23)
-  Three structurally different variants; switch with #A|#B|#C (or ?variant=), the bottom
+  Three structurally different variants; switch with #A|#B|#C|#D (or ?variant=), the bottom
   bar, or the arrow keys. Decided going in: no body weight in V1; the habit is
   rides per week against 4; "this week" leads. Everything is fake, in memory.
 -->
@@ -206,8 +206,8 @@ function profile(r, { h=110, showTrace=true } = {}) {
 const legendP = `<div class="row tiny mut" style="gap:12px"><span><b>━</b> watts</span><span><b style="color:var(--hr)">━</b> HR</span><span>blocks = step targets</span></div>`;
 
 // ───────────────────────── state ─────────────────────────
-const st = { variant: (/^#[ABC]$/.test(location.hash) && location.hash[1]) || new URLSearchParams(location.search).get('variant') || 'A', view:'home', ride:null, range:'16w', metric:'week', calMonth:11, open:{} };
-const VARIANTS = { A:'One scroll', B:'Tabs + calendar', C:'History is home' };
+const st = { variant: (/^#[ABCD]$/.test(location.hash) && location.hash[1]) || new URLSearchParams(location.search).get('variant') || 'A', view:'home', ride:null, prompt:'onpace', picked:null, range:'16w', metric:'week', calMonth:11, open:{} };
+const VARIANTS = { A:'One scroll', B:'Tabs + calendar', C:'History is home', D:'A + start prompt' };
 const set = p => { Object.assign(st, p); render(); };
 const rideById = id => RIDES.find(r => r.id === id);
 
@@ -271,6 +271,43 @@ function VariantA() {
     <div class="card"><h3>Rides</h3>${all.map(r=>rideRow(r)).join('')}
       ${st.open.allRides?'':`<button class="btn" style="width:100%;margin-top:8px" onclick="st.open.allRides=1;render()">Show all ${RIDES.length} rides</button>`}</div>
   </div>`;
+}
+
+// ───────────────────────── Variant D: A plus a start prompt (on the wizard and atop History) ─────────────────────────
+// Prompt scenarios: the fake history is fixed, so each scenario carries its own "this week" numbers.
+const PROMPTS = {
+  onpace: { n:2, day:'Thu', left:4, fam:'Hills',     head:'2 of 4 · 4 days left', line:'On pace. Hills is next: 2 Endurance + 2 intensity.', tone:'var(--acc)' },
+  behind: { n:1, day:'Sat', left:2, fam:'Endurance', head:'1 of 4 · 2 days left', line:'4 is out of reach this week; 2 more makes 3. Endurance today keeps the habit.', tone:'var(--warn)' },
+  lastday:{ n:3, day:'Sun', left:1, fam:'Variance',  head:'3 of 4 · last day',     line:'Ride today to make 4 and keep the 3-week run going.', tone:'var(--warn)' },
+  done:   { n:4, day:'Sat', left:2, fam:'Endurance', head:'4 of 4 · week done',    line:'Week hit. Extra rides still count; an easy Endurance ride is a good bonus.', tone:'var(--ok)' },
+  gap:    { n:0, day:'Wed', left:5, fam:'Endurance', gap:9, head:'9 days since your last ride', line:'Welcome back. Start with Endurance; the first intensity ride after a gap starts gently.', tone:'#c084fc' },
+};
+function startPrompt(compact) {
+  const p = PROMPTS[st.prompt];
+  return `<div class="card" style="border:1px solid ${p.tone};background:linear-gradient(160deg,#1b2a3f,#181c24)">
+    <div class="row"><b class="sp" style="font-size:${compact?15:17}px">${p.head}</b>${p.n<4&&!p.gap?`<span class="small mut">${p.day}</span>`:''}</div>
+    <div class="small mut" style="margin:4px 0 10px">${p.line}</div>
+    <button class="btn pri big" onclick="set({view:'home',picked:'${p.fam}'})">Start ${p.fam} ride ›</button>
+    ${compact?'':`<div class="tiny mut" style="text-align:center;margin-top:6px">opens the wizard with ${p.fam} picked · or pick any family</div>`}
+  </div>`;
+}
+function VariantD() {
+  if (st.view === 'ride') return rideDetail(rideById(st.ride), 'history');
+  if (st.view === 'home') {
+    const p = PROMPTS[st.prompt], pick = st.picked || p.fam;
+    return `<div class="statusbar"><span>9:41</span><span>▮▮▮ 82%</span></div>
+    <div class="hdr"><h2>What kind of ride?</h2><button class="icon" title="History" onclick="set({view:'history'})">📈</button></div>
+    <div class="scroll" style="padding-top:0">
+      <div class="card row" style="border:1px solid ${p.tone};cursor:pointer" onclick="set({view:'history'})"><div class="sp"><b>${p.head}</b><div class="small mut">${p.line}</div></div><span class="mut">›</span></div>
+      ${['Free Ride','Endurance','Intervals','Hills','Variance'].map(f => `<div class="card row" style="cursor:pointer;${f===pick?'outline:2px solid var(--acc)':''}" onclick="set({picked:'${f}'})"><span class="fdot" style="background:${FCOL[f]}"></span><b class="sp">${f}</b>${f===p.fam?'<span class="badge">Suggested</span>':''}</div>`).join('')}
+      <button class="btn pri big">Next · ${pick} ›</button>
+      <div class="tiny mut" style="margin-top:6px">Wizard step 1. The suggested family is preselected; the top card links to History.</div></div>`;
+  }
+  const html = VariantA();
+  // swap A's "This week" card for the prompt + the day strip
+  return html.replace(/<div class="card"><div class="row"><h3 class="sp">This week<\/h3>[\s\S]*?<\/div><\/div>\s*<div class="card"><div class="row"><h3 class="sp">Rides per week/,
+    () => `${startPrompt(false)}<div class="card"><div class="row small" style="margin-bottom:6px"><b class="sp">This week</b><span class="mut">${weeks(1)[0].kJ} kcal · ${weeks(1)[0].min} min</span></div>${thisWeekStrip()}</div>
+    <div class="card"><div class="row"><h3 class="sp">Rides per week`);
 }
 
 // ───────────────────────── Variant B: bottom tabs, calendar + one big switchable chart ─────────────────────────
@@ -345,11 +382,12 @@ function VariantC() {
 
 // ───────────────────────── chrome ─────────────────────────
 function render() {
-  document.getElementById('phone').innerHTML = { A:VariantA, B:VariantB, C:VariantC }[st.variant]();
+  document.getElementById('phone').innerHTML = { A:VariantA, B:VariantB, C:VariantC, D:VariantD }[st.variant]();
   document.getElementById('proto-top').innerHTML = `<b>PROTOTYPE · history & trends</b>
     <button onclick="set({view:'home',ride:null})">home</button>
     <button onclick="set({view:'${st.variant==='C'?'home':'history'}'})">history</button>
     ${st.variant==='B'?`<button onclick="set({view:'trends'})">trends</button>`:''}
+    ${st.variant==='D'?`<span style="color:#ff0;margin-left:8px">prompt:</span>${Object.keys(PROMPTS).map(k=>`<button style="${st.prompt===k?'background:#ff0;color:#000':''}" onclick="set({prompt:'${k}'})">${k}</button>`).join('')}<span style="width:8px"></span>`:''}
     <button onclick="openRide(RIDES.find(r=>r.fam==='Hills').id)">a Hills ride</button>
     <button onclick="openRide(RIDES.find(r=>r.id%5===0).id)">ride with a gap</button>
     <button onclick="openRide(RIDES.find(r=>r.fam==='Free Ride').id)">a Free Ride</button>`;
