@@ -53,8 +53,8 @@ fun RideScreen(
 /**
  * Large controls with the live numbers kept to one compact row, since the
  * rider watches the TV. Pause / Resume is the largest button, with a PAUSED chip
- * while paused. A full-width bar warns when a source is Signal Lost, and that
- * source's numbers show no value with a small red mark. Keeps the display on.
+ * while paused. A full-width bar warns when the bike or HR Strap is Signal Lost, and
+ * that device's numbers show no value with a small red mark. Keeps the display on.
  */
 @Composable
 fun RideScreen(

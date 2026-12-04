@@ -11,6 +11,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Clock
 
 /**
@@ -28,11 +30,14 @@ class RideInProgress private constructor(
 ) {
     private var openPause: Pause? = null
 
+    /** Keeps the rider's pause and the bike auto-pause from both opening a Pause at once. */
+    private val pausing = Mutex()
+
     private val recording: Job = scope.launch {
         recorder.record(
             rideId = rideId,
-            onAutoPause = { storePause() },
-            onAutoResume = { closeOpenPause() },
+            onAutoPause = { pausing.withLock { storePause() } },
+            onAutoResume = { pausing.withLock { closeOpenPause() } },
             write = { rides.insert(it) },
         )
     }
@@ -42,14 +47,12 @@ class RideInProgress private constructor(
      * stored first so a failed write leaves the ride running, not paused with
      * no Pause to resume.
      */
-    suspend fun pause() {
-        if (openPause != null) return
-        storePause()
-        recorder.pause()
+    suspend fun pause() = pausing.withLock {
+        if (storePause()) recorder.pause()
     }
 
     /** Closes the pause and restarts the ride clock. */
-    suspend fun resume() {
+    suspend fun resume() = pausing.withLock {
         if (closeOpenPause()) recorder.resume()
     }
 
@@ -58,7 +61,7 @@ class RideInProgress private constructor(
      * from the stored Samples and saves it on the ride.
      */
     suspend fun end(): RideSummary {
-        closeOpenPause()
+        pausing.withLock { closeOpenPause() }
         recording.cancelAndJoin()
         val samples = rides.samples(rideId)
         val summary = rideSummary(samples)
@@ -69,11 +72,12 @@ class RideInProgress private constructor(
         return summary
     }
 
-    /** Stores a Pause row for the start of the clock stopping. */
-    private suspend fun storePause() {
-        if (openPause != null) return
+    /** Stores a Pause row for the start of the clock stopping; false when a pause is already open. */
+    private suspend fun storePause(): Boolean {
+        if (openPause != null) return false
         val pause = Pause(rideId = rideId, startedAt = wallClock.instant())
         openPause = pause.copy(id = rides.insert(pause))
+        return true
     }
 
     /** Stores the end of the open pause as now; false when the ride isn't paused. */

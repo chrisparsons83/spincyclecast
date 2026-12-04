@@ -17,6 +17,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -25,13 +26,18 @@ class RideRecorderTest {
     private class RecordingAlerter : RideAlerter {
         val warnings = mutableListOf<Set<TelemetryDevice>>()
 
-        override fun signalLost(sources: Set<TelemetryDevice>) {
-            warnings += sources
+        override fun signalLost(devices: Set<TelemetryDevice>) {
+            warnings += devices
         }
     }
 
-    private fun TestScope.record(ride: SimulatedRide, rideId: Long = 7): Pair<RideRecorder, List<Sample>> {
-        val recorder = RideRecorder(SimulatedTelemetrySource(ride, TestClock(testScheduler)), TestClock(testScheduler))
+    private fun TestScope.record(
+        ride: SimulatedRide,
+        rideId: Long = 7,
+        alerter: RideAlerter = NoRideAlerter,
+    ): Pair<RideRecorder, List<Sample>> {
+        val clock = TestClock(testScheduler)
+        val recorder = RideRecorder(SimulatedTelemetrySource(ride, clock), clock, alerter)
         val samples = mutableListOf<Sample>()
         backgroundScope.launch { recorder.record(rideId) { samples += it } }
         return recorder to samples
@@ -146,6 +152,28 @@ class RideRecorderTest {
     }
 
     @Test
+    fun `pausing stops the clock and writes no Samples until the rider resumes`() = runTest {
+        val (recorder, samples) = record(
+            simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) },
+        )
+
+        ride(3.seconds)
+        recorder.pause()
+        ride(10.seconds)
+
+        assertEquals(true, recorder.paused.value)
+        assertEquals(3, recorder.secondsRidden.value)
+        assertEquals(listOf(0, 1, 2), samples.map { it.secondOffset })
+
+        recorder.resume()
+        ride(2.seconds)
+
+        assertEquals(false, recorder.paused.value)
+        assertEquals(5, recorder.secondsRidden.value)
+        assertEquals(listOf(0, 1, 2, 3, 4), samples.map { it.secondOffset })
+    }
+
+    @Test
     fun `a bike Signal Lost counts down 10 s, auto-pauses the ride, and resumes when the bike comes back`() = runTest {
         val clock = TestClock(testScheduler)
         val alerter = RecordingAlerter()
@@ -238,5 +266,96 @@ class RideRecorderTest {
 
         ride(3.seconds)
         assertFalse(recorder.signal.value.hrStrapBack, "the back message is brief")
+    }
+
+    @Test
+    fun `a bike that comes back during the countdown never pauses the ride`() = runTest {
+        val alerter = RecordingAlerter()
+        val (recorder, _) = record(
+            simulatedRide {
+                segment(5.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30)
+                segment(6.seconds, watts = null, cadenceRpm = 0.0, resistance = 0)
+                segment(20.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30)
+            },
+            alerter = alerter,
+        )
+
+        ride(9.seconds)
+        assertTrue(recorder.signal.value.bikeLost)
+        assertTrue(recorder.signal.value.bikeAutoPauseInSeconds != null, "counting down")
+
+        ride(3.seconds)
+        assertFalse(recorder.signal.value.bikeLost, "the bike came back at 11 s")
+        assertEquals(null, recorder.signal.value.bikeAutoPauseInSeconds)
+        assertTrue(recorder.signal.value.bikeBack)
+
+        ride(13.seconds)
+        assertFalse(recorder.paused.value)
+        assertEquals(25, recorder.secondsRidden.value, "the clock never stopped")
+        assertEquals(listOf(setOf(TelemetryDevice.Bike)), alerter.warnings)
+    }
+
+    @Test
+    fun `a rider who resumes an auto-pause rides on without another pause until the bike comes back`() = runTest {
+        val (recorder, _) = record(
+            simulatedRide {
+                segment(5.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
+                segment(60.seconds, watts = null, cadenceRpm = 0.0, resistance = 0, heartRateBpm = 120)
+            },
+        )
+
+        ride(20.seconds)
+        assertTrue(recorder.signal.value.autoPaused)
+
+        recorder.resume()
+        ride(1.seconds)
+        assertFalse(recorder.paused.value)
+        assertFalse(recorder.signal.value.autoPaused)
+
+        ride(20.seconds)
+        assertFalse(recorder.paused.value, "no second auto-pause while the bike stays lost")
+        assertTrue(recorder.signal.value.bikeLost)
+        assertEquals(null, recorder.signal.value.bikeAutoPauseInSeconds)
+        assertEquals(null, recorder.live.value.watts)
+    }
+
+    @Test
+    fun `a bike lost while the rider has paused counts down only once the rider resumes`() = runTest {
+        val (recorder, _) = record(
+            simulatedRide {
+                segment(3.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30)
+                segment(60.seconds, watts = null, cadenceRpm = 0.0, resistance = 0)
+            },
+        )
+
+        ride(2.seconds)
+        recorder.pause()
+        ride(15.seconds)
+        assertTrue(recorder.signal.value.bikeLost)
+        assertEquals(null, recorder.signal.value.bikeAutoPauseInSeconds, "no countdown while the rider's pause holds")
+        assertFalse(recorder.signal.value.autoPaused)
+
+        recorder.resume()
+        ride(5.seconds)
+        assertFalse(recorder.paused.value)
+        assertTrue(recorder.signal.value.bikeAutoPauseInSeconds in 5..6, "the full 10 s countdown starts on resume")
+
+        ride(6.seconds)
+        assertTrue(recorder.paused.value)
+        assertTrue(recorder.signal.value.autoPaused)
+    }
+
+    @Test
+    fun `a bike that disconnects is Signal Lost at once`() = runTest {
+        val (recorder, _) = record(simulatedRide { segment(5.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30) })
+
+        ride(4.seconds)
+        assertFalse(recorder.signal.value.bikeLost)
+
+        ride(1_500.milliseconds)
+        assertTrue(recorder.signal.value.bikeLost, "the script's end disconnects the bike at 5 s")
+        assertEquals(ConnectionState.Disconnected, recorder.live.value.bike)
+        assertEquals(null, recorder.live.value.watts)
+        assertTrue(recorder.signal.value.bikeAutoPauseInSeconds in 9..10)
     }
 }

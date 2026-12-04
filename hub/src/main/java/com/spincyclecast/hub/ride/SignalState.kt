@@ -1,7 +1,7 @@
 package com.spincyclecast.hub.ride
 
 /**
- * What the Ride Screen says about the bike and HR Strap signals. A source is
+ * What the Ride Screen says about the bike and HR Strap signals. A device is
  * lost when it has sent nothing fresh for about 3 s, or has disconnected.
  */
 data class SignalState(

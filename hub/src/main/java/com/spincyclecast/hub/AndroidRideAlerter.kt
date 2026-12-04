@@ -11,7 +11,7 @@ import com.spincyclecast.hub.ride.RideAlerter
 import com.spincyclecast.hub.telemetry.TelemetryDevice
 
 /**
- * The rider's warning when a source goes Signal Lost: a vibration and a short
+ * The rider's warning when the bike or HR Strap goes Signal Lost: a vibration and a short
  * tone. It is owned by the app rather than the Ride Screen, so it still fires
  * while the screen is locked or another app is in front.
  */
@@ -19,7 +19,7 @@ class AndroidRideAlerter(context: Context) : RideAlerter {
     private val context = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    override fun signalLost(sources: Set<TelemetryDevice>) {
+    override fun signalLost(devices: Set<TelemetryDevice>) {
         vibrate()
         beep()
     }

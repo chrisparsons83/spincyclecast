@@ -26,9 +26,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * The Sample for a second holds the latest value of each field received by the
  * end of that second; a value older than [STALE_AFTER], or from a device that
- * has disconnected, is left empty. The same rule decides when a source is
+ * has disconnected, is left empty. The same rule decides when a device is
  * Signal Lost: after about 3 s without a fresh value, the rider is warned and
- * that source's live numbers are cleared.
+ * that device's live numbers are cleared.
  *
  * The bike is essential, so a bike Signal Lost that lasts [AUTO_PAUSE_AFTER]
  * stops the ride clock as a normal pause and it comes back on its own when the
@@ -60,7 +60,7 @@ class RideRecorder(
 
     private val _signal = MutableStateFlow(SignalState())
 
-    /** Which sources are Signal Lost, the bike's auto-pause countdown, and the "back" messages. */
+    /** Which devices are Signal Lost, the bike's auto-pause countdown, and the "back" messages. */
     val signal: StateFlow<SignalState> = _signal.asStateFlow()
 
     private var pausedAt: Duration? = null
@@ -68,18 +68,12 @@ class RideRecorder(
 
     private var bike: BikeReading? = null
     private var hr: HrReading? = null
-    private var bikeConnection = ConnectionState.Disconnected
-    private var hrConnection = ConnectionState.Disconnected
-    private var bikeSeen = false
-    private var hrSeen = false
-    private var bikeSeenAt: Duration? = null
-    private var hrSeenAt: Duration? = null
+    private val bikeSignal = DeviceSignal()
+    private val hrSignal = DeviceSignal()
 
     private var autoPaused = false
     private var bikeAutoPauseHandled = false
     private var bikeLostSince: Duration? = null
-    private var bikeBackUntil: Duration? = null
-    private var hrBackUntil: Duration? = null
 
     /** Stops the ride clock; no Samples are written until [resume]. */
     fun pause() {
@@ -103,11 +97,12 @@ class RideRecorder(
     /**
      * Plays the Telemetry Source and hands each second's Sample to [write], until
      * cancelled. [onAutoPause] and [onAutoResume] store the bike auto-pause as a
-     * normal Pause, before the clock stops and after it restarts.
+     * normal Pause, before the clock stops and after it restarts; [onAutoPause]
+     * returns false when the rider's own pause got there first.
      */
     suspend fun record(
         rideId: Long,
-        onAutoPause: suspend () -> Unit = {},
+        onAutoPause: suspend () -> Boolean = { true },
         onAutoResume: suspend () -> Unit = {},
         write: suspend (Sample) -> Unit,
     ): Unit = coroutineScope {
@@ -141,44 +136,34 @@ class RideRecorder(
         when (event) {
             is BikeReading -> {
                 bike = event
-                bikeSeen = true
-                bikeSeenAt = event.at
+                bikeSignal.seenAt = event.at
             }
             is HrReading -> {
                 hr = event
-                hrSeen = true
-                hrSeenAt = event.at
+                hrSignal.seenAt = event.at
             }
             is ConnectionChange -> {
-                val connected = event.state == ConnectionState.Connected
-                when (event.device) {
-                    TelemetryDevice.Bike -> {
-                        bikeConnection = event.state
-                        if (connected) {
-                            bikeSeen = true
-                            bikeSeenAt = event.at
-                        } else {
-                            bike = null
-                        }
-                    }
-                    TelemetryDevice.HrStrap -> {
-                        hrConnection = event.state
-                        if (connected) {
-                            hrSeen = true
-                            hrSeenAt = event.at
-                        } else {
-                            hr = null
-                        }
-                    }
+                val signal = signalOf(event.device)
+                signal.connection = event.state
+                if (event.state == ConnectionState.Connected) {
+                    signal.seenAt = event.at
+                } else when (event.device) {
+                    TelemetryDevice.Bike -> bike = null
+                    TelemetryDevice.HrStrap -> hr = null
                 }
             }
         }
         updateLive()
     }
 
-    /** Checks both sources and the bike's auto-pause on every tick of the ride clock. */
+    private fun signalOf(device: TelemetryDevice): DeviceSignal = when (device) {
+        TelemetryDevice.Bike -> bikeSignal
+        TelemetryDevice.HrStrap -> hrSignal
+    }
+
+    /** Checks both devices and the bike's auto-pause on every tick of the ride clock. */
     private suspend fun monitorSignals(
-        onAutoPause: suspend () -> Unit,
+        onAutoPause: suspend () -> Boolean,
         onAutoResume: suspend () -> Unit,
     ) {
         while (true) {
@@ -188,88 +173,66 @@ class RideRecorder(
     }
 
     private suspend fun checkSignals(
-        onAutoPause: suspend () -> Unit,
+        onAutoPause: suspend () -> Boolean,
         onAutoResume: suspend () -> Unit,
     ) {
         val now = clock.now()
-        val bikeLost = isBikeLost(now)
-        val hrLost = isHrStrapLost(now)
-        val previous = _signal.value
-
-        var bikeBack = previous.bikeBack
-        var hrBack = previous.hrStrapBack
-        if (bikeLost) {
-            bikeBack = false
-        } else if (previous.bikeLost) {
-            bikeBack = true
-            bikeBackUntil = now + BACK_VISIBLE_FOR
-        } else if (bikeBack && now >= (bikeBackUntil ?: now)) {
-            bikeBack = false
+        val newlyLost = buildSet {
+            if (bikeSignal.check(now)) add(TelemetryDevice.Bike)
+            if (hrSignal.check(now)) add(TelemetryDevice.HrStrap)
         }
-        if (hrLost) {
-            hrBack = false
-        } else if (previous.hrStrapLost) {
-            hrBack = true
-            hrBackUntil = now + BACK_VISIBLE_FOR
-        } else if (hrBack && now >= (hrBackUntil ?: now)) {
-            hrBack = false
-        }
+        val countdown = checkAutoPause(now, onAutoPause, onAutoResume)
 
-        var countdown: Int? = null
-        if (bikeLost) {
-            if (!_paused.value && !bikeAutoPauseHandled) {
-                val lostSince = bikeLostSince ?: now
-                bikeLostSince = lostSince
-                val remaining = AUTO_PAUSE_AFTER - (now - lostSince)
-                if (remaining <= Duration.ZERO) {
-                    bikeAutoPauseHandled = true
-                    autoPaused = true
-                    onAutoPause()
-                    pause()
-                } else {
-                    countdown = ceil(remaining.inWholeMilliseconds / 1000.0).toInt()
-                }
-            } else if (_paused.value && !autoPaused) {
-                // The rider paused during the countdown, so it is their pause now.
-                bikeLostSince = null
-            }
-        } else {
+        _signal.value = SignalState(
+            bikeLost = bikeSignal.lost,
+            hrStrapLost = hrSignal.lost,
+            bikeAutoPauseInSeconds = countdown,
+            autoPaused = autoPaused,
+            bikeBack = bikeSignal.back,
+            hrStrapBack = hrSignal.back,
+        )
+        updateLive()
+
+        if (newlyLost.isNotEmpty()) runCatching { alerter.signalLost(newlyLost) }
+    }
+
+    /**
+     * Counts a bike Signal Lost down to its auto-pause, and resumes the ride
+     * when the bike returns. Returns the seconds left in the countdown, or null
+     * when there is none.
+     */
+    private suspend fun checkAutoPause(
+        now: Duration,
+        onAutoPause: suspend () -> Boolean,
+        onAutoResume: suspend () -> Unit,
+    ): Int? {
+        if (!bikeSignal.lost) {
             bikeLostSince = null
+            bikeAutoPauseHandled = false
             if (autoPaused) {
                 autoPaused = false
                 onAutoResume()
                 resumeClock()
             }
-            bikeAutoPauseHandled = false
+            return null
         }
-
-        _signal.value = SignalState(
-            bikeLost = bikeLost,
-            hrStrapLost = hrLost,
-            bikeAutoPauseInSeconds = countdown,
-            autoPaused = autoPaused,
-            bikeBack = bikeBack,
-            hrStrapBack = hrBack,
-        )
-        updateLive()
-
-        val newlyLost = buildSet {
-            if (bikeLost && !previous.bikeLost) add(TelemetryDevice.Bike)
-            if (hrLost && !previous.hrStrapLost) add(TelemetryDevice.HrStrap)
+        if (_paused.value) {
+            // The rider paused during the countdown, so it is their pause now.
+            if (!autoPaused) bikeLostSince = null
+            return null
         }
-        if (newlyLost.isNotEmpty()) runCatching { alerter.signalLost(newlyLost) }
-    }
+        if (bikeAutoPauseHandled) return null
 
-    private fun isBikeLost(now: Duration): Boolean {
-        if (!bikeSeen) return false
-        if (bikeConnection != ConnectionState.Connected) return true
-        return now - (bikeSeenAt ?: now) > STALE_AFTER
-    }
+        val lostSince = bikeLostSince ?: now.also { bikeLostSince = it }
+        val remaining = AUTO_PAUSE_AFTER - (now - lostSince)
+        if (remaining > Duration.ZERO) return ceil(remaining.inWholeMilliseconds / 1000.0).toInt()
 
-    private fun isHrStrapLost(now: Duration): Boolean {
-        if (!hrSeen) return false
-        if (hrConnection != ConnectionState.Connected) return true
-        return now - (hrSeenAt ?: now) > STALE_AFTER
+        // False when the rider paused at the same moment: then it is their pause.
+        if (!onAutoPause()) return null
+        bikeAutoPauseHandled = true
+        autoPaused = true
+        pause()
+        return null
     }
 
     /** Restarts the ride clock where it stopped, without touching the rider's auto-pause choice. */
@@ -282,15 +245,15 @@ class RideRecorder(
 
     private fun updateLive() {
         val now = clock.now()
-        val bikeLost = isBikeLost(now)
-        val hrLost = isHrStrapLost(now)
+        val bikeLost = bikeSignal.isLost(now)
+        val hrLost = hrSignal.isLost(now)
         _live.value = LiveNumbers(
             watts = if (bikeLost) null else bike?.watts,
             cadenceRpm = if (bikeLost) null else bike?.cadenceRpm,
             resistance = if (bikeLost) null else bike?.resistance,
             heartRateBpm = if (hrLost) null else hr?.bpm,
-            bike = bikeConnection,
-            hrStrap = hrConnection,
+            bike = bikeSignal.connection,
+            hrStrap = hrSignal.connection,
         )
     }
 
@@ -305,6 +268,45 @@ class RideRecorder(
             resistance = bike?.resistance,
             heartRateBpm = hr?.bpm,
         )
+    }
+
+    /** One device's signal: its connection, when it last sent something fresh, and its "back" message. */
+    private class DeviceSignal {
+        var connection = ConnectionState.Disconnected
+
+        /** When the device last sent something fresh; null until it first has. */
+        var seenAt: Duration? = null
+
+        /** Whether the device was Signal Lost at the last [check]. */
+        var lost = false
+            private set
+
+        /** True briefly after the device comes back, so the bar can say so. */
+        var back = false
+            private set
+
+        private var backUntil = Duration.ZERO
+
+        /** A device that has never been seen is not lost: the rider may ride without it. */
+        fun isLost(now: Duration): Boolean {
+            val seenAt = seenAt ?: return false
+            return connection != ConnectionState.Connected || now - seenAt > STALE_AFTER
+        }
+
+        /** Updates [lost] and [back] for [now]; true when the device has just gone Signal Lost. */
+        fun check(now: Duration): Boolean {
+            val wasLost = lost
+            lost = isLost(now)
+            when {
+                lost -> back = false
+                wasLost -> {
+                    back = true
+                    backUntil = now + BACK_VISIBLE_FOR
+                }
+                back && now >= backUntil -> back = false
+            }
+            return lost && !wasLost
+        }
     }
 
     private companion object {
