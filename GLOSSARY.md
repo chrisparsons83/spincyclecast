@@ -17,7 +17,7 @@ The live ride numbers drawn on top of the TV's full-screen video, grouped into c
 _Avoid_: sidebar, HUD, panel
 
 **Ride Screen**:
-The live telemetry view on the Ride Hub, present for every ride whether or not the Telemetry Overlay is showing.
+The Ride Hub's landscape screen during every ride, whether or not the Telemetry Overlay is showing: large controls (overlay side and visibility, pause, skip video, end) with the live numbers kept to one compact row, since the rider watches the TV.
 _Avoid_: dashboard, phone overlay
 
 ## Video
