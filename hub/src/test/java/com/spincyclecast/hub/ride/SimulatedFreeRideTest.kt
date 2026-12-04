@@ -23,7 +23,12 @@ import java.time.ZoneId
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -130,6 +135,40 @@ class SimulatedFreeRideTest {
         val pause = database.rides().pauses(ride.rideId).single()
         assertEquals(Instant.parse("2026-12-03T18:42:00Z"), pause.startedAt)
         assertEquals(Instant.parse("2026-12-03T18:47:00Z"), pause.endedAt)
+    }
+
+    @Test
+    fun `a bike Signal Lost auto-pauses as a normal Pause and resumes when the bike returns`() = runTest(dispatcher) {
+        val script = simulatedRide {
+            segment(10.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
+            segment(20.seconds, watts = null, cadenceRpm = 0.0, resistance = 0, heartRateBpm = 120)
+            segment(10.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
+        }
+        val clock = TestClock(testScheduler)
+        val wallClock = TestWallClock(testScheduler)
+        val ride = RideInProgress.startFreeRide(
+            SimulatedTelemetrySource(script, clock), clock, wallClock, database.rides(), backgroundScope,
+        )
+
+        advanceTimeBy(25.seconds)
+        runCurrent()
+
+        assertTrue(ride.recorder.paused.value)
+        assertTrue(ride.recorder.signal.value.autoPaused)
+        assertEquals(null, database.rides().samples(ride.rideId).single { it.secondOffset == 15 }.watts)
+        val pause = database.rides().pauses(ride.rideId).single()
+        assertNull(pause.endedAt)
+        assertTrue(pause.startedAt > Instant.parse("2026-12-03T18:40:20Z"))
+
+        advanceTimeBy(6.seconds)
+        runCurrent()
+
+        assertFalse(ride.recorder.paused.value)
+        assertFalse(ride.recorder.signal.value.autoPaused)
+        assertNotNull(database.rides().pauses(ride.rideId).single().endedAt)
+        val summary = ride.end()
+        assertTrue(summary.secondsRidden in 22..25, "only the ridden seconds count")
+        assertTrue(summary.estimatedSeconds in 9..11, "the short dropout is estimated in the summary")
     }
 
     @Test

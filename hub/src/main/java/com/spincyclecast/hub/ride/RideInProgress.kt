@@ -15,18 +15,27 @@ import java.time.Clock
 
 /**
  * A ride in progress: its Ride row is written when it starts, a Sample every
- * second while it runs, a Pause whenever the rider stops the ride clock, and
- * its summary when it ends.
+ * second while it runs, a Pause whenever the ride clock stops (the rider's own
+ * pause, or the bike's Signal Lost auto-pause), and its summary when it ends.
  */
 class RideInProgress private constructor(
     val rideId: Long,
-    /** The live numbers, elapsed time and paused state, for the Ride Screen. */
+    /** The live numbers, elapsed time, paused state and signals, for the Ride Screen. */
     val recorder: RideRecorder,
-    private val recording: Job,
     private val rides: RideDao,
     private val wallClock: Clock,
+    scope: CoroutineScope,
 ) {
     private var openPause: Pause? = null
+
+    private val recording: Job = scope.launch {
+        recorder.record(
+            rideId = rideId,
+            onAutoPause = { storePause() },
+            onAutoResume = { closeOpenPause() },
+            write = { rides.insert(it) },
+        )
+    }
 
     /**
      * Stores the start of a pause, then stops the ride clock; the pause is
@@ -35,8 +44,7 @@ class RideInProgress private constructor(
      */
     suspend fun pause() {
         if (openPause != null) return
-        val pause = Pause(rideId = rideId, startedAt = wallClock.instant())
-        openPause = pause.copy(id = rides.insert(pause))
+        storePause()
         recorder.pause()
     }
 
@@ -61,6 +69,13 @@ class RideInProgress private constructor(
         return summary
     }
 
+    /** Stores a Pause row for the start of the clock stopping. */
+    private suspend fun storePause() {
+        if (openPause != null) return
+        val pause = Pause(rideId = rideId, startedAt = wallClock.instant())
+        openPause = pause.copy(id = rides.insert(pause))
+    }
+
     /** Stores the end of the open pause as now; false when the ride isn't paused. */
     private suspend fun closeOpenPause(): Boolean {
         val pause = openPause ?: return false
@@ -77,13 +92,13 @@ class RideInProgress private constructor(
             wallClock: Clock,
             rides: RideDao,
             scope: CoroutineScope,
+            alerter: RideAlerter = NoRideAlerter,
         ): RideInProgress {
             val rideId = rides.insert(
                 Ride(startedAt = wallClock.instant(), timeZone = wallClock.zone.id, mode = RideMode.FreeRide),
             )
-            val recorder = RideRecorder(source, clock)
-            val recording = scope.launch { recorder.record(rideId) { rides.insert(it) } }
-            return RideInProgress(rideId, recorder, recording, rides, wallClock)
+            val recorder = RideRecorder(source, clock, alerter)
+            return RideInProgress(rideId, recorder, rides, wallClock, scope)
         }
     }
 }

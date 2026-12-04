@@ -10,17 +10,18 @@ data class SimulatedRide(val segments: List<Segment>) {
 
     data class Segment(
         val length: Duration,
-        val watts: Int,
+        /** Null scripts a bike dropout: no bike readings while the strap carries on. */
+        val watts: Int?,
         val cadenceRpm: Double,
         val resistance: Int,
-        /** Null when the rider is riding without the HR Strap. */
+        /** Null when the rider is riding without the HR Strap, or the strap has dropped out. */
         val heartRateBpm: Int?,
     )
 
     class Builder {
         private val segments = mutableListOf<Segment>()
 
-        fun segment(length: Duration, watts: Int, cadenceRpm: Double, resistance: Int, heartRateBpm: Int? = null) {
+        fun segment(length: Duration, watts: Int?, cadenceRpm: Double, resistance: Int, heartRateBpm: Int? = null) {
             segments += Segment(length, watts, cadenceRpm, resistance, heartRateBpm)
         }
 

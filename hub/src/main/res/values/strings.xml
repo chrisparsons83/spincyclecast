@@ -13,6 +13,17 @@
     <string name="pause">Pause</string>
     <string name="resume">Resume</string>
     <string name="paused">PAUSED</string>
+    <string name="signal_lost_bike">Bike Signal Lost</string>
+    <string name="signal_lost_hr">HR Strap Signal Lost</string>
+    <string name="signal_lost_both">Signal Lost · bike and HR Strap</string>
+    <string name="signal_lost_both_pausing">Signal Lost · bike pausing in %1$d s and HR Strap</string>
+    <string name="signal_lost_both_paused">Signal Lost · bike paused and HR Strap</string>
+    <string name="signal_lost_bike_pausing">Bike Signal Lost · pausing in %1$d s</string>
+    <string name="signal_lost_bike_paused">Bike Signal Lost · paused</string>
+    <string name="bike_back">Bike back</string>
+    <string name="hr_strap_back">HR Strap back</string>
+    <string name="both_back">Bike and HR Strap back</string>
+    <string name="no_hr">no HR</string>
     <string name="end_ride">End ride</string>
     <string name="end_ride_question">End the ride?</string>
     <string name="keep_riding">Keep riding</string>
@@ -24,6 +35,7 @@
     <string name="watts_avg_peak">Avg · peak watts</string>
     <string name="heart_rate_avg_max">Avg · max HR</string>
     <string name="cadence_avg">Avg cadence</string>
+    <string name="includes_estimated">includes %1$d s estimated</string>
     <string name="done">Done</string>
     <string name="discard_ride_question">Discard this ride?</string>
     <string name="discard">Discard</string>

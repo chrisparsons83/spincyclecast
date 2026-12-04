@@ -30,7 +30,9 @@ class SimulatedTelemetrySource(
             segmentEnd += segment.length
             while (elapsed < segmentEnd) {
                 val now = clock.now()
-                emit(BikeReading(now, segment.watts, segment.cadenceRpm, segment.resistance))
+                if (segment.watts != null) {
+                    emit(BikeReading(now, segment.watts, segment.cadenceRpm, segment.resistance))
+                }
                 if (segment.heartRateBpm != null && elapsed.isWholeSecond()) emit(HrReading(now, segment.heartRateBpm))
                 delay(BIKE_INTERVAL)
                 elapsed += BIKE_INTERVAL

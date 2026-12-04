@@ -2,7 +2,11 @@ package com.spincyclecast.hub.ride
 
 import com.spincyclecast.hub.storage.Sample
 
-/** How a ride went, worked out from its Samples alone, so it can always be recomputed. */
+/**
+ * How a ride went, worked out from its Samples alone, so it can always be
+ * recomputed. [estimatedSeconds] counts the missing seconds that were filled in
+ * by interpolation for the work and average watts; longer gaps are left out.
+ */
 data class RideSummary(
     val secondsRidden: Int,
     val kilojoules: Double,
@@ -12,28 +16,66 @@ data class RideSummary(
     val averageHeartRateBpm: Double?,
     val maxHeartRateBpm: Int?,
     val averageCadenceRpm: Double?,
+    val estimatedSeconds: Int = 0,
 )
 
 /**
  * Summarises a ride from its Samples, one per second ridden. Empty fields are
- * left out of averages and peaks and add no work.
+ * left out of averages and peaks and add no work, except watts: a gap of up to
+ * [MAX_ESTIMATED_GAP_SECONDS] with a reading on either side is interpolated,
+ * because a brief Signal Lost blip should not skew the work or average.
  */
 fun rideSummary(samples: List<Sample>): RideSummary {
-    val watts = samples.mapNotNull { it.watts }
+    val watts = samples.map { it.watts }
     val heartRates = samples.mapNotNull { it.heartRateBpm }
-    // Each Sample is one second, so its watts are joules.
-    val kilojoules = watts.sum() / 1000.0
+    val work = workSeconds(watts)
+    // Each second's watts are its joules.
+    val kilojoules = work.sumOf { it.watts } / 1000.0
     return RideSummary(
         secondsRidden = samples.size,
         kilojoules = kilojoules,
         kilocalories = kilojoules / (GROSS_EFFICIENCY * JOULES_PER_CALORIE),
-        averageWatts = watts.averageOrNull(),
-        peakWatts = watts.maxOrNull(),
+        averageWatts = work.takeIf { it.isNotEmpty() }?.map { it.watts }?.average(),
+        peakWatts = watts.filterNotNull().maxOrNull(),
         averageHeartRateBpm = heartRates.averageOrNull(),
         maxHeartRateBpm = heartRates.maxOrNull(),
         averageCadenceRpm = samples.mapNotNull { it.cadenceRpm }.averageOrNull(),
+        estimatedSeconds = work.count { it.estimated },
     )
 }
+
+/** One second of the ride's work: a stored watt value, or one interpolated across a short gap. */
+private data class WorkSecond(val watts: Double, val estimated: Boolean)
+
+private fun workSeconds(watts: List<Int?>): List<WorkSecond> {
+    val work = mutableListOf<WorkSecond>()
+    var previous: Int? = null
+    var index = 0
+    while (index < watts.size) {
+        val value = watts[index]
+        if (value != null) {
+            work += WorkSecond(value.toDouble(), estimated = false)
+            previous = value
+            index++
+            continue
+        }
+        var end = index
+        while (end < watts.size && watts[end] == null) end++
+        val next = watts.getOrNull(end)
+        val gap = end - index
+        if (previous != null && next != null && gap <= MAX_ESTIMATED_GAP_SECONDS) {
+            for (offset in 1..gap) {
+                val interpolated = previous + (next - previous) * offset.toDouble() / (gap + 1)
+                work += WorkSecond(interpolated, estimated = true)
+            }
+        }
+        index = end
+    }
+    return work
+}
+
+/** A missing stretch longer than this is left out of kcal and average watts rather than guessed. */
+private const val MAX_ESTIMATED_GAP_SECONDS = 30
 
 /** The share of food energy a rider turns into work at the pedals; one constant, so kcal ≈ kJ. */
 private const val GROSS_EFFICIENCY = 0.24

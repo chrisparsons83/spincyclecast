@@ -1,12 +1,16 @@
 package com.spincyclecast.hub
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -26,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spincyclecast.hub.ride.LiveNumbers
 import com.spincyclecast.hub.ride.RideRecorder
+import com.spincyclecast.hub.ride.SignalState
 import com.spincyclecast.hub.telemetry.ConnectionState
 import java.util.Locale
 
@@ -41,19 +46,22 @@ fun RideScreen(
     val numbers by recorder.live.collectAsStateWithLifecycle()
     val secondsRidden by recorder.secondsRidden.collectAsStateWithLifecycle()
     val paused by recorder.paused.collectAsStateWithLifecycle()
-    RideScreen(numbers, secondsRidden, paused, onPause, onResume, onEndRide, modifier)
+    val signal by recorder.signal.collectAsStateWithLifecycle()
+    RideScreen(numbers, secondsRidden, paused, signal, onPause, onResume, onEndRide, modifier)
 }
 
 /**
  * Large controls with the live numbers kept to one compact row, since the
  * rider watches the TV. Pause / Resume is the largest button, with a PAUSED chip
- * while paused. Keeps the display on.
+ * while paused. A full-width bar warns when a source is Signal Lost, and that
+ * source's numbers show no value with a small red mark. Keeps the display on.
  */
 @Composable
 fun RideScreen(
     numbers: LiveNumbers,
     secondsRidden: Int,
     paused: Boolean,
+    signal: SignalState,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onEndRide: () -> Unit,
@@ -63,27 +71,41 @@ fun RideScreen(
     KeepScreenOn()
     var confirmingEnd by rememberSaveable { mutableStateOf(false) }
     Surface(modifier.fillMaxSize()) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Readout(stringResource(R.string.watts), numbers.watts?.toString())
-                Readout(stringResource(R.string.heart_rate), numbers.heartRateBpm?.toString())
-                Readout(stringResource(R.string.cadence), numbers.cadenceRpm?.let { String.format(Locale.US, "%.0f", it) })
-                Readout(stringResource(R.string.knob), numbers.resistance?.toString())
-                Readout(stringResource(R.string.elapsed), formatDuration(secondsRidden))
-                if (paused) PausedChip()
-            }
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Button(
-                    onClick = if (paused) onResume else onPause,
-                    modifier = Modifier.weight(2f).fillMaxHeight(),
-                ) {
-                    Text(
-                        stringResource(if (paused) R.string.resume else R.string.pause),
-                        style = MaterialTheme.typography.displayMedium,
+        Column(Modifier.fillMaxSize()) {
+            SignalBanner(signal)
+            Column(
+                Modifier.weight(1f).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Readout(stringResource(R.string.watts), numbers.watts?.toString(), lost = signal.bikeLost)
+                    Readout(
+                        label = stringResource(if (signal.hrStrapLost) R.string.no_hr else R.string.heart_rate),
+                        value = numbers.heartRateBpm?.toString(),
+                        lost = signal.hrStrapLost,
                     )
+                    Readout(
+                        stringResource(R.string.cadence),
+                        numbers.cadenceRpm?.let { String.format(Locale.US, "%.0f", it) },
+                        lost = signal.bikeLost,
+                    )
+                    Readout(stringResource(R.string.knob), numbers.resistance?.toString(), lost = signal.bikeLost)
+                    Readout(stringResource(R.string.elapsed), formatDuration(secondsRidden))
+                    if (paused) PausedChip()
                 }
-                OutlinedButton(onClick = { confirmingEnd = true }, modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    Text(stringResource(R.string.end_ride), style = MaterialTheme.typography.headlineMedium)
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Button(
+                        onClick = if (paused) onResume else onPause,
+                        modifier = Modifier.weight(2f).fillMaxHeight(),
+                    ) {
+                        Text(
+                            stringResource(if (paused) R.string.resume else R.string.pause),
+                            style = MaterialTheme.typography.displayMedium,
+                        )
+                    }
+                    OutlinedButton(onClick = { confirmingEnd = true }, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        Text(stringResource(R.string.end_ride), style = MaterialTheme.typography.headlineMedium)
+                    }
                 }
             }
         }
@@ -104,6 +126,41 @@ fun RideScreen(
 }
 
 @Composable
+private fun SignalBanner(signal: SignalState) {
+    val message = signalBannerText(signal) ?: return
+    val lost = signal.isLost
+    Surface(
+        color = if (lost) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primaryContainer,
+        contentColor = if (lost) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            message,
+            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/** What the bar says, the loudest problem first; null when every signal is fine. */
+@Composable
+private fun signalBannerText(signal: SignalState): String? = when {
+    signal.bikeLost && signal.hrStrapLost && signal.autoPaused -> stringResource(R.string.signal_lost_both_paused)
+    signal.bikeLost && signal.hrStrapLost && signal.bikeAutoPauseInSeconds != null ->
+        stringResource(R.string.signal_lost_both_pausing, signal.bikeAutoPauseInSeconds)
+    signal.bikeLost && signal.hrStrapLost -> stringResource(R.string.signal_lost_both)
+    signal.bikeLost && signal.autoPaused -> stringResource(R.string.signal_lost_bike_paused)
+    signal.bikeLost -> signal.bikeAutoPauseInSeconds?.let { stringResource(R.string.signal_lost_bike_pausing, it) }
+        ?: stringResource(R.string.signal_lost_bike)
+    signal.hrStrapLost -> stringResource(R.string.signal_lost_hr)
+    signal.bikeBack && signal.hrStrapBack -> stringResource(R.string.both_back)
+    signal.bikeBack -> stringResource(R.string.bike_back)
+    signal.hrStrapBack -> stringResource(R.string.hr_strap_back)
+    else -> null
+}
+
+@Composable
 private fun PausedChip() {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
@@ -120,9 +177,19 @@ private fun PausedChip() {
 }
 
 @Composable
-private fun Readout(label: String, value: String?) {
+private fun Readout(label: String, value: String?, lost: Boolean = false) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value ?: NO_VALUE, style = MaterialTheme.typography.displaySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(value ?: NO_VALUE, style = MaterialTheme.typography.displaySmall)
+            if (lost) {
+                Box(
+                    Modifier
+                        .padding(start = 4.dp)
+                        .size(8.dp)
+                        .background(MaterialTheme.colorScheme.error, CircleShape),
+                )
+            }
+        }
         Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
@@ -133,11 +200,12 @@ private fun RideScreenPreview() {
     MaterialTheme {
         RideScreen(
             LiveNumbers(
-                watts = 135, cadenceRpm = 88.5, resistance = 30, heartRateBpm = 124,
+                watts = 135, cadenceRpm = 88.5, resistance = 30, heartRateBpm = null,
                 bike = ConnectionState.Connected, hrStrap = ConnectionState.Connected,
             ),
             secondsRidden = 1234,
-            paused = true,
+            paused = false,
+            signal = SignalState(hrStrapLost = true),
             onPause = {},
             onResume = {},
             onEndRide = {},

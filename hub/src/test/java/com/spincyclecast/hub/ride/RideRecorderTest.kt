@@ -4,6 +4,7 @@ import com.spincyclecast.hub.storage.Sample
 import com.spincyclecast.hub.telemetry.ConnectionState
 import com.spincyclecast.hub.telemetry.SimulatedRide
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
+import com.spincyclecast.hub.telemetry.TelemetryDevice
 import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.simulatedRide
 import kotlinx.coroutines.launch
@@ -13,11 +14,21 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class RideRecorderTest {
+
+    private class RecordingAlerter : RideAlerter {
+        val warnings = mutableListOf<Set<TelemetryDevice>>()
+
+        override fun signalLost(sources: Set<TelemetryDevice>) {
+            warnings += sources
+        }
+    }
 
     private fun TestScope.record(ride: SimulatedRide, rideId: Long = 7): Pair<RideRecorder, List<Sample>> {
         val recorder = RideRecorder(SimulatedTelemetrySource(ride, TestClock(testScheduler)), TestClock(testScheduler))
@@ -135,24 +146,97 @@ class RideRecorderTest {
     }
 
     @Test
-    fun `pausing stops the clock and writes no Samples until the rider resumes`() = runTest {
-        val (recorder, samples) = record(
-            simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) },
+    fun `a bike Signal Lost counts down 10 s, auto-pauses the ride, and resumes when the bike comes back`() = runTest {
+        val clock = TestClock(testScheduler)
+        val alerter = RecordingAlerter()
+        val recorder = RideRecorder(
+            SimulatedTelemetrySource(
+                simulatedRide {
+                    segment(5.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
+                    segment(20.seconds, watts = null, cadenceRpm = 0.0, resistance = 0, heartRateBpm = 120)
+                    segment(10.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
+                },
+                clock,
+            ),
+            clock,
+            alerter,
         )
+        val samples = mutableListOf<Sample>()
+        backgroundScope.launch { recorder.record(8) { samples += it } }
+
+        ride(9.seconds)
+        assertTrue(recorder.signal.value.bikeLost)
+        assertTrue(recorder.signal.value.bikeAutoPauseInSeconds in 8..10, "the countdown starts at 10 s")
+        assertFalse(recorder.paused.value, "the clock keeps running during the countdown")
+        assertEquals(null, recorder.live.value.watts)
+        assertEquals(120, recorder.live.value.heartRateBpm)
+        assertEquals(listOf(setOf(TelemetryDevice.Bike)), alerter.warnings)
+        assertEquals(null, samples.single { it.secondOffset == 8 }.watts, "stored Samples keep the missing seconds empty")
+
+        ride(6.seconds)
+        assertTrue(recorder.signal.value.bikeAutoPauseInSeconds in 2..4)
+        assertFalse(recorder.paused.value)
+
+        ride(4.seconds)
+        assertTrue(recorder.paused.value)
+        assertTrue(recorder.signal.value.autoPaused)
+        assertEquals(null, recorder.signal.value.bikeAutoPauseInSeconds)
+        assertEquals(17, recorder.secondsRidden.value, "the clock ran to about 17 s ridden before pausing")
+
+        ride(5.seconds)
+        assertTrue(recorder.paused.value, "the ride stays paused while the bike is gone")
+        assertEquals(17, recorder.secondsRidden.value)
+
+        ride(2.seconds)
+        assertFalse(recorder.paused.value, "the bike came back at 25 s")
+        assertFalse(recorder.signal.value.autoPaused)
+        assertTrue(recorder.signal.value.bikeBack)
+        assertEquals(150, recorder.live.value.watts)
+        assertEquals(listOf(setOf(TelemetryDevice.Bike)), alerter.warnings, "coming back is not another warning")
 
         ride(3.seconds)
-        recorder.pause()
-        ride(10.seconds)
+        assertFalse(recorder.signal.value.bikeBack, "the back message is brief")
+    }
 
-        assertEquals(true, recorder.paused.value)
-        assertEquals(3, recorder.secondsRidden.value)
-        assertEquals(listOf(0, 1, 2), samples.map { it.secondOffset })
+    @Test
+    fun `an HR Strap that stops sending is Signal Lost after about 3 s, clears HR and warns, while the ride carries on and the HR comes back`() = runTest {
+        val clock = TestClock(testScheduler)
+        val alerter = RecordingAlerter()
+        val recorder = RideRecorder(
+            SimulatedTelemetrySource(
+                simulatedRide {
+                    segment(5.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
+                    segment(5.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = null)
+                    segment(5.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
+                },
+                clock,
+            ),
+            clock,
+            alerter,
+        )
+        val samples = mutableListOf<Sample>()
+        backgroundScope.launch { recorder.record(7) { samples += it } }
 
-        recorder.resume()
-        ride(2.seconds)
+        ride(5.seconds)
+        assertFalse(recorder.signal.value.hrStrapLost, "the strap kept sending through 4 s")
 
+        ride(3.seconds)
+        assertTrue(recorder.signal.value.hrStrapLost, "by 8 s it has been over 3 s without an HR value")
+        assertEquals(false, recorder.signal.value.bikeLost)
+        assertEquals(null, recorder.live.value.heartRateBpm)
+        assertEquals(150, recorder.live.value.watts)
         assertEquals(false, recorder.paused.value)
-        assertEquals(5, recorder.secondsRidden.value)
-        assertEquals(listOf(0, 1, 2, 3, 4), samples.map { it.secondOffset })
+        assertEquals(listOf(setOf(TelemetryDevice.HrStrap)), alerter.warnings)
+        assertEquals(null, samples.last().heartRateBpm)
+        assertEquals(150, samples.last().watts)
+
+        ride(4.seconds)
+        assertEquals(false, recorder.signal.value.hrStrapLost)
+        assertTrue(recorder.signal.value.hrStrapBack, "the bar says the strap is back")
+        assertEquals(120, recorder.live.value.heartRateBpm)
+        assertEquals(listOf(setOf(TelemetryDevice.HrStrap)), alerter.warnings, "coming back is not another warning")
+
+        ride(3.seconds)
+        assertFalse(recorder.signal.value.hrStrapBack, "the back message is brief")
     }
 }
