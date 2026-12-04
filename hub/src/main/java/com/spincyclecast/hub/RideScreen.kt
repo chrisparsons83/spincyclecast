@@ -44,7 +44,7 @@ fun RideScreen(recorder: RideRecorder, onEndRide: () -> Unit, modifier: Modifier
  */
 @Composable
 fun RideScreen(numbers: LiveNumbers, secondsRidden: Int, onEndRide: () -> Unit, modifier: Modifier = Modifier) {
-    ScreenOrientation(LANDSCAPE)
+    ScreenOrientation(Orientation.Landscape)
     KeepScreenOn()
     var confirmingEnd by rememberSaveable { mutableStateOf(false) }
     Surface(modifier.fillMaxSize()) {

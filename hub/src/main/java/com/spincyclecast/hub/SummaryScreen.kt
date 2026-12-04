@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
 /** How the ride just ended went (portrait); Done goes back to the start. */
 @Composable
 fun SummaryScreen(summary: RideSummary, onDone: () -> Unit, modifier: Modifier = Modifier) {
-    ScreenOrientation(PORTRAIT)
+    ScreenOrientation(Orientation.Portrait)
     Surface(modifier.fillMaxSize()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text(stringResource(R.string.ride_summary), style = MaterialTheme.typography.headlineLarge)

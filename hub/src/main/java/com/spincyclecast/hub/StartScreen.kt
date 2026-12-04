@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 /** Before a ride (portrait). The wizard replaces it; for now it starts a Free Ride. */
 @Composable
 fun StartScreen(onStartFreeRide: () -> Unit, modifier: Modifier = Modifier) {
-    ScreenOrientation(PORTRAIT)
+    ScreenOrientation(Orientation.Portrait)
     Surface(modifier.fillMaxSize()) {
         Column(
             Modifier.padding(24.dp),

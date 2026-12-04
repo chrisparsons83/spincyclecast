@@ -28,6 +28,7 @@ data class Ride(
     val workoutShape: String? = null,
     /** Steady Watts when the ride started; null for a Free Ride. */
     val steadyWatts: Int? = null,
+    /** The ride's Steady Watts nudge (this ride only, never moves Steady Watts); null for a Free Ride. */
     val nudgeWatts: Int? = null,
     val hrBandLowBpm: Int? = null,
     val hrBandHighBpm: Int? = null,

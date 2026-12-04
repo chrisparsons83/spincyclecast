@@ -31,7 +31,7 @@ fun rideSummary(samples: List<Sample>): RideSummary {
         peakWatts = watts.maxOrNull(),
         averageHeartRateBpm = heartRates.averageOrNull(),
         maxHeartRateBpm = heartRates.maxOrNull(),
-        averageCadenceRpm = samples.mapNotNull { it.cadenceRpm }.takeIf { it.isNotEmpty() }?.average(),
+        averageCadenceRpm = samples.mapNotNull { it.cadenceRpm }.averageOrNull(),
     )
 }
 
@@ -39,4 +39,4 @@ fun rideSummary(samples: List<Sample>): RideSummary {
 private const val GROSS_EFFICIENCY = 0.24
 private const val JOULES_PER_CALORIE = 4.184
 
-private fun List<Int>.averageOrNull(): Double? = takeIf { it.isNotEmpty() }?.average()
+private fun List<Number>.averageOrNull(): Double? = takeIf { it.isNotEmpty() }?.map { it.toDouble() }?.average()
