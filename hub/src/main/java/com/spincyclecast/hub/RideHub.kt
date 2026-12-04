@@ -1,5 +1,7 @@
 package com.spincyclecast.hub
 
+import com.spincyclecast.hub.ride.NoRideAlerter
+import com.spincyclecast.hub.ride.RideAlerter
 import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.RideSummary
 import com.spincyclecast.hub.storage.RideDao
@@ -38,6 +40,7 @@ class RideHub(
     private val wallClock: Clock,
     private val rides: RideDao,
     private val scope: CoroutineScope,
+    private val alerter: RideAlerter = NoRideAlerter,
 ) {
     private val _state = MutableStateFlow<RideHubState>(RideHubState.Start)
     val state: StateFlow<RideHubState> = _state.asStateFlow()
@@ -47,7 +50,7 @@ class RideHub(
     /** Starts a Free Ride recording in [recordingScope], unless a ride is already under way. */
     suspend fun startFreeRide(recordingScope: CoroutineScope) = changing.withLock {
         if (_state.value != RideHubState.Start) return@withLock
-        val ride = RideInProgress.startFreeRide(newTelemetrySource(), clock, wallClock, rides, recordingScope)
+        val ride = RideInProgress.startFreeRide(newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter)
         _state.value = RideHubState.Riding(ride)
     }
 

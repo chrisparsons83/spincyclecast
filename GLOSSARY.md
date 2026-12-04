@@ -63,7 +63,7 @@ One recorded session on the bike, either a Free Ride or a Workout, with its Samp
 _Avoid_: session, activity, workout (when any ride is meant)
 
 **Pause**:
-A stretch of a Ride when the ride clock is stopped and no Samples are written, kept as its start and end; the rider starts and ends it from the Ride Screen, so paused time never counts as riding.
+A stretch of a Ride when the ride clock is stopped and no Samples are written, kept as its start and end; usually the rider starts and ends it from the Ride Screen, and the Ride Hub starts it itself when the bike's Signal Lost has lasted ten seconds.
 _Avoid_: break, rest, stop
 
 **Discard**:

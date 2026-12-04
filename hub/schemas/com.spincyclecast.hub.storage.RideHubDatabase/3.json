@@ -1,0 +1,257 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "c8983a70dd53ed2f28afe011caef2393",
+    "entities": [
+      {
+        "tableName": "ride",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `startedAt` INTEGER NOT NULL, `timeZone` TEXT NOT NULL, `mode` TEXT NOT NULL, `plannedLengthSeconds` INTEGER, `actualLengthSeconds` INTEGER, `workoutFamily` TEXT, `workoutShape` TEXT, `steadyWatts` INTEGER, `nudgeWatts` INTEGER, `hrBandLowBpm` INTEGER, `hrBandHighBpm` INTEGER, `status` TEXT NOT NULL, `summary_secondsRidden` INTEGER, `summary_kilojoules` REAL, `summary_kilocalories` REAL, `summary_averageWatts` REAL, `summary_peakWatts` INTEGER, `summary_averageHeartRateBpm` REAL, `summary_maxHeartRateBpm` INTEGER, `summary_averageCadenceRpm` REAL, `summary_estimatedSeconds` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "startedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timeZone",
+            "columnName": "timeZone",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mode",
+            "columnName": "mode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "plannedLengthSeconds",
+            "columnName": "plannedLengthSeconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "actualLengthSeconds",
+            "columnName": "actualLengthSeconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "workoutFamily",
+            "columnName": "workoutFamily",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "workoutShape",
+            "columnName": "workoutShape",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "steadyWatts",
+            "columnName": "steadyWatts",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "nudgeWatts",
+            "columnName": "nudgeWatts",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "hrBandLowBpm",
+            "columnName": "hrBandLowBpm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "hrBandHighBpm",
+            "columnName": "hrBandHighBpm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "summary.secondsRidden",
+            "columnName": "summary_secondsRidden",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "summary.kilojoules",
+            "columnName": "summary_kilojoules",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "summary.kilocalories",
+            "columnName": "summary_kilocalories",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "summary.averageWatts",
+            "columnName": "summary_averageWatts",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "summary.peakWatts",
+            "columnName": "summary_peakWatts",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "summary.averageHeartRateBpm",
+            "columnName": "summary_averageHeartRateBpm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "summary.maxHeartRateBpm",
+            "columnName": "summary_maxHeartRateBpm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "summary.averageCadenceRpm",
+            "columnName": "summary_averageCadenceRpm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "summary.estimatedSeconds",
+            "columnName": "summary_estimatedSeconds",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "sample",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`rideId` INTEGER NOT NULL, `secondOffset` INTEGER NOT NULL, `watts` INTEGER, `cadenceRpm` REAL, `resistance` INTEGER, `heartRateBpm` INTEGER, PRIMARY KEY(`rideId`, `secondOffset`), FOREIGN KEY(`rideId`) REFERENCES `ride`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "rideId",
+            "columnName": "rideId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "secondOffset",
+            "columnName": "secondOffset",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "watts",
+            "columnName": "watts",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cadenceRpm",
+            "columnName": "cadenceRpm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "resistance",
+            "columnName": "resistance",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "heartRateBpm",
+            "columnName": "heartRateBpm",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "rideId",
+            "secondOffset"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "ride",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "rideId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "pause",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `rideId` INTEGER NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER, FOREIGN KEY(`rideId`) REFERENCES `ride`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rideId",
+            "columnName": "rideId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "startedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAt",
+            "columnName": "endedAt",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_pause_rideId",
+            "unique": false,
+            "columnNames": [
+              "rideId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_pause_rideId` ON `${TABLE_NAME}` (`rideId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "ride",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "rideId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c8983a70dd53ed2f28afe011caef2393')"
+    ]
+  }
+}

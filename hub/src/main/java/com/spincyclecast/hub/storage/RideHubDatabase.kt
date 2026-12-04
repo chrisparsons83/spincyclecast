@@ -22,7 +22,7 @@ abstract class RideHubDatabase : RoomDatabase() {
 
     companion object {
         /** Bump with a migration in [MIGRATIONS]; the build exports the new schema. */
-        const val VERSION = 2
+        const val VERSION = 3
 
         /** Rides became pausable: each pause is a start/end pair on its own row. */
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -42,8 +42,15 @@ abstract class RideHubDatabase : RoomDatabase() {
             }
         }
 
+        /** Summaries now count the short Signal Lost gaps they estimated. */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `ride` ADD COLUMN `summary_estimatedSeconds` INTEGER")
+            }
+        }
+
         /** Migrations between schema versions, oldest first. */
-        val MIGRATIONS = arrayOf(MIGRATION_1_2)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
         const val REAL_FILE = "ride-hub.db"
         const val SANDBOX_FILE = "ride-hub-sandbox.db"

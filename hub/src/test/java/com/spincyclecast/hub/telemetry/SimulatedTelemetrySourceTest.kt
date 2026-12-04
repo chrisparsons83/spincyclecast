@@ -58,6 +58,28 @@ class SimulatedTelemetrySourceTest {
     }
 
     @Test
+    fun `a bike that goes Signal Lost sends no bike readings while the strap carries on`() = runTest {
+        val ride = simulatedRide {
+            segment(1.seconds, watts = 120, cadenceRpm = 84.5, resistance = 25, heartRateBpm = 118)
+            segment(2.seconds, watts = null, cadenceRpm = 0.0, resistance = 0, heartRateBpm = 118)
+            segment(1.seconds, watts = 180, cadenceRpm = 90.0, resistance = 35, heartRateBpm = 121)
+        }
+
+        val events = SimulatedTelemetrySource(ride, TestClock(testScheduler)).events.toList()
+
+        assertEquals(
+            listOf(
+                0.seconds to 120,
+                500.milliseconds to 120,
+                3.seconds to 180,
+                3_500.milliseconds to 180,
+            ),
+            events.filterIsInstance<BikeReading>().map { it.at to it.watts },
+        )
+        assertEquals(listOf(118, 118, 118, 121), events.filterIsInstance<HrReading>().map { it.bpm })
+    }
+
+    @Test
     fun `a two-hour ride plays to the end without waiting in real time`() = runTest {
         val ride = simulatedRide {
             segment(2.hours, watts = 140, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 125)

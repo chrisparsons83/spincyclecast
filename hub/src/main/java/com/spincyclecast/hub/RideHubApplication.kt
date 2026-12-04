@@ -25,6 +25,7 @@ class RideHubApplication : Application() {
             wallClock = Clock.systemDefaultZone(),
             rides = database.rides(),
             scope = appScope,
+            alerter = AndroidRideAlerter(this),
         )
     }
 }

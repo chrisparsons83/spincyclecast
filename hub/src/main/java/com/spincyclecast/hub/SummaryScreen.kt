@@ -47,6 +47,13 @@ fun SummaryScreen(
                 stringResource(R.string.work),
                 "${summary.kilojoules.roundToInt()} kJ · ${summary.kilocalories.roundToInt()} kcal",
             )
+            if (summary.estimatedSeconds > 0) {
+                Text(
+                    stringResource(R.string.includes_estimated, summary.estimatedSeconds),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Stat(
                 stringResource(R.string.watts_avg_peak),
                 "${summary.averageWatts.rounded()} · ${summary.peakWatts ?: NO_VALUE} W",
@@ -108,6 +115,7 @@ private fun SummaryScreenPreview() {
             RideSummary(
                 secondsRidden = 2735, kilojoules = 342.0, kilocalories = 340.6, averageWatts = 125.2, peakWatts = 151,
                 averageHeartRateBpm = 123.6, maxHeartRateBpm = 131, averageCadenceRpm = 86.4,
+                estimatedSeconds = 12,
             ),
             offersDiscard = false,
             onDone = {},

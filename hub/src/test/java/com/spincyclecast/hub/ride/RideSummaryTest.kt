@@ -9,6 +9,9 @@ class RideSummaryTest {
     private fun sample(second: Int, watts: Int?, cadenceRpm: Double?, heartRateBpm: Int?) =
         Sample(rideId = 1, secondOffset = second, watts = watts, cadenceRpm = cadenceRpm, resistance = 30, heartRateBpm = heartRateBpm)
 
+    private fun samples(watts: List<Int?>): List<Sample> =
+        watts.mapIndexed { second, value -> sample(second, watts = value, cadenceRpm = null, heartRateBpm = null) }
+
     @Test
     fun `an hour at 150 W is 540 kJ, about 538 kcal`() {
         val samples = (0 until 3600).map { sample(it, watts = 150, cadenceRpm = 85.0, heartRateBpm = 125) }
@@ -19,10 +22,11 @@ class RideSummaryTest {
         assertEquals(540.0, summary.kilojoules, 1e-9)
         // kcal = kJ / (0.24 × 4.184)
         assertEquals(537.763, summary.kilocalories, 0.001)
+        assertEquals(0, summary.estimatedSeconds)
     }
 
     @Test
-    fun `averages and peaks leave out empty fields, and every Sample counts as a second ridden`() {
+    fun `an isolated missing second is estimated while empty HR and cadence stay out of their averages`() {
         val samples = listOf(
             sample(0, watts = 100, cadenceRpm = 80.0, heartRateBpm = 120),
             sample(1, watts = 200, cadenceRpm = 90.0, heartRateBpm = null),
@@ -33,13 +37,67 @@ class RideSummaryTest {
         val summary = rideSummary(samples)
 
         assertEquals(4, summary.secondsRidden)
-        assertEquals(0.6, summary.kilojoules, 1e-9)
-        assertEquals(0.5975, summary.kilocalories, 0.0001)
-        assertEquals(200.0, summary.averageWatts)
+        // The 1 s gap between 200 W and 300 W is estimated at 250 W.
+        assertEquals(0.85, summary.kilojoules, 1e-9)
+        assertEquals(0.8465, summary.kilocalories, 0.0001)
+        assertEquals(212.5, summary.averageWatts)
         assertEquals(300, summary.peakWatts)
+        assertEquals(1, summary.estimatedSeconds)
         assertEquals(130.0, summary.averageHeartRateBpm)
         assertEquals(140, summary.maxHeartRateBpm)
         assertEquals(85.1667, summary.averageCadenceRpm!!, 0.0001)
+    }
+
+    @Test
+    fun `a gap of 10 s between readings is estimated for kcal and average watts`() {
+        val samples = samples(List(10) { 100 } + List(10) { null } + List(10) { 200 })
+
+        val summary = rideSummary(samples)
+
+        assertEquals(30, summary.secondsRidden)
+        // 10 s at 100 W + 10 estimated seconds averaging 150 W + 10 s at 200 W.
+        assertEquals(4.5, summary.kilojoules, 1e-9)
+        assertEquals(150.0, summary.averageWatts)
+        assertEquals(200, summary.peakWatts)
+        assertEquals(10, summary.estimatedSeconds)
+        assertEquals(4.481, summary.kilocalories, 0.001)
+    }
+
+    @Test
+    fun `a gap of exactly 30 s is estimated`() {
+        val samples = samples(List(5) { 100 } + List(30) { null } + List(10) { 200 })
+
+        val summary = rideSummary(samples)
+
+        assertEquals(45, summary.secondsRidden)
+        assertEquals(30, summary.estimatedSeconds)
+        // 500 J + 30 estimated seconds averaging 150 W + 2000 J.
+        assertEquals(7.0, summary.kilojoules, 1e-9)
+        assertEquals(155.556, summary.averageWatts!!, 0.001)
+        assertEquals(200, summary.peakWatts)
+    }
+
+    @Test
+    fun `a gap longer than 30 s is left out of kcal and average watts`() {
+        val samples = samples(List(5) { 100 } + List(31) { null } + List(10) { 200 })
+
+        val summary = rideSummary(samples)
+
+        assertEquals(46, summary.secondsRidden)
+        assertEquals(0, summary.estimatedSeconds)
+        assertEquals(2.5, summary.kilojoules, 1e-9)
+        assertEquals(166.667, summary.averageWatts!!, 0.001)
+        assertEquals(200, summary.peakWatts)
+    }
+
+    @Test
+    fun `gaps at the start or end have nothing on both sides and are left out`() {
+        val summary = rideSummary(samples(List(3) { null } + List(5) { 100 } + List(3) { null }))
+
+        assertEquals(11, summary.secondsRidden)
+        assertEquals(0, summary.estimatedSeconds)
+        assertEquals(0.5, summary.kilojoules, 1e-9)
+        assertEquals(100.0, summary.averageWatts)
     }
 
     @Test
@@ -55,7 +113,8 @@ class RideSummaryTest {
         assertEquals(
             RideSummary(
                 secondsRidden = 0, kilojoules = 0.0, kilocalories = 0.0,
-                averageWatts = null, peakWatts = null, averageHeartRateBpm = null, maxHeartRateBpm = null, averageCadenceRpm = null,
+                averageWatts = null, peakWatts = null, averageHeartRateBpm = null, maxHeartRateBpm = null,
+                averageCadenceRpm = null, estimatedSeconds = 0,
             ),
             rideSummary(emptyList()),
         )
