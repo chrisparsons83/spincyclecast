@@ -49,7 +49,11 @@ class RideHubViewModelTest {
             val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
             val rideHub = RideHub({ SimulatedTelemetrySource(script, clock) }, clock, Clock.systemUTC(), database.rides(), backgroundScope)
             // The ride service starts the ride in its own scope.
-            val viewModel = RideHubViewModel(rideHub) { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } }
+            val viewModel = RideHubViewModel(
+                rideHub,
+                startRideService = { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } },
+                resumeRideService = {},
+            )
             assertEquals(RideHubState.Start, viewModel.state.value)
 
             viewModel.startFreeRide()
@@ -79,7 +83,11 @@ class RideHubViewModelTest {
             val rideHub = RideHub(
                 { SimulatedTelemetrySource(script, clock) }, clock, TestWallClock(testScheduler), database.rides(), backgroundScope,
             )
-            val viewModel = RideHubViewModel(rideHub) { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } }
+            val viewModel = RideHubViewModel(
+                rideHub,
+                startRideService = { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } },
+                resumeRideService = {},
+            )
 
             viewModel.startFreeRide()
             runCurrent()
@@ -124,7 +132,11 @@ class RideHubViewModelTest {
             val rideHub = RideHub(
                 { SimulatedTelemetrySource(script, clock) }, clock, TestWallClock(testScheduler), database.rides(), backgroundScope,
             )
-            val viewModel = RideHubViewModel(rideHub) { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } }
+            val viewModel = RideHubViewModel(
+                rideHub,
+                startRideService = { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } },
+                resumeRideService = {},
+            )
 
             viewModel.startFreeRide()
             runCurrent()

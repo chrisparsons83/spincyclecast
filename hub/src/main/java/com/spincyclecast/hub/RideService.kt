@@ -27,7 +27,11 @@ class RideService : LifecycleService() {
         )
         val rideHub = (application as RideHubApplication).rideHub
         lifecycleScope.launch {
-            rideHub.startFreeRide(recordingScope = lifecycleScope)
+            if (intent?.action == ACTION_RESUME) {
+                rideHub.resumeRide(intent.getLongExtra(EXTRA_RIDE_ID, -1), recordingScope = lifecycleScope)
+            } else {
+                rideHub.startFreeRide(recordingScope = lifecycleScope)
+            }
             rideHub.state.first { it !is RideHubState.Riding }
             ServiceCompat.stopForeground(this@RideService, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -55,9 +59,20 @@ class RideService : LifecycleService() {
     companion object {
         private const val CHANNEL_ID = "ride"
         private const val NOTIFICATION_ID = 1
+        private const val ACTION_RESUME = "resume"
+        private const val EXTRA_RIDE_ID = "rideId"
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, RideService::class.java))
+        }
+
+        /** Picks up the interrupted ride [rideId] in the service, so it outlives the screens again. */
+        fun resume(context: Context, rideId: Long) {
+            context.startForegroundService(
+                Intent(context, RideService::class.java)
+                    .setAction(ACTION_RESUME)
+                    .putExtra(EXTRA_RIDE_ID, rideId),
+            )
         }
     }
 }

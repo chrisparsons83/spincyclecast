@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# The repo's checks with the JDK, Android SDK and local SDK path an agent needs.
+# Extra arguments go to Gradle; with none, it runs the CI check.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+# An interactive shell may have JAVA_HOME, but an agent's non-interactive shell
+# often gets a JRE; prefer a real JDK.
+if [ -z "${JAVA_HOME:-}" ] || [ ! -x "$JAVA_HOME/bin/javac" ]; then
+  for candidate in "$HOME"/.local/jdks/current "$HOME"/.local/jdks/*; do
+    if [ -x "$candidate/bin/javac" ]; then
+      JAVA_HOME=$candidate
+    fi
+  done
+fi
+if { [ -z "${JAVA_HOME:-}" ] || [ ! -x "$JAVA_HOME/bin/javac" ]; } && command -v javac >/dev/null 2>&1; then
+  JAVA_HOME=$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")
+fi
+if [ -z "${JAVA_HOME:-}" ] || [ ! -x "$JAVA_HOME/bin/javac" ]; then
+  echo "check: no JDK with javac found; set JAVA_HOME" >&2
+  exit 1
+fi
+export JAVA_HOME
+
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
+if [ ! -d "$sdk" ]; then
+  echo "check: no Android SDK found; set ANDROID_HOME (tried $sdk)" >&2
+  exit 1
+fi
+export ANDROID_HOME=$sdk
+export ANDROID_SDK_ROOT=$sdk
+
+# local.properties is machine-specific, gitignored and missing from a fresh
+# worktree; AGP reads the SDK path from it.
+if [ ! -f "$root/local.properties" ]; then
+  printf 'sdk.dir=%s\n' "$sdk" > "$root/local.properties"
+fi
+
+if [ "$#" -eq 0 ]; then
+  set -- test lint assembleDebug
+fi
+exec "$root/gradlew" "$@"

@@ -66,6 +66,10 @@ _Avoid_: session, activity, workout (when any ride is meant)
 A stretch of a Ride when the ride clock is stopped and no Samples are written, kept as its start and end; usually the rider starts and ends it from the Ride Screen, and the Ride Hub starts it itself when the bike's Signal Lost has lasted ten seconds.
 _Avoid_: break, rest, stop
 
+**Resume**:
+Ending a Pause and restarting the ride clock; if the app died during a Ride, it also stores the missing time as a Pause, with no Samples written for that gap, and carries on from the next second.
+_Avoid_: continue, unpause
+
 **Discard**:
 Throwing a ride away as it ends, before it is kept in history, deleting it with its Samples and pauses; a ride under five minutes ridden (a false start) is offered for discard.
 _Avoid_: delete (for a ride already in history), cancel
