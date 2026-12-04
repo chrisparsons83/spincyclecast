@@ -1,0 +1,14 @@
+# Ride Companion
+
+Navigation for agents working in this repo.
+
+- Check: `./check` runs `test lint assembleDebug`; it picks the JDK and Android
+  SDK and creates the gitignored `local.properties` a fresh worktree lacks.
+- Domain terms: `GLOSSARY.md` — use them exactly.
+- Trade-offs: `docs/adr/`.
+- Product spec: GitHub issue #26, linked from every ticket.
+- Ride Hub: `hub/src/main/java/com/spincyclecast/hub/ride/` owns the ride
+  lifecycle and recording, `storage/` the Room schema, `telemetry/` the
+  Telemetry Sources, and the screens sit at the package root. Tests mirror the
+  source tree.
+- Review rules that are easy to miss: `CODING_STANDARDS.md`.
