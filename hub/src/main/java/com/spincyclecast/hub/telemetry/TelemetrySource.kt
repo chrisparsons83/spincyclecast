@@ -26,19 +26,22 @@ sealed interface TelemetryEvent {
     val at: Duration
 }
 
-/** One reading from the bike's FTMS Indoor Bike Data, as reported. */
+/**
+ * One reading from the bike's FTMS Indoor Bike Data, as reported. A replayed
+ * reading has a field empty where the recorded Sample had no fresh value.
+ */
 data class BikeReading(
     override val at: Duration,
-    val watts: Int,
-    val cadenceRpm: Double,
+    val watts: Int?,
+    val cadenceRpm: Double?,
     /** The console's resistance number, 1–100. */
-    val resistance: Int,
+    val resistance: Int?,
 ) : TelemetryEvent
 
-/** One heart-rate reading from the HR Strap. */
+/** One heart-rate reading from the HR Strap; empty on a replayed second with no HR. */
 data class HrReading(
     override val at: Duration,
-    val bpm: Int,
+    val bpm: Int?,
 ) : TelemetryEvent
 
 data class ConnectionChange(

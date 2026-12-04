@@ -17,6 +17,10 @@ interface RideDao {
     @Query("SELECT * FROM ride WHERE id = :id")
     suspend fun ride(id: Long): Ride?
 
+    /** Every ride, oldest first, for debug maintenance that rebuilds them all. */
+    @Query("SELECT * FROM ride ORDER BY startedAt")
+    suspend fun allRides(): List<Ride>
+
     /** Rides with [status], most recently started first. */
     @Query("SELECT * FROM ride WHERE status = :status ORDER BY startedAt DESC")
     suspend fun ridesWithStatus(status: RideStatus): List<Ride>

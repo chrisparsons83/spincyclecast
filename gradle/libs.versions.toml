@@ -13,6 +13,7 @@ junit = "4.13.2"
 ksp = "2.3.15"
 room = "2.8.5"
 robolectric = "4.18.1"
+datastore = "1.3.0"
 androidx-test-core = "1.7.0"
 
 [libraries]
@@ -33,6 +34,7 @@ room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidx-test-core" }
+androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 
 [plugins]

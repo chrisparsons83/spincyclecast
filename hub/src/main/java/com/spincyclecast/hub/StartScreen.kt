@@ -10,6 +10,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,7 +20,7 @@ import androidx.compose.ui.unit.dp
 
 /** Before a ride (portrait). The wizard replaces it; for now it starts a Free Ride. */
 @Composable
-fun StartScreen(onStartFreeRide: () -> Unit, modifier: Modifier = Modifier) {
+fun StartScreen(onStartFreeRide: () -> Unit, onOpenDebugSettings: () -> Unit, modifier: Modifier = Modifier) {
     ScreenOrientation(Orientation.Portrait)
     Surface(modifier.fillMaxSize()) {
         Column(
@@ -31,6 +32,9 @@ fun StartScreen(onStartFreeRide: () -> Unit, modifier: Modifier = Modifier) {
             Button(onClick = onStartFreeRide, modifier = Modifier.fillMaxWidth().height(72.dp)) {
                 Text(stringResource(R.string.start_free_ride), style = MaterialTheme.typography.titleLarge)
             }
+            TextButton(onClick = onOpenDebugSettings) {
+                Text(stringResource(R.string.debug_settings))
+            }
         }
     }
 }
@@ -38,5 +42,5 @@ fun StartScreen(onStartFreeRide: () -> Unit, modifier: Modifier = Modifier) {
 @Preview(widthDp = 360, heightDp = 720)
 @Composable
 private fun StartScreenPreview() {
-    MaterialTheme { StartScreen(onStartFreeRide = {}) }
+    MaterialTheme { StartScreen(onStartFreeRide = {}, onOpenDebugSettings = {}) }
 }

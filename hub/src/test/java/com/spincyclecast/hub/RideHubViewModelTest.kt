@@ -70,6 +70,7 @@ class RideHubViewModelTest {
             assertEquals(45.0, ended.summary.kilojoules, 1e-9)
 
             viewModel.done()
+            runCurrent()
             assertEquals(RideHubState.Start, viewModel.state.value)
         }
     }

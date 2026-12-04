@@ -50,4 +50,21 @@
     <string name="delete_ride_question">Delete this ride?</string>
     <string name="delete">Delete</string>
     <string name="cancel">Cancel</string>
+
+    <string name="debug_settings">Debug settings</string>
+    <string name="telemetry_source">Telemetry Source</string>
+    <string name="telemetry_source_real">Real bike and HR Strap</string>
+    <string name="telemetry_source_simulated">Simulated ride</string>
+    <string name="telemetry_source_replay">Replay a recorded ride</string>
+    <string name="telemetry_source_note">Simulated and replayed rides record into the Sandbox, never real history.</string>
+    <string name="using_real_database">Using real history</string>
+    <string name="using_sandbox">Using the Sandbox</string>
+    <string name="replay_ride">Replay this ride</string>
+    <string name="no_recorded_rides">No recorded rides to replay</string>
+    <string name="reset_sandbox">Reset Sandbox</string>
+    <string name="sandbox_reset">Sandbox reset from real history</string>
+    <string name="recompute_all_summaries">Recompute all summaries</string>
+    <string name="summaries_rebuilt">%1$d ride summaries rebuilt</string>
+    <string name="debug_settings_failed">Could not change settings: %1$s</string>
+    <string name="back">Back</string>
 </resources>
