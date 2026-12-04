@@ -133,4 +133,26 @@ class RideRecorderTest {
 
         assertEquals(75, recorder.secondsRidden.value)
     }
+
+    @Test
+    fun `pausing stops the clock and writes no Samples until the rider resumes`() = runTest {
+        val (recorder, samples) = record(
+            simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) },
+        )
+
+        ride(3.seconds)
+        recorder.pause()
+        ride(10.seconds)
+
+        assertEquals(true, recorder.paused.value)
+        assertEquals(3, recorder.secondsRidden.value)
+        assertEquals(listOf(0, 1, 2), samples.map { it.secondOffset })
+
+        recorder.resume()
+        ride(2.seconds)
+
+        assertEquals(false, recorder.paused.value)
+        assertEquals(5, recorder.secondsRidden.value)
+        assertEquals(listOf(0, 1, 2, 3, 4), samples.map { it.secondOffset })
+    }
 }

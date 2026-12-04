@@ -15,7 +15,14 @@ class RideHubViewModel(
 
     fun startFreeRide() = startRideService()
 
+    fun pause() = rideHub.pause()
+
+    fun resume() = rideHub.resume()
+
     fun endRide() = rideHub.endRide()
+
+    /** Discards or deletes a ride, along with its Samples and pauses. */
+    fun deleteRide(rideId: Long) = rideHub.deleteRide(rideId)
 
     fun done() = rideHub.done()
 }

@@ -18,8 +18,14 @@ import java.time.Clock
 sealed interface RideHubState {
     data object Start : RideHubState
     data class Riding(val ride: RideInProgress) : RideHubState
-    data class Ended(val summary: RideSummary) : RideHubState
+    data class Ended(val rideId: Long, val summary: RideSummary) : RideHubState {
+        /** A false start: the rider is offered discard rather than keeping it in history. */
+        val asksToDiscard: Boolean get() = summary.secondsRidden < SHORT_RIDE_SECONDS
+    }
 }
+
+/** A ride shorter than this is offered for discard when it ends. */
+private const val SHORT_RIDE_SECONDS = 5 * 60
 
 /**
  * Runs one ride at a time for the whole app, so the ride outlives the screens.
@@ -45,11 +51,23 @@ class RideHub(
         _state.value = RideHubState.Riding(ride)
     }
 
-    fun endRide() {
+    /** Stops the ride clock and the Samples; a no-op unless a ride is under way. */
+    fun pause() = withRide { it.pause() }
+
+    /** Restarts the ride clock where it stopped; a no-op unless a ride is under way. */
+    fun resume() = withRide { it.resume() }
+
+    fun endRide() = withRide { ride ->
+        _state.value = RideHubState.Ended(ride.rideId, ride.end())
+    }
+
+    /** Deletes a ride along with its Samples and pauses, returning to the start if it was the ride shown. */
+    fun deleteRide(rideId: Long) {
         scope.launch {
             changing.withLock {
-                val riding = _state.value as? RideHubState.Riding ?: return@withLock
-                _state.value = RideHubState.Ended(riding.ride.end())
+                rides.delete(rideId)
+                val state = _state.value
+                if (state is RideHubState.Ended && state.rideId == rideId) _state.value = RideHubState.Start
             }
         }
     }
@@ -57,5 +75,14 @@ class RideHub(
     /** Back to the start, ready for the next ride. */
     fun done() {
         _state.value.let { if (it is RideHubState.Ended) _state.compareAndSet(it, RideHubState.Start) }
+    }
+
+    private fun withRide(action: suspend (RideInProgress) -> Unit) {
+        scope.launch {
+            changing.withLock {
+                val riding = _state.value as? RideHubState.Riding ?: return@withLock
+                action(riding.ride)
+            }
+        }
     }
 }

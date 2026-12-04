@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import java.time.Instant
 
 /**
@@ -14,17 +15,35 @@ import java.time.Instant
  * files with this one schema. Upgrades go through migrations only, never the
  * destructive fallback; every schema version is exported to `hub/schemas`.
  */
-@Database(entities = [Ride::class, Sample::class], version = RideHubDatabase.VERSION)
+@Database(entities = [Ride::class, Sample::class, Pause::class], version = RideHubDatabase.VERSION)
 @TypeConverters(StorageConverters::class)
 abstract class RideHubDatabase : RoomDatabase() {
     abstract fun rides(): RideDao
 
     companion object {
         /** Bump with a migration in [MIGRATIONS]; the build exports the new schema. */
-        const val VERSION = 1
+        const val VERSION = 2
+
+        /** Rides became pausable: each pause is a start/end pair on its own row. */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `pause` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `rideId` INTEGER NOT NULL,
+                        `startedAt` INTEGER NOT NULL,
+                        `endedAt` INTEGER,
+                        FOREIGN KEY(`rideId`) REFERENCES `ride`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pause_rideId` ON `pause` (`rideId`)")
+            }
+        }
 
         /** Migrations between schema versions, oldest first. */
-        val MIGRATIONS = emptyArray<Migration>()
+        val MIGRATIONS = arrayOf(MIGRATION_1_2)
 
         const val REAL_FILE = "ride-hub.db"
         const val SANDBOX_FILE = "ride-hub-sandbox.db"

@@ -40,8 +40,18 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                     )
-                    is RideHubState.Riding -> RideScreen(current.ride.recorder, onEndRide = viewModel::endRide)
-                    is RideHubState.Ended -> SummaryScreen(current.summary, onDone = viewModel::done)
+                    is RideHubState.Riding -> RideScreen(
+                        current.ride.recorder,
+                        onPause = viewModel::pause,
+                        onResume = viewModel::resume,
+                        onEndRide = viewModel::endRide,
+                    )
+                    is RideHubState.Ended -> SummaryScreen(
+                        summary = current.summary,
+                        askToDiscard = current.asksToDiscard,
+                        onDone = viewModel::done,
+                        onDelete = { viewModel.deleteRide(current.rideId) },
+                    )
                 }
             }
         }
