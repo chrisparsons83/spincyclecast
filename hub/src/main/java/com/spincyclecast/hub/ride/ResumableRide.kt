@@ -25,24 +25,32 @@ data class ResumableRide(
 )
 
 /**
- * Describes [ride] so the rider can pick it back up. [samples] is how many
- * Samples it has and [pauses] its stored pauses; an open pause means the app
- * died while the ride was paused, so that is where it stopped. Otherwise the
- * ride stopped [samples] ridden seconds and its closed pauses after it started.
+ * Describes [ride] so the rider can pick it back up, from how many Samples it
+ * has ([sampleCount]) and its stored [pauses].
  */
-fun resumableRide(ride: Ride, samples: Int, pauses: List<Pause>): ResumableRide {
-    val openPause = pauses.firstOrNull { it.endedAt == null }
+fun resumableRide(ride: Ride, sampleCount: Int, pauses: List<Pause>): ResumableRide = ResumableRide(
+    rideId = ride.id,
+    mode = ride.mode,
+    workoutFamily = ride.workoutFamily,
+    workoutShape = ride.workoutShape,
+    timeZone = ride.timeZone,
+    stoppedAt = stoppedAt(ride, sampleCount, pauses),
+    secondsRidden = sampleCount,
+)
+
+/**
+ * The last moment an interrupted ride recorded. An open pause means the app
+ * died while the ride was paused, so that is where it stopped; otherwise it
+ * stopped [sampleCount] ridden seconds and its closed pauses after it started.
+ */
+fun stoppedAt(ride: Ride, sampleCount: Int, pauses: List<Pause>): Instant {
+    pauses.openPause()?.let { return it.startedAt }
     // Summed whole, not per pause in seconds, so part seconds don't drop out.
     val paused = pauses.fold(Duration.ZERO) { total, pause ->
         pause.endedAt?.let { total + Duration.between(pause.startedAt, it) } ?: total
     }
-    return ResumableRide(
-        rideId = ride.id,
-        mode = ride.mode,
-        workoutFamily = ride.workoutFamily,
-        workoutShape = ride.workoutShape,
-        timeZone = ride.timeZone,
-        stoppedAt = openPause?.startedAt ?: ride.startedAt.plusSeconds(samples.toLong()) + paused,
-        secondsRidden = samples,
-    )
+    return ride.startedAt.plusSeconds(sampleCount.toLong()) + paused
 }
+
+/** The pause still open among a ride's stored pauses, if the ride is paused. */
+fun List<Pause>.openPause(): Pause? = firstOrNull { it.endedAt == null }

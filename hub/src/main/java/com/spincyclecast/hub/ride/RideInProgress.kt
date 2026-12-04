@@ -63,13 +63,7 @@ class RideInProgress private constructor(
     suspend fun end(): RideSummary {
         pausing.withLock { closeOpenPause() }
         recording.cancelAndJoin()
-        val samples = rides.samples(rideId)
-        val summary = rideSummary(samples)
-        val ride = checkNotNull(rides.ride(rideId)) { "ride $rideId is missing" }
-        rides.update(
-            ride.copy(status = RideStatus.Complete, actualLengthSeconds = summary.secondsRidden, summary = summary),
-        )
-        return summary
+        return saveSummary(checkNotNull(rides.ride(rideId)) { "ride $rideId is missing" }, rides)
     }
 
     /** Stores a Pause row for the start of the clock stopping; false when a pause is already open. */
@@ -123,16 +117,36 @@ class RideInProgress private constructor(
             val ride = checkNotNull(rides.ride(rideId)) { "ride $rideId is missing" }
             val secondsRidden = rides.sampleCount(rideId)
             val pauses = rides.pauses(rideId)
-            val openPause = pauses.firstOrNull { it.endedAt == null }
+            val openPause = pauses.openPause()
             if (openPause != null) {
                 rides.update(openPause.copy(endedAt = wallClock.instant()))
             } else {
-                val stoppedAt = resumableRide(ride, secondsRidden, pauses).stoppedAt
+                val stoppedAt = stoppedAt(ride, secondsRidden, pauses)
                 val now = wallClock.instant()
                 if (now > stoppedAt) rides.insert(Pause(rideId = rideId, startedAt = stoppedAt, endedAt = now))
             }
             val recorder = RideRecorder(source, clock, alerter, startingSecond = secondsRidden)
             return RideInProgress(rideId, recorder, rides, wallClock, scope)
+        }
+
+        /**
+         * Ends a ride the app died during, without picking it back up: the
+         * ride ends where it stopped, so a pause still open when the app died
+         * is closed where it began rather than running until now. Returns the
+         * summary saved on the ride.
+         */
+        suspend fun endInterrupted(ride: Ride, rides: RideDao): RideSummary {
+            rides.pauses(ride.id).openPause()?.let { open -> rides.update(open.copy(endedAt = open.startedAt)) }
+            return saveSummary(ride, rides)
+        }
+
+        /** Works out [ride]'s summary from its stored Samples and saves it, completing the ride. */
+        private suspend fun saveSummary(ride: Ride, rides: RideDao): RideSummary {
+            val summary = rideSummary(rides.samples(ride.id))
+            rides.update(
+                ride.copy(status = RideStatus.Complete, actualLengthSeconds = summary.secondsRidden, summary = summary),
+            )
+            return summary
         }
     }
 }

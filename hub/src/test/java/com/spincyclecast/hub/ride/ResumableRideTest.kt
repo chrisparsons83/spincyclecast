@@ -19,7 +19,7 @@ class ResumableRideTest {
             Pause(rideId = 1, startedAt = startedAt.plusMillis(150_900), endedAt = startedAt.plusMillis(170_400)),
         )
 
-        val resumable = resumableRide(ride, 120, pauses)
+        val resumable = resumableRide(ride, sampleCount = 120, pauses = pauses)
 
         // 120 s ridden plus 30.5 s and 19.5 s paused: the part seconds add up.
         assertEquals(startedAt.plusSeconds(170), resumable.stoppedAt)
@@ -30,7 +30,7 @@ class ResumableRideTest {
     fun `a ride that was paused stopped where the pause began`() {
         val pauses = listOf(Pause(rideId = 1, startedAt = startedAt.plusSeconds(120)))
 
-        val resumable = resumableRide(ride, 120, pauses)
+        val resumable = resumableRide(ride, sampleCount = 120, pauses = pauses)
 
         assertEquals(startedAt.plusSeconds(120), resumable.stoppedAt)
     }

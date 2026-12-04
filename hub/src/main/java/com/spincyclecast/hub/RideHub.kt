@@ -6,7 +6,7 @@ import com.spincyclecast.hub.ride.RideAlerter
 import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.RideSummary
 import com.spincyclecast.hub.ride.resumableRide
-import com.spincyclecast.hub.ride.rideSummary
+import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDao
 import com.spincyclecast.hub.storage.RideStatus
 import com.spincyclecast.hub.telemetry.MonotonicClock
@@ -80,8 +80,7 @@ class RideHub(
      */
     suspend fun resumeRide(rideId: Long, recordingScope: CoroutineScope) = changing.withLock {
         if (_state.value is RideHubState.Riding) return@withLock
-        val ride = rides.ride(rideId) ?: return@withLock
-        if (ride.status != RideStatus.Incomplete) return@withLock
+        incompleteRide(rideId) ?: return@withLock
         val resumed = RideInProgress.resume(rideId, newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter)
         _state.value = RideHubState.Riding(resumed)
     }
@@ -98,22 +97,12 @@ class RideHub(
 
     /**
      * Finalises an interrupted ride with its summary, as the ride's End & save
-     * choice. The rider chose to keep it, so it is not offered for discard; a
-     * pause still open when the app died is closed now.
+     * choice. The rider chose to keep it, so it is not offered for discard.
      */
     fun endIncompleteRide(rideId: Long) = locked {
-        val ride = rides.ride(rideId) ?: return@locked
-        if (ride.status != RideStatus.Incomplete) return@locked
-        rides.pauses(rideId).firstOrNull { it.endedAt == null }?.let { open ->
-            rides.update(open.copy(endedAt = wallClock.instant()))
-        }
-        val summary = rideSummary(rides.samples(rideId))
-        rides.update(ride.copy(status = RideStatus.Complete, actualLengthSeconds = summary.secondsRidden, summary = summary))
-        _state.value = RideHubState.Ended(rideId, summary, offersDiscard = false)
+        val ride = incompleteRide(rideId) ?: return@locked
+        _state.value = RideHubState.Ended(rideId, RideInProgress.endInterrupted(ride, rides), offersDiscard = false)
     }
-
-    /** Discards an interrupted ride with its Samples and pauses, back to the start. */
-    fun discardIncompleteRide(rideId: Long) = deleteRide(rideId)
 
     /** Deletes a ride along with its Samples and pauses, returning to the start if it was the ride shown. */
     fun deleteRide(rideId: Long) = locked {
@@ -141,6 +130,10 @@ class RideHub(
         _state.value = RideHubState.ResumeOffer(offer)
         return true
     }
+
+    /** The ride [rideId], if it is still Incomplete. */
+    private suspend fun incompleteRide(rideId: Long): Ride? =
+        rides.ride(rideId)?.takeIf { it.status == RideStatus.Incomplete }
 
     /** Runs [action] on the ride under way, if there is one. */
     private fun withRide(action: suspend (RideInProgress) -> Unit) = locked {

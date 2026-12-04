@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -31,6 +32,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -47,6 +50,7 @@ class CrashRecoveryTest {
     private val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), RideHubDatabase::class.java)
         .setQueryCoroutineContext(dispatcher)
         .build()
+    private val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
 
     @AfterTest
     fun tearDown() {
@@ -54,32 +58,53 @@ class CrashRecoveryTest {
         Dispatchers.resetMain()
     }
 
-    @Test
-    fun `a ride cut short by the app dying is offered back with where it stopped and kept`() = runTest(dispatcher) {
-        Dispatchers.setMain(dispatcher)
+    private fun TestScope.newRideHub(scope: CoroutineScope): RideHub {
         val clock = TestClock(testScheduler)
-        val wallClock = TestWallClock(testScheduler)
-        val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
+        return RideHub({ SimulatedTelemetrySource(script, clock) }, clock, TestWallClock(testScheduler), database.rides(), scope)
+    }
+
+    /**
+     * Rides a Free Ride for [ridden], pauses it for [paused] if that is set,
+     * then kills the process and lets [dead] pass before the app is reopened.
+     * Returns the ride's id.
+     */
+    private suspend fun TestScope.crashMidRide(ridden: Duration, dead: Duration, paused: Duration? = null): Long {
+        Dispatchers.setMain(dispatcher)
         val dying = CoroutineScope(dispatcher + Job())
-        val crashed = RideHub({ SimulatedTelemetrySource(script, clock) }, clock, wallClock, database.rides(), dying)
+        val crashed = newRideHub(dying)
         crashed.startFreeRide(dying)
         runCurrent()
-        advanceTimeBy(3.minutes)
+        advanceTimeBy(ridden)
         runCurrent()
-        val rideId = assertIs<RideHubState.Riding>(crashed.state.value).ride.rideId
-
+        val riding = assertIs<RideHubState.Riding>(crashed.state.value)
+        if (paused != null) {
+            riding.ride.pause()
+            advanceTimeBy(paused)
+            runCurrent()
+        }
         dying.cancel() // the process dies mid-ride
         runCurrent()
-        advanceTimeBy(2.minutes) // it is a while before the app is opened again
+        advanceTimeBy(dead) // it is a while before the app is opened again
+        return riding.ride.rideId
+    }
 
-        val reopened = CoroutineScope(dispatcher + Job())
-        val rideHub = RideHub({ SimulatedTelemetrySource(script, clock) }, clock, wallClock, database.rides(), reopened)
+    /** Opens the app again, with the ride service picking rides up in [reopened]. */
+    private fun TestScope.reopen(reopened: CoroutineScope): Pair<RideHub, RideHubViewModel> {
+        val rideHub = newRideHub(reopened)
         val viewModel = RideHubViewModel(
             rideHub,
             startRideService = {},
-            resumeRideService = {},
+            resumeRideService = { id -> reopened.launch { rideHub.resumeRide(id, reopened) } },
         )
         runCurrent()
+        return rideHub to viewModel
+    }
+
+    @Test
+    fun `a ride cut short by the app dying is offered back with where it stopped and kept`() = runTest(dispatcher) {
+        val rideId = crashMidRide(ridden = 3.minutes, dead = 2.minutes)
+        val reopened = CoroutineScope(dispatcher + Job())
+        val (rideHub, viewModel) = reopen(reopened)
 
         val offer = assertIs<RideHubState.ResumeOffer>(viewModel.state.value)
         assertEquals(rideId, offer.ride.rideId)
@@ -102,29 +127,8 @@ class CrashRecoveryTest {
 
     @Test
     fun `resuming records the missing time as a pause, leaves an empty gap and carries on recording`() = runTest(dispatcher) {
-        Dispatchers.setMain(dispatcher)
-        val clock = TestClock(testScheduler)
-        val wallClock = TestWallClock(testScheduler)
-        val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
-        val dying = CoroutineScope(dispatcher + Job())
-        val crashed = RideHub({ SimulatedTelemetrySource(script, clock) }, clock, wallClock, database.rides(), dying)
-        crashed.startFreeRide(dying)
-        runCurrent()
-        advanceTimeBy(3.minutes)
-        runCurrent()
-        val rideId = assertIs<RideHubState.Riding>(crashed.state.value).ride.rideId
-        dying.cancel()
-        runCurrent()
-        advanceTimeBy(2.minutes)
-
-        val reopened = CoroutineScope(dispatcher + Job())
-        val rideHub = RideHub({ SimulatedTelemetrySource(script, clock) }, clock, wallClock, database.rides(), reopened)
-        val viewModel = RideHubViewModel(
-            rideHub,
-            startRideService = {},
-            resumeRideService = { id -> reopened.launch { rideHub.resumeRide(id, reopened) } },
-        )
-        runCurrent()
+        val rideId = crashMidRide(ridden = 3.minutes, dead = 2.minutes)
+        val (_, viewModel) = reopen(CoroutineScope(dispatcher + Job()))
         val offer = assertIs<RideHubState.ResumeOffer>(viewModel.state.value)
         assertEquals(180, offer.ride.secondsRidden)
 
@@ -154,34 +158,8 @@ class CrashRecoveryTest {
 
     @Test
     fun `a ride paused when the app died closes that pause and keeps recording on resume`() = runTest(dispatcher) {
-        Dispatchers.setMain(dispatcher)
-        val clock = TestClock(testScheduler)
-        val wallClock = TestWallClock(testScheduler)
-        val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
-        val dying = CoroutineScope(dispatcher + Job())
-        val crashed = RideHub({ SimulatedTelemetrySource(script, clock) }, clock, wallClock, database.rides(), dying)
-        crashed.startFreeRide(dying)
-        runCurrent()
-        advanceTimeBy(2.minutes)
-        runCurrent()
-        val riding = assertIs<RideHubState.Riding>(crashed.state.value)
-        riding.ride.pause()
-        advanceTimeBy(30.seconds)
-        runCurrent()
-        val rideId = riding.ride.rideId
-
-        dying.cancel()
-        runCurrent()
-        advanceTimeBy(2.minutes + 30.seconds)
-
-        val reopened = CoroutineScope(dispatcher + Job())
-        val rideHub = RideHub({ SimulatedTelemetrySource(script, clock) }, clock, wallClock, database.rides(), reopened)
-        val viewModel = RideHubViewModel(
-            rideHub,
-            startRideService = {},
-            resumeRideService = { id -> reopened.launch { rideHub.resumeRide(id, reopened) } },
-        )
-        runCurrent()
+        val rideId = crashMidRide(ridden = 2.minutes, paused = 30.seconds, dead = 2.minutes + 30.seconds)
+        val (rideHub, viewModel) = reopen(CoroutineScope(dispatcher + Job()))
         val offer = assertIs<RideHubState.ResumeOffer>(viewModel.state.value)
         assertEquals(120, offer.ride.secondsRidden)
         assertEquals(Instant.parse("2026-12-03T18:42:00Z"), offer.ride.stoppedAt, "it stopped where it was paused")
@@ -203,28 +181,8 @@ class CrashRecoveryTest {
 
     @Test
     fun `End and save from the resume dialog finalises the interrupted ride with its summary`() = runTest(dispatcher) {
-        Dispatchers.setMain(dispatcher)
-        val clock = TestClock(testScheduler)
-        val wallClock = TestWallClock(testScheduler)
-        val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
-        val dying = CoroutineScope(dispatcher + Job())
-        val crashed = RideHub({ SimulatedTelemetrySource(script, clock) }, clock, wallClock, database.rides(), dying)
-        crashed.startFreeRide(dying)
-        runCurrent()
-        advanceTimeBy(3.minutes)
-        runCurrent()
-        val rideId = assertIs<RideHubState.Riding>(crashed.state.value).ride.rideId
-        dying.cancel()
-        runCurrent()
-        advanceTimeBy(2.minutes)
-
-        val reopened = CoroutineScope(dispatcher + Job())
-        val viewModel = RideHubViewModel(
-            RideHub({ SimulatedTelemetrySource(script, clock) }, clock, wallClock, database.rides(), reopened),
-            startRideService = {},
-            resumeRideService = {},
-        )
-        runCurrent()
+        val rideId = crashMidRide(ridden = 3.minutes, dead = 2.minutes)
+        val (_, viewModel) = reopen(CoroutineScope(dispatcher + Job()))
         val offer = assertIs<RideHubState.ResumeOffer>(viewModel.state.value)
 
         viewModel.endIncompleteRide(offer.ride.rideId)
@@ -239,33 +197,29 @@ class CrashRecoveryTest {
         assertEquals(RideStatus.Complete, saved.status)
         assertEquals(180, saved.actualLengthSeconds)
         assertEquals(ended.summary, saved.summary)
+        assertEquals(emptyList(), database.rides().pauses(rideId), "the missing time is not stored as a pause")
+    }
+
+    @Test
+    fun `End and save of a ride paused when the app died ends it where it stopped`() = runTest(dispatcher) {
+        val rideId = crashMidRide(ridden = 2.minutes, paused = 30.seconds, dead = 2.days)
+        val (_, viewModel) = reopen(CoroutineScope(dispatcher + Job()))
+
+        viewModel.endIncompleteRide(rideId)
+        runCurrent()
+
+        val pause = database.rides().pauses(rideId).single()
+        assertEquals(Instant.parse("2026-12-03T18:42:00Z"), pause.startedAt)
+        assertEquals(pause.startedAt, pause.endedAt, "the pause does not run on through the days the app was closed")
+        assertEquals(120, assertIs<RideHubState.Ended>(viewModel.state.value).summary.secondsRidden)
     }
 
     @Test
     fun `Discarding from the resume dialog deletes the interrupted ride with its Samples and pauses`() = runTest(dispatcher) {
-        Dispatchers.setMain(dispatcher)
-        val clock = TestClock(testScheduler)
-        val wallClock = TestWallClock(testScheduler)
-        val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
-        val dying = CoroutineScope(dispatcher + Job())
-        val crashed = RideHub({ SimulatedTelemetrySource(script, clock) }, clock, wallClock, database.rides(), dying)
-        crashed.startFreeRide(dying)
-        runCurrent()
-        advanceTimeBy(3.minutes)
-        runCurrent()
-        val rideId = assertIs<RideHubState.Riding>(crashed.state.value).ride.rideId
-        dying.cancel()
-        runCurrent()
-        advanceTimeBy(2.minutes)
-
-        val reopened = CoroutineScope(dispatcher + Job())
-        val viewModel = RideHubViewModel(
-            RideHub({ SimulatedTelemetrySource(script, clock) }, clock, wallClock, database.rides(), reopened),
-            startRideService = {},
-            resumeRideService = {},
-        )
-        runCurrent()
+        val rideId = crashMidRide(ridden = 3.minutes, paused = 30.seconds, dead = 2.minutes)
+        val (_, viewModel) = reopen(CoroutineScope(dispatcher + Job()))
         val offer = assertIs<RideHubState.ResumeOffer>(viewModel.state.value)
+        assertEquals(1, database.rides().pauses(rideId).size)
 
         viewModel.discardIncompleteRide(offer.ride.rideId)
         runCurrent()

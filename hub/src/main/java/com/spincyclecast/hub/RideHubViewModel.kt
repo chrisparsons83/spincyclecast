@@ -23,7 +23,7 @@ class RideHubViewModel(
     fun endIncompleteRide(rideId: Long) = rideHub.endIncompleteRide(rideId)
 
     /** Discards the interrupted ride the resume dialog offered, with its Samples and pauses. */
-    fun discardIncompleteRide(rideId: Long) = rideHub.discardIncompleteRide(rideId)
+    fun discardIncompleteRide(rideId: Long) = rideHub.deleteRide(rideId)
 
     fun pause() = rideHub.pause()
 
