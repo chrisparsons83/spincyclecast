@@ -41,9 +41,11 @@ class RideRecorder(
     private val source: TelemetrySource,
     private val clock: MonotonicClock,
     private val alerter: RideAlerter = NoRideAlerter,
+    /** The offset of the first Sample: the seconds a resumed ride already recorded. */
+    private val startingSecond: Int = 0,
 ) {
 
-    private val _secondsRidden = MutableStateFlow(0)
+    private val _secondsRidden = MutableStateFlow(startingSecond)
 
     /** Seconds recorded so far: the ride's elapsed time. */
     val secondsRidden: StateFlow<Int> = _secondsRidden.asStateFlow()
@@ -109,9 +111,9 @@ class RideRecorder(
         val startedAt = clock.now()
         launch { source.events.collect(::onEvent) }
         launch { monitorSignals(onAutoPause, onAutoResume) }
-        var second = 0
+        var second = startingSecond
         while (true) {
-            awaitSecond(startedAt, second + 1)
+            awaitSecond(startedAt, second - startingSecond + 1)
             write(sample(rideId, second, clock.now()))
             second++
             _secondsRidden.value = second

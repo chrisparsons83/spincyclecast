@@ -17,6 +17,10 @@ interface RideDao {
     @Query("SELECT * FROM ride WHERE id = :id")
     suspend fun ride(id: Long): Ride?
 
+    /** Rides with [status], most recently started first. */
+    @Query("SELECT * FROM ride WHERE status = :status ORDER BY startedAt DESC")
+    suspend fun ridesWithStatus(status: RideStatus): List<Ride>
+
     /** Deletes a ride along with its Samples and pauses. */
     @Query("DELETE FROM ride WHERE id = :id")
     suspend fun delete(id: Long)
@@ -26,6 +30,10 @@ interface RideDao {
 
     @Query("SELECT * FROM sample WHERE rideId = :rideId ORDER BY secondOffset")
     suspend fun samples(rideId: Long): List<Sample>
+
+    /** The number of seconds a ride has recorded, without loading its Samples. */
+    @Query("SELECT COUNT(*) FROM sample WHERE rideId = :rideId")
+    suspend fun sampleCount(rideId: Long): Int
 
     /** Returns the new pause's id. */
     @Insert

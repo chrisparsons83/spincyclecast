@@ -104,5 +104,35 @@ class RideInProgress private constructor(
             val recorder = RideRecorder(source, clock, alerter)
             return RideInProgress(rideId, recorder, rides, wallClock, scope)
         }
+
+        /**
+         * Picks up a ride the app died during. The time since it last recorded
+         * becomes a Pause, so the ride clock ignores it and no Samples are
+         * invented for it; recording then carries on at the next second offset.
+         * A ride that died while paused just has its open pause closed.
+         */
+        suspend fun resume(
+            rideId: Long,
+            source: TelemetrySource,
+            clock: MonotonicClock,
+            wallClock: Clock,
+            rides: RideDao,
+            scope: CoroutineScope,
+            alerter: RideAlerter = NoRideAlerter,
+        ): RideInProgress {
+            val ride = checkNotNull(rides.ride(rideId)) { "ride $rideId is missing" }
+            val secondsRidden = rides.sampleCount(rideId)
+            val pauses = rides.pauses(rideId)
+            val openPause = pauses.firstOrNull { it.endedAt == null }
+            if (openPause != null) {
+                rides.update(openPause.copy(endedAt = wallClock.instant()))
+            } else {
+                val stoppedAt = resumableRide(ride, secondsRidden, pauses).stoppedAt
+                val now = wallClock.instant()
+                if (now > stoppedAt) rides.insert(Pause(rideId = rideId, startedAt = stoppedAt, endedAt = now))
+            }
+            val recorder = RideRecorder(source, clock, alerter, startingSecond = secondsRidden)
+            return RideInProgress(rideId, recorder, rides, wallClock, scope)
+        }
     }
 }

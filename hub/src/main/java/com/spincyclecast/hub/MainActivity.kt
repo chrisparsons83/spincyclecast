@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,7 +22,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: RideHubViewModel = viewModel(
                 factory = viewModelFactory {
-                    initializer { RideHubViewModel(rideHub) { RideService.start(applicationContext) } }
+                    initializer {
+                        RideHubViewModel(
+                            rideHub,
+                            startRideService = { RideService.start(applicationContext) },
+                            resumeRideService = { rideId -> RideService.resume(applicationContext, rideId) },
+                        )
+                    }
                 },
             )
             val state by viewModel.state.collectAsStateWithLifecycle()
@@ -29,17 +36,26 @@ class MainActivity : ComponentActivity() {
             val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                 viewModel.startFreeRide()
             }
+            val startFreeRide = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    viewModel.startFreeRide()
+                }
+            }
             MaterialTheme {
                 when (val current = state) {
-                    RideHubState.Start -> StartScreen(
-                        onStartFreeRide = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                viewModel.startFreeRide()
-                            }
-                        },
-                    )
+                    RideHubState.Start -> StartScreen(onStartFreeRide = startFreeRide)
+                    is RideHubState.ResumeOffer -> Box {
+                        // The dialog has no way past it, so the start screen behind is decoration.
+                        StartScreen(onStartFreeRide = {})
+                        ResumeDialog(
+                            ride = current.ride,
+                            onResume = { viewModel.resumeRide(current.ride.rideId) },
+                            onEndAndSave = { viewModel.endIncompleteRide(current.ride.rideId) },
+                            onDiscard = { viewModel.discardIncompleteRide(current.ride.rideId) },
+                        )
+                    }
                     is RideHubState.Riding -> RideScreen(
                         current.ride.recorder,
                         onPause = viewModel::pause,
