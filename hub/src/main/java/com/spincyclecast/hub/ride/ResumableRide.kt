@@ -32,8 +32,9 @@ data class ResumableRide(
  */
 fun resumableRide(ride: Ride, samples: Int, pauses: List<Pause>): ResumableRide {
     val openPause = pauses.firstOrNull { it.endedAt == null }
-    val pausedSeconds = pauses.sumOf { pause ->
-        pause.endedAt?.let { Duration.between(pause.startedAt, it).seconds } ?: 0
+    // Summed whole, not per pause in seconds, so part seconds don't drop out.
+    val paused = pauses.fold(Duration.ZERO) { total, pause ->
+        pause.endedAt?.let { total + Duration.between(pause.startedAt, it) } ?: total
     }
     return ResumableRide(
         rideId = ride.id,
@@ -41,7 +42,7 @@ fun resumableRide(ride: Ride, samples: Int, pauses: List<Pause>): ResumableRide 
         workoutFamily = ride.workoutFamily,
         workoutShape = ride.workoutShape,
         timeZone = ride.timeZone,
-        stoppedAt = openPause?.startedAt ?: ride.startedAt.plusSeconds(samples + pausedSeconds),
+        stoppedAt = openPause?.startedAt ?: ride.startedAt.plusSeconds(samples.toLong()) + paused,
         secondsRidden = samples,
     )
 }
