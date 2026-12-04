@@ -62,6 +62,14 @@ _Avoid_: test mode, debug database
 One recorded session on the bike, either a Free Ride or a Workout, with its Samples, pauses, Ride Queue and summary.
 _Avoid_: session, activity, workout (when any ride is meant)
 
+**Pause**:
+A stretch of a Ride when the ride clock is stopped and no Samples are written, kept as its start and end; the rider starts and ends it from the Ride Screen, so paused time never counts as riding.
+_Avoid_: break, rest, stop
+
+**Discard**:
+Throwing a ride away as it ends, before it is kept in history, deleting it with its Samples and pauses; a ride under five minutes ridden (a false start) is offered for discard.
+_Avoid_: delete (for a ride already in history), cancel
+
 **Free Ride**:
 A ride with no targets: telemetry is recorded and shown, and it counts toward the rider's ride history, but it is never evidence for changing Steady Watts.
 _Avoid_: just ride, open ride, manual mode

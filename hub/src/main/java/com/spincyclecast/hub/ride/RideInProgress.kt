@@ -28,29 +28,29 @@ class RideInProgress private constructor(
 ) {
     private var openPause: Pause? = null
 
-    /** Stops the ride clock and stores the start of a pause. */
+    /**
+     * Stores the start of a pause, then stops the ride clock; the pause is
+     * stored first so a failed write leaves the ride running, not paused with
+     * no Pause to resume.
+     */
     suspend fun pause() {
         if (openPause != null) return
-        recorder.pause()
         val pause = Pause(rideId = rideId, startedAt = wallClock.instant())
         openPause = pause.copy(id = rides.insert(pause))
+        recorder.pause()
     }
 
-    /** Restarts the ride clock and closes the pause. */
+    /** Closes the pause and restarts the ride clock. */
     suspend fun resume() {
-        val pause = openPause ?: return
-        val resumedAt = wallClock.instant()
-        rides.update(pause.copy(endedAt = resumedAt))
-        openPause = null
-        recorder.resume()
+        if (closeOpenPause()) recorder.resume()
     }
 
-    /** Stops recording, then works out the summary from the stored Samples and saves it on the ride. */
+    /**
+     * Closes any open pause and stops recording, then works out the summary
+     * from the stored Samples and saves it on the ride.
+     */
     suspend fun end(): RideSummary {
-        openPause?.let {
-            rides.update(it.copy(endedAt = wallClock.instant()))
-            openPause = null
-        }
+        closeOpenPause()
         recording.cancelAndJoin()
         val samples = rides.samples(rideId)
         val summary = rideSummary(samples)
@@ -59,6 +59,14 @@ class RideInProgress private constructor(
             ride.copy(status = RideStatus.Complete, actualLengthSeconds = summary.secondsRidden, summary = summary),
         )
         return summary
+    }
+
+    /** Stores the end of the open pause as now; false when the ride isn't paused. */
+    private suspend fun closeOpenPause(): Boolean {
+        val pause = openPause ?: return false
+        rides.update(pause.copy(endedAt = wallClock.instant()))
+        openPause = null
+        return true
     }
 
     companion object {

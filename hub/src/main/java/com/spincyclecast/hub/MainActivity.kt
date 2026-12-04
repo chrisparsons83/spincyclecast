@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
                     )
                     is RideHubState.Ended -> SummaryScreen(
                         summary = current.summary,
-                        askToDiscard = current.asksToDiscard,
+                        offersDiscard = current.offersDiscard,
                         onDone = viewModel::done,
                         onDelete = { viewModel.deleteRide(current.rideId) },
                     )

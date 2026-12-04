@@ -6,11 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -92,12 +89,16 @@ fun RideScreen(
         }
     }
     if (confirmingEnd) {
-        EndRideDialog(
-            onKeepRiding = { confirmingEnd = false },
-            onEnd = {
+        ConfirmDialog(
+            title = stringResource(R.string.end_ride_question),
+            safeLabel = stringResource(R.string.keep_riding),
+            destructiveLabel = stringResource(R.string.end),
+            onSafe = { confirmingEnd = false },
+            onDestructive = {
                 confirmingEnd = false
                 onEndRide()
             },
+            buttonHeight = 72.dp,
         )
     }
 }
@@ -116,28 +117,6 @@ private fun PausedChip() {
             fontWeight = FontWeight.Bold,
         )
     }
-}
-
-@Composable
-private fun EndRideDialog(onKeepRiding: () -> Unit, onEnd: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onKeepRiding,
-        title = { Text(stringResource(R.string.end_ride_question), style = MaterialTheme.typography.headlineMedium) },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Button(onClick = onKeepRiding, modifier = Modifier.weight(1f).height(72.dp)) {
-                    Text(stringResource(R.string.keep_riding), style = MaterialTheme.typography.titleLarge)
-                }
-                Button(
-                    onClick = onEnd,
-                    modifier = Modifier.weight(1f).height(72.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text(stringResource(R.string.end), style = MaterialTheme.typography.titleLarge)
-                }
-            }
-        },
-    )
 }
 
 @Composable

@@ -71,7 +71,7 @@ class RideHubViewModelTest {
     }
 
     @Test
-    fun `a ride under five minutes is offered for discard, and discarding deletes it with its Samples and pauses`() {
+    fun `a ride under five minutes ridden is offered for discard however long it was paused, and discarding deletes it with its Samples and pauses`() {
         Dispatchers.setMain(dispatcher)
         runTest(dispatcher) {
             val clock = TestClock(testScheduler)
@@ -91,7 +91,7 @@ class RideHubViewModelTest {
             viewModel.pause()
             runCurrent()
             assertEquals(true, riding.ride.recorder.paused.value)
-            advanceTimeBy(1.minutes)
+            advanceTimeBy(4.minutes)
             runCurrent()
             viewModel.resume()
             runCurrent()
@@ -103,7 +103,7 @@ class RideHubViewModelTest {
             runCurrent()
             val ended = assertIs<RideHubState.Ended>(viewModel.state.value)
             assertEquals(180, ended.summary.secondsRidden)
-            assertEquals(true, ended.asksToDiscard)
+            assertEquals(true, ended.offersDiscard)
 
             viewModel.deleteRide(ended.rideId)
             runCurrent()
@@ -133,7 +133,7 @@ class RideHubViewModelTest {
             viewModel.endRide()
             runCurrent()
             val ended = assertIs<RideHubState.Ended>(viewModel.state.value)
-            assertEquals(false, ended.asksToDiscard)
+            assertEquals(false, ended.offersDiscard)
             val rideId = ended.rideId
 
             viewModel.deleteRide(rideId)

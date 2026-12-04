@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,13 +31,13 @@ import kotlin.math.roundToInt
 @Composable
 fun SummaryScreen(
     summary: RideSummary,
-    askToDiscard: Boolean,
+    offersDiscard: Boolean,
     onDone: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ScreenOrientation(Orientation.Portrait)
-    var confirmingDiscard by rememberSaveable { mutableStateOf(askToDiscard) }
+    var confirmingDiscard by rememberSaveable { mutableStateOf(offersDiscard) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     Surface(modifier.fillMaxSize()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -67,67 +65,29 @@ fun SummaryScreen(
         }
     }
     if (confirmingDiscard) {
-        DiscardRideDialog(
-            onDiscard = {
+        ConfirmDialog(
+            title = stringResource(R.string.discard_ride_question),
+            safeLabel = stringResource(R.string.save),
+            destructiveLabel = stringResource(R.string.discard),
+            onSafe = { confirmingDiscard = false },
+            onDestructive = {
                 confirmingDiscard = false
                 onDelete()
             },
-            onSave = { confirmingDiscard = false },
         )
     }
     if (confirmingDelete) {
-        DeleteRideDialog(
-            onDelete = {
+        ConfirmDialog(
+            title = stringResource(R.string.delete_ride_question),
+            safeLabel = stringResource(R.string.cancel),
+            destructiveLabel = stringResource(R.string.delete),
+            onSafe = { confirmingDelete = false },
+            onDestructive = {
                 confirmingDelete = false
                 onDelete()
             },
-            onCancel = { confirmingDelete = false },
         )
     }
-}
-
-@Composable
-private fun DiscardRideDialog(onDiscard: () -> Unit, onSave: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onSave,
-        title = { Text(stringResource(R.string.discard_ride_question), style = MaterialTheme.typography.headlineMedium) },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Button(
-                    onClick = onDiscard,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.weight(1f).height(64.dp),
-                ) {
-                    Text(stringResource(R.string.discard), style = MaterialTheme.typography.titleLarge)
-                }
-                Button(onClick = onSave, modifier = Modifier.weight(1f).height(64.dp)) {
-                    Text(stringResource(R.string.save), style = MaterialTheme.typography.titleLarge)
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun DeleteRideDialog(onDelete: () -> Unit, onCancel: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text(stringResource(R.string.delete_ride_question), style = MaterialTheme.typography.headlineMedium) },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Button(
-                    onClick = onDelete,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.weight(1f).height(64.dp),
-                ) {
-                    Text(stringResource(R.string.delete), style = MaterialTheme.typography.titleLarge)
-                }
-                Button(onClick = onCancel, modifier = Modifier.weight(1f).height(64.dp)) {
-                    Text(stringResource(R.string.cancel), style = MaterialTheme.typography.titleLarge)
-                }
-            }
-        },
-    )
 }
 
 @Composable
@@ -149,7 +109,7 @@ private fun SummaryScreenPreview() {
                 secondsRidden = 2735, kilojoules = 342.0, kilocalories = 340.6, averageWatts = 125.2, peakWatts = 151,
                 averageHeartRateBpm = 123.6, maxHeartRateBpm = 131, averageCadenceRpm = 86.4,
             ),
-            askToDiscard = false,
+            offersDiscard = false,
             onDone = {},
             onDelete = {},
         )

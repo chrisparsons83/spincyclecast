@@ -20,7 +20,7 @@ sealed interface RideHubState {
     data class Riding(val ride: RideInProgress) : RideHubState
     data class Ended(val rideId: Long, val summary: RideSummary) : RideHubState {
         /** A false start: the rider is offered discard rather than keeping it in history. */
-        val asksToDiscard: Boolean get() = summary.secondsRidden < SHORT_RIDE_SECONDS
+        val offersDiscard: Boolean get() = summary.secondsRidden < SHORT_RIDE_SECONDS
     }
 }
 
@@ -62,14 +62,10 @@ class RideHub(
     }
 
     /** Deletes a ride along with its Samples and pauses, returning to the start if it was the ride shown. */
-    fun deleteRide(rideId: Long) {
-        scope.launch {
-            changing.withLock {
-                rides.delete(rideId)
-                val state = _state.value
-                if (state is RideHubState.Ended && state.rideId == rideId) _state.value = RideHubState.Start
-            }
-        }
+    fun deleteRide(rideId: Long) = locked {
+        rides.delete(rideId)
+        val state = _state.value
+        if (state is RideHubState.Ended && state.rideId == rideId) _state.value = RideHubState.Start
     }
 
     /** Back to the start, ready for the next ride. */
@@ -77,12 +73,14 @@ class RideHub(
         _state.value.let { if (it is RideHubState.Ended) _state.compareAndSet(it, RideHubState.Start) }
     }
 
-    private fun withRide(action: suspend (RideInProgress) -> Unit) {
-        scope.launch {
-            changing.withLock {
-                val riding = _state.value as? RideHubState.Riding ?: return@withLock
-                action(riding.ride)
-            }
-        }
+    /** Runs [action] on the ride under way, if there is one. */
+    private fun withRide(action: suspend (RideInProgress) -> Unit) = locked {
+        val riding = _state.value as? RideHubState.Riding ?: return@locked
+        action(riding.ride)
+    }
+
+    /** Runs [change] in [scope], one state change at a time. */
+    private fun locked(change: suspend () -> Unit) {
+        scope.launch { changing.withLock { change() } }
     }
 }
