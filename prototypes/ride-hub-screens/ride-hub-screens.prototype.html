@@ -431,8 +431,33 @@ const C = { name:'Tabs + rail (landscape ride)', get land(){ return st.scene==='
   </div>${nav}`;
 }};
 
+// ───────────────────────── VARIANT D: the pick (A before/after, C resume, big-control landscape ride) ─────────────────────────
+const D = { name:'Chosen mix', get land(){ return st.scene==='ride'; }, render() {
+  const s = st.scene;
+  if (s==='pre' || s==='queue' || s==='summary') return A.render();
+  if (s==='resume') { const save=st.ui.wiz; st.ui.wiz=0; st.scene='pre'; const bg=A.render(); st.scene='resume'; st.ui.wiz=save;
+    return bg + `<div class="dim"></div><div class="modal"><h3>Resume your ride?</h3><p class="mut small">Hills · Steady Climbs stopped at 22:10 of 45:00 (6:40 pm). The missing time becomes a pause.</p><button class="btn pri big" onclick="act.resume()">Resume</button><div class="row" style="margin-top:8px"><button class="btn sp" onclick="act.end()">End &amp; save</button><button class="btn bad sp" onclick="act.scene('pre')">Discard</button></div></div>`; }
+  // ride: landscape, controls big, numbers small (the TV is where you look)
+  const c = curStep(), T = rideTotals(), bike = st.signal==='bike', w = bike?'—':liveWatts();
+  const mini = (lab,val) => `<div style="text-align:center"><div class="small mut">${lab}</div><b style="font-size:20px">${val}</b></div>`;
+  const big = 'font-size:20px;font-weight:700;border-radius:16px;';
+  const arrow = (side,ch,css) => `<button class="btn" style="position:absolute;${css};width:56px;height:56px;padding:0;font-size:22px;${st.overlay.side===side&&st.overlay.visible?'background:var(--acc);color:#001':''}" onclick="act.dock('${side}')">${ch}</button>`;
+  return `${st.signal!=='ok'?`<div class="banner-bad" style="padding:6px 12px">⚠ ${signalText()}</div>`:''}
+    <div class="row" style="padding:6px 12px;gap:6px;border-bottom:1px solid var(--line)">${tvChip()}${srcChip('bike','Bike')}${srcChip('hr','HR')}
+      <span class="small" style="margin-left:8px">${c.s?`<b>${c.s.n}</b> ${watts(c.s.p*0.95)}–${watts(c.s.p*1.05)} W · ${fmt(c.left)} · knob ~${knobHint(c.s)} · ${cadHint(c.s)}`:'Free Ride'}</span>
+      <span class="sp"></span>${st.paused?'<span class="chip" style="border-color:var(--warn)">PAUSED</span>':''}</div>
+    <div class="row" style="padding:4px 12px;justify-content:space-around">${mini('W',w)}${mini('HR',hr())}${mini('RPM',bike?'—':86)}${mini('Knob',bike?'—':42)}${mini('Elapsed',fmt(st.elapsed))}${mini('Left',fmt(T.rem))}</div>
+    <div style="flex:1;display:grid;grid-template-columns:190px 1.3fr 1fr;gap:10px;padding:6px 12px 12px;min-height:0">
+      <div style="position:relative;width:180px;height:180px;align-self:center">${arrow('top','▲','left:62px;top:0')}${arrow('left','◀','left:0;top:62px')}${arrow('right','▶','right:0;top:62px')}${arrow('bottom','▼','left:62px;bottom:0')}
+        <button class="btn" style="position:absolute;left:62px;top:62px;width:56px;height:56px;padding:0;font-size:22px" onclick="act.toggleOverlay()">${st.overlay.visible?'👁':'⊘'}</button></div>
+      <button class="btn ${st.paused?'pri':''}" style="${big}font-size:30px" onclick="act.pause()">${st.paused?'▶ Resume':'⏸ Pause'}</button>
+      <div style="display:grid;grid-template-rows:1fr 1fr;gap:10px"><button class="btn" style="${big}">⏭ Skip video</button><button class="btn bad" style="${big}" onclick="act.ui('confirmEnd',1)">End ride</button></div>
+    </div>
+    ${st.ui.confirmEnd?`<div class="dim"></div><div class="modal" style="left:200px;right:200px"><h3>End the ride?</h3><p class="mut small">${fmt(T.rem)} of the Workout left. The video keeps playing.</p><div class="row"><button class="btn sp" style="padding:16px" onclick="act.ui('confirmEnd',0)">Keep riding</button><button class="btn bad sp" style="padding:16px" onclick="act.end()">End</button></div></div>`:''}`;
+}};
+
 // ───────────────────────── harness ─────────────────────────
-const VARIANTS = { A, B, C };
+const VARIANTS = { A, B, C, D };
 const KEYS = Object.keys(VARIANTS);
 let variant = new URLSearchParams(location.search).get('variant'); if (!VARIANTS[variant]) variant = 'A';
 function go(v) { variant = v; const u = new URL(location); u.searchParams.set('variant', v); history.replaceState(null,'',u); st.ui={}; render(); }
