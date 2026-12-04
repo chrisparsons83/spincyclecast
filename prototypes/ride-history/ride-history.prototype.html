@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE · Ride Hub history & trends</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  THROWAWAY PROTOTYPE, never merged. Answers: "Which ride history and trend views
+  does the Ride Hub show, and how are they laid out?" (map ticket #23)
+  Three structurally different variants; switch with ?variant=A|B|C, the bottom
+  bar, or the arrow keys. Decided going in: no body weight in V1; the habit is
+  rides per week against 4; "this week" leads. Everything is fake, in memory.
+-->
+<style>
+  :root { --bg:#0e1116; --card:#181c24; --card2:#222835; --line:#2c3342; --tx:#e8ecf3; --mut:#8b94a7;
+          --ok:#3ecf8e; --warn:#f5b041; --bad:#ff4d4f; --acc:#4da3ff; --hr:#ff6b8a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.35 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:#05070a; color:var(--tx); }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  #proto-top { position:fixed; top:0; left:0; right:0; background:#fff3; backdrop-filter:blur(6px); padding:6px 10px; display:flex; gap:6px; flex-wrap:wrap; align-items:center; z-index:50; border-bottom:2px dashed #ff0; }
+  #proto-top b { color:#ff0; margin-right:6px; }
+  #proto-top button { background:#000a; border:1px solid #ff08; border-radius:4px; padding:3px 8px; font-size:12px; }
+  #stage { display:flex; gap:24px; justify-content:center; align-items:flex-start; padding:64px 16px 90px; }
+  .phone { width:380px; height:780px; background:var(--bg); border-radius:34px; border:10px solid #222; position:relative; overflow:hidden; display:flex; flex-direction:column; flex:none; }
+  #state { width:300px; font:11px/1.4 ui-monospace, monospace; background:#111; border:1px dashed #555; border-radius:8px; padding:10px; white-space:pre-wrap; color:#9fb; max-height:780px; overflow:auto; }
+  #state h4 { margin:0 0 6px; color:#ff0; font-family:system-ui; }
+  #switcher { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#ff0; color:#000; border-radius:999px; padding:6px 10px; display:flex; gap:10px; align-items:center; box-shadow:0 4px 20px #000c; z-index:60; font-weight:600; }
+  #switcher button { background:#000; color:#ff0; border:0; border-radius:999px; width:30px; height:30px; }
+  .scroll { flex:1; overflow:auto; padding:14px; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .sp { flex:1; }
+  .mut { color:var(--mut); }
+  .small { font-size:12px; }
+  .tiny { font-size:10.5px; }
+  .card { background:var(--card); border-radius:14px; padding:12px; margin-bottom:10px; }
+  .btn { background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:9px 13px; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#001; font-weight:700; }
+  .btn.big { width:100%; padding:16px; font-size:17px; }
+  .icon { background:none; border:0; font-size:20px; padding:4px 8px; }
+  .seg { display:flex; background:var(--card2); border-radius:10px; padding:3px; gap:2px; }
+  .seg button { flex:1; border:0; background:none; padding:6px 2px; border-radius:8px; font-size:12px; }
+  .seg button.on { background:var(--acc); color:#001; font-weight:700; }
+  .badge { font-size:10px; padding:2px 6px; border-radius:6px; background:#2a3f5c; color:#9cc8ff; text-transform:uppercase; letter-spacing:.04em; }
+  h2 { margin:4px 0 10px; font-size:20px; }
+  h3 { margin:0 0 6px; font-size:15px; }
+  .stat { background:var(--card2); border-radius:10px; padding:7px 9px; }
+  .stat b { display:block; font-size:18px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+  .nav { display:flex; border-top:1px solid var(--line); background:var(--card); flex:none; }
+  .nav button { flex:1; border:0; background:none; padding:10px 0 12px; font-size:12px; color:var(--mut); }
+  .nav button.on { color:var(--acc); font-weight:700; }
+  .statusbar { height:22px; display:flex; justify-content:space-between; padding:3px 18px 0; font-size:11px; color:var(--mut); flex:none; }
+  .hdr { display:flex; align-items:center; gap:6px; padding:4px 10px 6px; flex:none; }
+  .hdr h2 { margin:0; flex:1; }
+  .ride { display:flex; gap:10px; align-items:center; padding:9px 2px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .ride:hover { background:#ffffff08; }
+  .fdot { width:10px; height:10px; border-radius:3px; flex:none; }
+  .days { display:flex; gap:6px; }
+  .day { flex:1; text-align:center; font-size:11px; }
+  .day i { display:block; height:34px; border-radius:8px; margin-top:3px; background:var(--card2); border:1px dashed var(--line); }
+  .day.done i { border:0; }
+  .day.today i { outline:2px solid var(--acc); }
+  .wk { padding:10px 0 4px; border-bottom:1px solid var(--line); }
+  .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .cal div { aspect-ratio:1; border-radius:6px; background:var(--card2); font-size:10px; padding:3px; position:relative; color:var(--mut); }
+  .cal div.has { color:#001; font-weight:700; cursor:pointer; }
+  .cal div.out { opacity:.25; }
+  .cal div.today { outline:2px solid var(--acc); }
+  svg text { fill:var(--mut); font-size:9px; font-family:system-ui; }
+</style>
+</head>
+<body>
+<div id="proto-top"></div>
+<div id="stage"><div id="phone" class="phone"></div><div id="state"></div></div>
+<div id="switcher"></div>
+
+<script>
+// ───────────────────────── fake domain ─────────────────────────
+let seed = 7; const rnd = () => { seed = (seed*16807) % 2147483647; return (seed-1)/2147483646; };
+const DAY = 864e5;
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const TODAY = new Date(2026,11,3);                  // Thursday
+const monday = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay()+6)%7));
+const THIS_MON = monday(TODAY);
+const FCOL = { Endurance:'#34d399', Intervals:'#ef4444', Hills:'#fb923c', Variance:'#facc15', 'Free Ride':'#94a3b8' };
+const SHAPES = { Intervals:['Short Intervals','Classic Intervals','Long Intervals'], Hills:['Short Climbs','Steady Climbs','Long Climbs'], Variance:['Quick Swings','Long Swings','Surges'] };
+const WEEKS = 16;
+// Steady Watts change log (accepted suggestions)
+const SW_LOG = [ { d:new Date(2026,7,10), w:115, why:'set at first ride' }, { d:new Date(2026,8,28), w:120, why:'accepted after Endurance ride' }, { d:new Date(2026,10,2), w:125, why:'accepted after Endurance ride' } ];
+const swAt = d => SW_LOG.filter(e => e.d <= d).slice(-1)[0]?.w ?? 115;
+
+const RIDES = [];
+(function gen(){
+  const rot = { Intervals:0, Hills:0, Variance:0 }; const fams = ['Intervals','Hills','Variance']; let fi = 0, id = 1;
+  for (let w = WEEKS-1; w >= 0; w--) {
+    const wk = addDays(THIS_MON, -(w*7));
+    let days = [0,2,4,5];
+    if (w === 8) days = [];                         // week off
+    if (w === 7) days = [1,4];                      // coming back
+    if (w === 4 || w === 12) days = [0,3,5];
+    if (w === 0) days = [0,2];                      // this week so far
+    days.forEach((dd, k) => {
+      const d = addDays(wk, (dd));
+      let fam = k % 2 === 0 ? 'Endurance' : fams[fi++ % 3];
+      if (w === 10 && k === 3) fam = 'Free Ride';
+      const sw = swAt(d), weeksIn = WEEKS-1-w;
+      const min = fam === 'Endurance' ? 60 : fam === 'Free Ride' ? 30 : 45;
+      const shape = SHAPES[fam] ? SHAPES[fam][rot[fam]++ % 3] : fam === 'Endurance' ? 'Steady Endurance' : 'Free Ride';
+      const avgW = Math.round((fam === 'Endurance' ? 0.98 : fam === 'Free Ride' ? 0.85 : 0.92) * sw + (rnd()-0.5)*8);
+      const wthr = fam === 'Endurance' ? Math.round(106 + weeksIn*1.45 - (w <= 7 && w >= 6 ? 6 : 0) + (rnd()-0.5)*6) : null;
+      const avgHR = fam === 'Endurance' ? 124 + Math.round(rnd()*5) : 134 + Math.round(rnd()*10);
+      RIDES.push({ id:id++, d, fam, shape, min, sw, avgW, peakW: Math.round(avgW*(fam==='Endurance'?1.25:1.7)), avgHR, maxHR: avgHR + 12 + Math.round(rnd()*14),
+        kJ: Math.round(avgW*min*60/1000), wthr, band: fam==='Free Ride'?null: 70 + Math.round(rnd()*25), videos: 1 + Math.round(rnd()*2) });
+    });
+  }
+  RIDES.reverse();                                  // newest first
+})();
+
+const weekKey = d => monday(d).getTime();
+function weeks(n) {
+  const out = [];
+  for (let w = n-1; w >= 0; w--) {
+    const s = addDays(THIS_MON, -(w*7));
+    const rs = RIDES.filter(r => weekKey(r.d) === s.getTime());
+    out.push({ s, rides:rs, n:rs.length, kJ:rs.reduce((a,r)=>a+r.kJ,0), min:rs.reduce((a,r)=>a+r.min,0), cur: w===0 });
+  }
+  return out;
+}
+function weeksHitRun() {             // consecutive completed weeks with ≥4 rides, not counting this (unfinished) week
+  const ws = weeks(WEEKS).slice(0,-1).reverse(); let n = 0;
+  for (const w of ws) { if (w.n >= 4) n++; else break; } return n;
+}
+const fmtD = d => d.toLocaleDateString('en-US',{ weekday:'short', month:'short', day:'numeric' });
+const fmtS = d => d.toLocaleDateString('en-US',{ month:'short', day:'numeric' });
+const DOW = ['M','T','W','T','F','S','S'];
+const SUGGEST = 'Hills';             // 2 Endurance + 2 intensity: this week has 1 + 1
+
+// steps + a fake 10 s trace for ride detail
+const colour = p => p<65?'#3b82f6':p<80?'#38bdf8':p<=105?'#34d399':p<125?'#facc15':p<140?'#fb923c':'#ef4444';
+function steps(r) {
+  if (r.fam === 'Free Ride') return [];
+  const S = [['Warm-up',3,60],['Warm-up',3,70],['Warm-up',2,85]]; const main = r.min - 13;
+  if (r.fam === 'Endurance') S.push(['Steady',main,100]);
+  else if (r.fam === 'Intervals') { for (let i=0;i<6;i++){ S.push(['Work',2,145]); if(i<5) S.push(['Recovery',2,70]); } S.push(['Steady',main-22,100]); }
+  else if (r.fam === 'Hills') { for (let i=0;i<3;i++){ S.push(['Climb',8/3,120],['Climb',8/3,125],['Climb',8/3,130]); if(i<2) S.push(['Recovery',2.5,70]); } S.push(['Steady',main-29,100]); }
+  else { for (let i=0;i<3;i++){ S.push(['Under',2,110],['Over',1,135],['Under',2,110],['Over',1,135]); if(i<2) S.push(['Recovery',3,70]); } S.push(['Steady',main-24,100]); }
+  S.push(['Cool-down',5,60]);
+  return S.map(([n,m,p]) => ({ n, m, p }));
+}
+function trace(r) {
+  seed = r.id * 97; const S = steps(r), pts = []; let t = 0, hr = 95;
+  const total = r.min*60;
+  for (let s = 0; s < total; s += 10) {
+    let p = 85; let acc = 0; for (const st of S) { if (s < (acc += st.m*60)) { p = st.p; break; } }
+    const w = r.fam === 'Free Ride' ? r.avgW*(0.8+0.4*Math.sin(s/300)) + (rnd()-0.5)*20 : p/100*r.sw*(1+(rnd()-0.5)*0.12);
+    hr += ((70 + w*0.45) - hr) * 0.08;
+    const gap = r.id % 5 === 0 && s > 1500 && s < 1540;   // a Signal Lost gap stays empty
+    pts.push({ s, w: gap ? null : Math.round(w), hr: gap ? null : Math.round(hr), rpm: gap?null: Math.round(80 + (rnd()-0.5)*14) });
+  }
+  return pts;
+}
+
+// ───────────────────────── tiny SVG charts ─────────────────────────
+function bars(ws, val, { h=90, target, colourFn, label, fmt=v=>v }) {
+  const W = 330, max = Math.max(target||0, ...ws.map(val)) * 1.15 || 1, bw = W/ws.length;
+  let s = `<svg width="100%" viewBox="0 0 ${W} ${h+14}">`;
+  ws.forEach((w,i) => { const v = val(w), bh = v/max*h;
+    s += `<rect x="${i*bw+2}" y="${h-bh}" width="${bw-4}" height="${bh}" rx="2" fill="${colourFn?colourFn(w):'#4da3ff'}" opacity="${w.cur?0.55:1}"><title>${fmtS(w.s)}: ${fmt(v)}</title></rect>`;
+    if (label && (i % Math.ceil(ws.length/6) === 0 || w.cur)) s += `<text x="${i*bw+bw/2}" y="${h+11}" text-anchor="middle">${w.cur?'now':label(w)}</text>`; });
+  if (target) { const y = h - target/max*h; s += `<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="#fff" stroke-dasharray="4 3" opacity=".5"/><text x="${W-2}" y="${y-3}" text-anchor="end">${target}</text>`; }
+  return s + '</svg>';
+}
+function wthrChart({ h=120, from=addDays(THIS_MON, -(WEEKS-1)*7) } = {}) {
+  const pts = RIDES.filter(r => r.wthr && r.d >= from).slice().reverse();
+  const W = 330, t0 = from.getTime(), t1 = TODAY.getTime(), lo = 95, hi = 140;
+  const x = d => (d.getTime()-t0)/(t1-t0)*(W-24)+4, y = v => h - (v-lo)/(hi-lo)*h;
+  let s = `<svg width="100%" viewBox="0 0 ${W} ${h+14}">`;
+  [100,120,140].forEach(v => s += `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#2c3342"/><text x="${W}" y="${y(v)+3}" text-anchor="end">${v}</text>`);
+  // Steady Watts as a step line
+  let path = '', prev = swAt(from);
+  path += `M${x(from)},${y(prev)}`;
+  SW_LOG.filter(e => e.d > from).forEach(e => { path += ` H${x(e.d)} V${y(e.w)}`; });
+  path += ` H${x(TODAY)}`;
+  s += `<path d="${path}" fill="none" stroke="#c084fc" stroke-width="2" stroke-dasharray="5 3"/>`;
+  SW_LOG.filter(e => e.d > from).forEach(e => s += `<circle cx="${x(e.d)}" cy="${y(e.w)}" r="3" fill="#c084fc"><title>Steady Watts → ${e.w} W (${fmtS(e.d)})</title></circle>`);
+  s += `<polyline points="${pts.map(r=>x(r.d)+','+y(r.wthr)).join(' ')}" fill="none" stroke="#34d399" stroke-width="2"/>`;
+  pts.forEach(r => s += `<circle cx="${x(r.d)}" cy="${y(r.wthr)}" r="2.5" fill="#34d399"><title>${fmtS(r.d)}: ${r.wthr} W at 120–130 bpm</title></circle>`);
+  s += `<text x="4" y="${h+11}">${fmtS(from)}</text><text x="${W-24}" y="${h+11}" text-anchor="end">today</text>`;
+  return s + '</svg>';
+}
+const legendW = `<div class="row tiny mut" style="gap:12px"><span><b style="color:#34d399">━</b> Watts at Target HR</span><span><b style="color:#c084fc">┅</b> Steady Watts</span></div>`;
+function profile(r, { h=110, showTrace=true } = {}) {
+  const S = steps(r), T = showTrace ? trace(r) : [], W = 340, total = r.min*60, max = r.sw*1.6;
+  const x = s => s/total*W, y = w => h - w/max*h;
+  let s = `<svg width="100%" viewBox="0 0 ${W} ${h+14}">`, acc = 0;
+  S.forEach(st => { const w = st.p/100*r.sw; s += `<rect x="${x(acc)}" y="${y(w)}" width="${x(st.m*60)-0.5}" height="${h-y(w)}" fill="${colour(st.p)}" opacity="${showTrace?0.35:0.9}"><title>${st.n} ${Math.round(w)} W</title></rect>`; acc += st.m*60; });
+  if (showTrace) {
+    const line = (k, sc, col) => { let d = '', pen = false; T.forEach(p => { if (p[k] == null) { pen = false; return; } d += (pen?' L':' M') + x(p.s) + ',' + sc(p[k]); pen = true; }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="1.3"/>`; };
+    s += line('w', y, '#e8ecf3');
+    s += line('hr', v => h - (v-80)/(110)*h, 'var(--hr)');
+  }
+  [0,15,30,45,60].filter(m => m <= r.min).forEach(m => s += `<text x="${Math.min(x(m*60)+2, W-14)}" y="${h+11}">${m}′</text>`);
+  return s + '</svg>';
+}
+const legendP = `<div class="row tiny mut" style="gap:12px"><span><b>━</b> watts</span><span><b style="color:var(--hr)">━</b> HR</span><span>blocks = step targets</span></div>`;
+
+// ───────────────────────── state ─────────────────────────
+const st = { variant: new URLSearchParams(location.search).get('variant') || 'A', view:'home', ride:null, range:'16w', metric:'week', calMonth:11, open:{} };
+const VARIANTS = { A:'One scroll', B:'Tabs + calendar', C:'History is home' };
+const set = p => { Object.assign(st, p); render(); };
+const rideById = id => RIDES.find(r => r.id === id);
+
+// shared pieces (deliberately small; layouts are per variant)
+function thisWeekStrip() {
+  const w = weeks(1)[0];
+  let s = '<div class="days">';
+  for (let i=0;i<7;i++) { const d = addDays(THIS_MON, (i)); const r = w.rides.find(r => r.d.getTime()===d.getTime());
+    s += `<div class="day ${r?'done':''} ${d.getTime()===TODAY.getTime()?'today':''}">${DOW[i]}<i style="${r?'background:'+FCOL[r.fam]:''}" ${r?`onclick="openRide(${r.id})"`:''} title="${r?r.fam+' · '+r.shape:''}"></i></div>`; }
+  return s + '</div>';
+}
+function rideRow(r, extra='') {
+  return `<div class="ride" onclick="openRide(${r.id})"><span class="fdot" style="background:${FCOL[r.fam]}"></span>
+    <div class="sp"><b>${r.fam === 'Endurance' || r.fam === 'Free Ride' ? r.fam : r.shape}</b> <span class="mut small">${r.min} min</span><br>
+    <span class="mut small">${fmtD(r.d)}</span></div>
+    <div style="text-align:right" class="small">${r.kJ} kcal<br><span class="mut">${r.wthr ? r.wthr+' W @ HR' : r.avgW+' W avg'}</span></div>${extra}</div>`;
+}
+window.openRide = id => set({ ride:id, view:'ride' });
+
+function rideDetail(r, back) {
+  const prevSame = RIDES.find(x => x.fam === r.fam && x.d < r.d);
+  return `<div class="statusbar"><span>9:41</span><span>▮▮▮ 82%</span></div>
+  <div class="hdr"><button class="icon" onclick="set({view:'${back}'})">←</button><h2 style="font-size:17px">${r.fam === 'Endurance' || r.fam==='Free Ride' ? r.fam : r.fam+' · '+r.shape}</h2></div>
+  <div class="scroll" style="padding-top:0">
+    <div class="mut small" style="margin-bottom:8px">${fmtD(r.d)} · ${r.min} min · Steady Watts ${r.sw} W</div>
+    <div class="card">${profile(r)}${legendP}${r.id%5===0?'<div class="tiny" style="color:var(--warn);margin-top:4px">⚠ 40 s Signal Lost at 25′ left empty</div>':''}</div>
+    <div class="grid3">
+      <div class="stat"><span class="mut tiny">kJ · kcal</span><b>${r.kJ}</b></div>
+      <div class="stat"><span class="mut tiny">avg · peak W</span><b>${r.avgW}<span class="mut small"> · ${r.peakW}</span></b></div>
+      <div class="stat"><span class="mut tiny">avg · max HR</span><b>${r.avgHR}<span class="mut small"> · ${r.maxHR}</span></b></div>
+      ${r.wthr ? `<div class="stat"><span class="mut tiny">W at Target HR</span><b style="color:#34d399">${r.wthr}</b></div>` : ''}
+      ${r.band!=null ? `<div class="stat"><span class="mut tiny">in target band</span><b>${r.band}%</b></div>` : ''}
+      <div class="stat"><span class="mut tiny">videos</span><b>${r.videos}</b></div>
+    </div>
+    ${prevSame ? `<div class="card small" style="margin-top:10px">vs last ${r.fam} (${fmtS(prevSame.d)}): ${r.wthr ? `<b>${r.wthr - prevSame.wthr >= 0 ? '+' : ''}${r.wthr - prevSame.wthr} W</b> at target HR` : `avg <b>${r.avgW - prevSame.avgW >= 0 ? '+' : ''}${r.avgW - prevSame.avgW} W</b>, max HR ${r.maxHR - prevSame.maxHR >= 0 ? '+' : ''}${r.maxHR - prevSame.maxHR}`}</div>` : ''}
+  </div>`;
+}
+
+// ───────────────────────── Variant A: one scroll from a header icon ─────────────────────────
+function VariantA() {
+  if (st.view === 'ride') return rideDetail(rideById(st.ride), 'history');
+  if (st.view === 'home') return `<div class="statusbar"><span>9:41</span><span>▮▮▮ 82%</span></div>
+    <div class="hdr"><h2>What kind of ride?</h2><button class="icon" title="History" onclick="set({view:'history'})">📈</button></div>
+    <div class="scroll" style="padding-top:0"><div class="mut small" style="margin-bottom:10px">Wizard step 1 (from the screens prototype). History lives behind the 📈 icon.</div>
+    ${['Free Ride','Endurance','Intervals','Hills','Variance'].map(f => `<div class="card row"><span class="fdot" style="background:${FCOL[f]}"></span><b class="sp">${f}</b>${f===SUGGEST?'<span class="badge">Suggested this week</span>':''}</div>`).join('')}</div>`;
+  const ws = weeks(WEEKS), cur = ws[ws.length-1];
+  const all = st.open.allRides ? RIDES : RIDES.slice(0,6);
+  return `<div class="statusbar"><span>9:41</span><span>▮▮▮ 82%</span></div>
+  <div class="hdr"><button class="icon" onclick="set({view:'home'})">←</button><h2>History</h2></div>
+  <div class="scroll" style="padding-top:0">
+    <div class="card"><div class="row"><h3 class="sp">This week</h3><b style="font-size:22px">${cur.n}<span class="mut" style="font-size:14px"> / 4 rides</span></b></div>
+      ${thisWeekStrip()}
+      <div class="small mut" style="margin-top:8px">${cur.kJ} kcal · ${cur.min} min · next up: <b style="color:${FCOL[SUGGEST]}">${SUGGEST}</b> (2 Endurance + 2 intensity)</div></div>
+    <div class="card"><div class="row"><h3 class="sp">Rides per week</h3><span class="small">${weeksHitRun()} weeks in a row at 4</span></div>
+      ${bars(ws, w=>w.n, { target:4, colourFn:w=>w.n>=4?'#3ecf8e':w.n===0?'#ff4d4f':'#4da3ff', label:w=>fmtS(w.s) })}</div>
+    <div class="card"><div class="row"><h3 class="sp">Fitness</h3><span class="small" style="color:#34d399">+${RIDES.find(r=>r.wthr).wthr - RIDES.slice().reverse().find(r=>r.wthr).wthr} W in 16 wks</span></div>
+      ${wthrChart()}${legendW}<div class="tiny mut" style="margin-top:4px">Watts held at 120–130 bpm on Endurance rides. Steady Watts moves only when you accept a suggestion.</div></div>
+    <div class="card"><div class="row"><h3 class="sp">Calories per week</h3><span class="small mut">avg ${Math.round(ws.slice(0,-1).reduce((a,w)=>a+w.kJ,0)/(ws.length-1))} kcal</span></div>
+      ${bars(ws, w=>w.kJ, { colourFn:()=>'#f5b041', label:w=>fmtS(w.s), fmt:v=>v+' kcal' })}
+      <div class="tiny mut">kcal ≈ kJ of work. Month total: ${RIDES.filter(r=>r.d.getMonth()===10).reduce((a,r)=>a+r.kJ,0)} kcal in Nov.</div></div>
+    <div class="card"><h3>Rides</h3>${all.map(r=>rideRow(r)).join('')}
+      ${st.open.allRides?'':`<button class="btn" style="width:100%;margin-top:8px" onclick="st.open.allRides=1;render()">Show all ${RIDES.length} rides</button>`}</div>
+  </div>`;
+}
+
+// ───────────────────────── Variant B: bottom tabs, calendar + one big switchable chart ─────────────────────────
+function VariantB() {
+  const nav = `<div class="nav">${[['home','🚴 Ride'],['history','📅 History'],['trends','📈 Trends']].map(([k,l]) => `<button class="${st.view===k||(st.view==='ride'&&k==='history')?'on':''}" onclick="set({view:'${k}'})">${l}</button>`).join('')}</div>`;
+  if (st.view === 'ride') return `<div style="flex:1;display:flex;flex-direction:column;overflow:hidden">${rideDetail(rideById(st.ride), 'history')}</div>${nav}`;
+  if (st.view === 'home') return `<div class="statusbar"><span>9:41</span><span>▮▮▮ 82%</span></div><div class="hdr"><h2>What kind of ride?</h2></div>
+    <div class="scroll" style="padding-top:0"><div class="card"><div class="row small"><b class="sp">This week ${weeks(1)[0].n}/4</b><span class="mut">next: ${SUGGEST}</span></div>${thisWeekStrip()}</div>
+    ${['Free Ride','Endurance','Intervals','Hills','Variance'].map(f => `<div class="card row"><span class="fdot" style="background:${FCOL[f]}"></span><b class="sp">${f}</b>${f===SUGGEST?'<span class="badge">Suggested this week</span>':''}</div>`).join('')}</div>${nav}`;
+  if (st.view === 'history') {
+    const m = st.calMonth, first = new Date(2026, m, 1), start = monday(first), cells = [];
+    for (let i=0;i<42;i++) { const d = addDays(start, (i)); if (i>=35 && d.getMonth()!==m) break; cells.push(d); }
+    const mr = RIDES.filter(r => r.d.getMonth()===m && r.d.getFullYear()===2026);
+    const rowsByWeek = [];
+    for (let i=0;i<cells.length;i+=7) rowsByWeek.push(cells.slice(i,i+7));
+    return `<div class="statusbar"><span>9:41</span><span>▮▮▮ 82%</span></div>
+    <div class="hdr"><button class="icon" onclick="set({calMonth:Math.max(7,st.calMonth-1)})">‹</button><h2 style="text-align:center">${first.toLocaleDateString('en-US',{month:'long'})}</h2><button class="icon" onclick="set({calMonth:Math.min(11,st.calMonth+1)})">›</button></div>
+    <div class="scroll" style="padding-top:0">
+      <div class="cal" style="margin-bottom:2px">${DOW.map(d=>`<div style="aspect-ratio:auto;background:none;text-align:center">${d}</div>`).join('')}</div>
+      ${rowsByWeek.map(row => { const n = RIDES.filter(r => weekKey(r.d)===row[0].getTime()).length; return `<div class="row" style="gap:4px;margin-bottom:4px"><div class="cal sp">${row.map(d => { const r = RIDES.find(r=>r.d.getTime()===d.getTime()); return `<div class="${r?'has':''} ${d.getMonth()!==m?'out':''} ${d.getTime()===TODAY.getTime()?'today':''}" style="${r?'background:'+FCOL[r.fam]:''}" ${r?`onclick="openRide(${r.id})"`:''}>${d.getDate()}</div>`; }).join('')}</div><span class="tiny" style="width:26px;text-align:right;color:${n>=4?'var(--ok)':n===0?'var(--bad)':'var(--mut)'}">${row[0] > TODAY ? '' : n+'/4'}</span></div>`; }).join('')}
+      <div class="row tiny mut" style="gap:10px;flex-wrap:wrap;margin:6px 0 12px">${Object.entries(FCOL).map(([f,c])=>`<span><span class="fdot" style="background:${c};display:inline-block"></span> ${f}</span>`).join('')}</div>
+      <div class="grid3" style="margin-bottom:10px"><div class="stat"><span class="mut tiny">rides</span><b>${mr.length}</b></div><div class="stat"><span class="mut tiny">kcal</span><b>${mr.reduce((a,r)=>a+r.kJ,0)}</b></div><div class="stat"><span class="mut tiny">hours</span><b>${(mr.reduce((a,r)=>a+r.min,0)/60).toFixed(1)}</b></div></div>
+      ${mr.map(r=>rideRow(r)).join('')}
+    </div>${nav}`;
+  }
+  // trends tab
+  const n = { '4w':4, '16w':16 }[st.range] || 16, ws = weeks(n);
+  const M = {
+    week:   { t:'Rides per week', chart: bars(ws, w=>w.n, { target:4, h:200, colourFn:w=>w.n>=4?'#3ecf8e':w.n===0?'#ff4d4f':'#4da3ff', label:w=>fmtS(w.s) }), foot:`${weeksHitRun()} weeks in a row at 4 · ${ws.filter(w=>!w.cur&&w.n>=4).length} of ${ws.length-1} weeks hit` },
+    fit:    { t:'Watts at Target HR', chart: wthrChart({ h:200, from:addDays(THIS_MON, -(n-1)*7) }) + legendW, foot:'Endurance rides only. Steady Watts changes are the purple steps.' },
+    kcal:   { t:'Calories per week', chart: bars(ws, w=>w.kJ, { h:200, colourFn:()=>'#f5b041', label:w=>fmtS(w.s), fmt:v=>v+' kcal' }), foot:`avg ${Math.round(ws.slice(0,-1).reduce((a,w)=>a+w.kJ,0)/Math.max(1,ws.length-1))} kcal / full week` },
+  }[st.metric];
+  return `<div class="statusbar"><span>9:41</span><span>▮▮▮ 82%</span></div><div class="hdr"><h2>Trends</h2></div>
+  <div class="scroll" style="padding-top:0">
+    <div class="seg" style="margin-bottom:8px">${[['week','Habit'],['fit','Fitness'],['kcal','Calories']].map(([k,l])=>`<button class="${st.metric===k?'on':''}" onclick="set({metric:'${k}'})">${l}</button>`).join('')}</div>
+    <div class="card"><h3>${M.t}</h3>${M.chart}<div class="small mut" style="margin-top:6px">${M.foot}</div></div>
+    <div class="seg">${['4w','16w'].map(k=>`<button class="${st.range===k?'on':''}" onclick="set({range:'${k}'})">${k}</button>`).join('')}<button disabled style="opacity:.4">1y</button><button disabled style="opacity:.4">All</button></div>
+    <div class="card small" style="margin-top:10px"><b>Steady Watts log</b>${SW_LOG.slice().reverse().map(e=>`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line)"><b style="width:52px">${e.w} W</b><span class="sp mut">${e.why}</span><span class="mut">${fmtS(e.d)}</span></div>`).join('')}</div>
+  </div>${nav}`;
+}
+
+// ───────────────────────── Variant C: history is home; week-grouped timeline, trends folded into week headers ─────────────────────────
+function VariantC() {
+  if (st.view === 'ride') return rideDetail(rideById(st.ride), 'home');
+  const ws = weeks(WEEKS).reverse(), cur = ws[0];
+  const fitNow = RIDES.find(r=>r.wthr), fit4 = RIDES.find(r=>r.wthr && r.d < addDays(TODAY, -(28)));
+  const spark = (() => { const pts = RIDES.filter(r=>r.wthr).slice(0,24).reverse(); const W=110,h=26,lo=Math.min(...pts.map(p=>p.wthr)),hi=Math.max(...pts.map(p=>p.wthr));
+    return `<svg width="${W}" height="${h}"><polyline points="${pts.map((p,i)=>(i/(pts.length-1)*W)+','+(h-2-(p.wthr-lo)/(hi-lo)*(h-4))).join(' ')}" fill="none" stroke="#34d399" stroke-width="2"/></svg>`; })();
+  return `<div class="statusbar"><span>9:41</span><span>▮▮▮ 82%</span></div>
+  <div class="scroll" style="padding-top:4px">
+    <div class="card" style="background:linear-gradient(160deg,#1b2a3f,#181c24)">
+      <div class="row"><div class="sp"><div class="mut small">This week</div><b style="font-size:30px">${cur.n}<span class="mut" style="font-size:16px"> of 4</span></b></div>
+        <div style="text-align:right"><div class="mut tiny">Watts at Target HR</div><b style="color:#34d399;font-size:20px">${fitNow.wthr} W</b> <span class="tiny" style="color:#34d399">+${fitNow.wthr-fit4.wthr} vs 4 wks ago</span><br>${spark}</div></div>
+      ${thisWeekStrip()}
+      <button class="btn pri big" style="margin-top:12px">Start a ride · ${SUGGEST} suggested</button>
+      <div class="tiny mut" style="margin-top:6px;text-align:center">opens the four-step wizard</div>
+    </div>
+    <div class="row small mut" style="margin:4px 2px 0"><span class="sp">${weeksHitRun()} weeks in a row at 4 · Steady Watts ${SW_LOG.slice(-1)[0].w} W</span></div>
+    ${ws.map((w,i) => {
+      const k = w.s.getTime(), open = st.open[k] ?? i < 3;
+      const pips = Array.from({length:Math.max(4,w.n)},(_,j)=>`<span style="display:inline-block;width:9px;height:9px;border-radius:3px;margin-left:2px;background:${j<w.n?FCOL[w.rides[w.n-1-j].fam]:'transparent'};border:1px solid ${j<w.n?'transparent':'var(--line)'}"></span>`).join('');
+      const swChange = SW_LOG.find(e => weekKey(e.d) === k && i < WEEKS-1);
+      return `<div class="wk"><div class="row" style="cursor:pointer" onclick="st.open[${k}]=${!open};render()">
+          <b class="sp">${w.cur ? 'This week' : 'Week of '+fmtS(w.s)}</b><span class="small mut">${w.kJ} kcal</span>${pips}<span class="mut">${open?'▾':'▸'}</span></div>
+        ${w.n===0?'<div class="small" style="color:var(--bad);padding:4px 0">No rides · next Endurance ride starts gently</div>':''}
+        ${swChange?`<div class="small" style="color:#c084fc;padding:4px 0">↑ Steady Watts raised to ${swChange.w} W</div>`:''}
+        ${open ? w.rides.map(r=>rideRow(r)).join('') : ''}</div>`;
+    }).join('')}
+    <div class="mut small" style="text-align:center;padding:14px">Older weeks load as you scroll</div>
+  </div>`;
+}
+
+// ───────────────────────── chrome ─────────────────────────
+function render() {
+  document.getElementById('phone').innerHTML = { A:VariantA, B:VariantB, C:VariantC }[st.variant]();
+  document.getElementById('proto-top').innerHTML = `<b>PROTOTYPE · history & trends</b>
+    <button onclick="set({view:'home',ride:null})">home</button>
+    <button onclick="set({view:'${st.variant==='C'?'home':'history'}'})">history</button>
+    ${st.variant==='B'?`<button onclick="set({view:'trends'})">trends</button>`:''}
+    <button onclick="openRide(RIDES.find(r=>r.fam==='Hills').id)">a Hills ride</button>
+    <button onclick="openRide(RIDES.find(r=>r.id%5===0).id)">ride with a gap</button>
+    <button onclick="openRide(RIDES.find(r=>r.fam==='Free Ride').id)">a Free Ride</button>`;
+  const ws = weeks(WEEKS);
+  document.getElementById('state').innerHTML = `<h4>State</h4>${JSON.stringify({ variant:st.variant+' ('+VARIANTS[st.variant]+')', view:st.view, ride:st.ride && (({d,...r})=>({...r, date:fmtS(d)}))(rideById(st.ride)), metric:st.metric, range:st.range }, null, 1)}
+<h4>Fake history</h4>${RIDES.length} rides over ${WEEKS} weeks
+rides/week: ${ws.map(w=>w.n).join(' ')}
+weeks in a row at 4: ${weeksHitRun()}
+Steady Watts log: ${SW_LOG.map(e=>e.w+' ('+fmtS(e.d)+')').join(' → ')}
+week off: ${fmtS(ws[WEEKS-9].s)}
+<h4>Not stored, not shown</h4>body weight (out of V1)`;
+  document.getElementById('switcher').innerHTML = `<button onclick="cycle(-1)">←</button><span>${st.variant} (${VARIANTS[st.variant]})</span><button onclick="cycle(1)">→</button>`;
+}
+function cycle(d) {
+  const k = Object.keys(VARIANTS), v = k[(k.indexOf(st.variant)+d+k.length)%k.length];
+  const u = new URL(location); u.searchParams.set('variant', v); history.replaceState(null,'',u);
+  set({ variant:v, view: v==='C' ? 'home' : 'history', ride:null });
+}
+addEventListener('keydown', e => { if (e.target.closest('input,textarea,[contenteditable]')) return; if (e.key==='ArrowLeft') cycle(-1); if (e.key==='ArrowRight') cycle(1); });
+if (st.variant !== 'C') st.view = 'history';
+render();
+</script>
+</body>
+</html>
