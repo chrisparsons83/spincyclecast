@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
             val hrBand by riderViewModel.hrBand.collectAsStateWithLifecycle()
             val defaultLengths by riderViewModel.defaultLengths.collectAsStateWithLifecycle()
             val shapeRotation by viewModel.shapeRotation.collectAsStateWithLifecycle()
+            val weeklyPlan by viewModel.weeklyPlan.collectAsStateWithLifecycle()
             var showDebugSettings by rememberSaveable { mutableStateOf(false) }
             var showSettings by rememberSaveable { mutableStateOf(false) }
             // The plan waiting on the notification permission answer.
@@ -104,14 +105,16 @@ class MainActivity : ComponentActivity() {
                         RideHubState.Start -> {
                             val steadyWatts = steadyWattsChanges?.firstOrNull()?.newWatts
                             val rotation = shapeRotation
+                            val plan = weeklyPlan
                             when {
-                                steadyWattsChanges == null || rotation == null -> Loading()
+                                steadyWattsChanges == null || rotation == null || plan == null -> Loading()
                                 // First use: Workouts scale from Steady Watts, so it comes first.
                                 steadyWatts == null -> SteadyWattsEntryScreen(onSave = riderViewModel::enterSteadyWatts)
                                 else -> WizardScreen(
                                     steadyWatts = steadyWatts,
                                     defaultLengths = defaultLengths,
                                     shapeRotation = rotation,
+                                    weeklyPlan = plan,
                                     onStartRide = startRide,
                                     onOpenSettings = { showSettings = true },
                                     onOpenDebugSettings = { showDebugSettings = true },

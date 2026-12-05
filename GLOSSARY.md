@@ -90,6 +90,14 @@ _Avoid_: workout type, category, zone
 One of the fixed step patterns a Workout Family rotates through, such as Short Intervals or Long Climbs; shapes in a family are meant to be about equally hard.
 _Avoid_: template, program, level
 
+**Weekly Plan**:
+The rider's week against 2 Endurance and 2 intensity rides, Monday–Sunday, with the intensity rides rotating Intervals → Hills → Variance; worked out from history, never stored.
+_Avoid_: schedule, program, training plan
+
+**Start Prompt**:
+The card on wizard step 1 that shows the week's status and one line of advice, and so which family the Weekly Plan suggests.
+_Avoid_: banner, suggestion card, prompt card
+
 **Steady Watts**:
 The rider's own standing number for the power they can ride steadily, set by the rider, that every step's watt target is scaled from; it changes only when the rider accepts a change.
 _Avoid_: Fitness Baseline, FTP, threshold, target watts

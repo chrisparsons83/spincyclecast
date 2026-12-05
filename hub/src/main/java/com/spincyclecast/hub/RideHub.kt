@@ -22,9 +22,11 @@ import com.spincyclecast.hub.workout.ShapeRotation
 import com.spincyclecast.hub.workout.SteadyWattsAdvice
 import com.spincyclecast.hub.workout.SteadyWattsOffer
 import com.spincyclecast.hub.workout.SteadyWattsOfferAnswer
-import com.spincyclecast.hub.workout.adviseSteadyWatts
+import com.spincyclecast.hub.workout.WeeklyPlan
 import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.hub.workout.WorkoutStep
+import com.spincyclecast.hub.workout.adviseSteadyWatts
+import com.spincyclecast.hub.workout.weeklyPlan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Clock
+import java.time.LocalDate
 
 /** Where the Ride Hub is: before a ride, offering an interrupted one, riding, or looking at the summary of the ride just ended. */
 sealed interface RideHubState {
@@ -140,6 +143,10 @@ class RideHub(
     suspend fun shapeRotation(): ShapeRotation = ShapeRotation(
         WorkoutFamily.entries.mapNotNull { family -> rides.lastShape(family)?.let { family to it } }.toMap(),
     )
+
+    /** The rider's week against the Weekly Plan, from the finished rides in history. */
+    suspend fun weeklyPlan(): WeeklyPlan =
+        weeklyPlan(rides.ridesWithStatus(RideStatus.Complete), LocalDate.now(wallClock))
 
     /** Stops the ride clock and the Samples; a no-op unless a ride is under way. */
     fun pause() = withRide { it.pause() }

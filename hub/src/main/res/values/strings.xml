@@ -11,6 +11,22 @@
     <string name="steady_watts_nudged">Steady Watts %1$d W → %2$d W</string>
 
     <string name="choose_a_ride">Choose a ride</string>
+    <string name="suggested_this_week">Suggested this week</string>
+    <string name="this_week">This week</string>
+    <string name="week_status_progress">%1$d of 4 · %2$s</string>
+    <string name="week_status_last_day">%1$d of 4 · last day</string>
+    <string name="week_status_done">4 of 4 · week done</string>
+    <string name="week_status_gap">%1$d days since your last ride</string>
+    <plurals name="week_days_left">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+    <string name="week_advice_on_pace">On pace. %1$s is next: 2 Endurance + 2 intensity.</string>
+    <string name="week_advice_behind">4 is out of reach this week; %1$d more makes %2$d. %3$s today keeps the habit.</string>
+    <string name="week_advice_last_day">Ride today to make 4 and finish the week.</string>
+    <string name="week_advice_last_day_run">Ride today to make 4 and keep the %1$d-week run going.</string>
+    <string name="week_advice_done">Week hit. Extra rides still count; an easy Endurance ride is a good bonus.</string>
+    <string name="week_advice_after_gap">Welcome back. Start with Endurance to ease back in.</string>
     <string name="settings">Settings</string>
     <string name="free_ride_description">No targets: ride as you like, and it is recorded.</string>
     <string name="family_endurance">Endurance</string>

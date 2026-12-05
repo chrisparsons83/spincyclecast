@@ -191,4 +191,38 @@ class RideHubViewModelTest {
             assertEquals(WorkoutShape.ClassicIntervals, viewModel.shapeRotation.value?.next(WorkoutFamily.Intervals, 45))
         }
     }
+
+    @Test
+    fun `the wizard's Weekly Plan is worked out from history again each time the Ride Hub is back at the start`() {
+        Dispatchers.setMain(dispatcher)
+        runTest(dispatcher) {
+            val clock = TestClock(testScheduler)
+            val script = simulatedRide { segment(60.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
+            val rideHub = RideHub(
+                { SimulatedTelemetrySource(script, clock) }, clock, TestWallClock(testScheduler), database.rides(), backgroundScope,
+                steadyWatts = { 150 },
+            )
+            val viewModel = RideHubViewModel(
+                MutableStateFlow(rideHub),
+                startRideService = { plan -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope) } },
+                resumeRideService = {},
+            )
+            runCurrent()
+            assertEquals(WorkoutFamily.Intervals, viewModel.weeklyPlan.value?.suggestedFamily)
+            assertEquals(0, viewModel.weeklyPlan.value?.ridesThisWeek?.size)
+
+            viewModel.startRide(RidePlan.Workout(WorkoutFamily.Intervals, 45, nudgeWatts = 0, shape = WorkoutShape.ShortIntervals))
+            runCurrent()
+            assertNull(viewModel.weeklyPlan.value, "the plan from before the ride is dropped, so the wizard never opens on it")
+            advanceTimeBy(60.minutes)
+            viewModel.endRide()
+            runCurrent()
+            assertNull(viewModel.weeklyPlan.value)
+            viewModel.done()
+            runCurrent()
+
+            assertEquals(1, viewModel.weeklyPlan.value?.ridesThisWeek?.size)
+            assertEquals(WorkoutFamily.Endurance, viewModel.weeklyPlan.value?.suggestedFamily)
+        }
+    }
 }

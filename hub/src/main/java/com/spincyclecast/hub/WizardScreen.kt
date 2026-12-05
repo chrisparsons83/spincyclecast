@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -41,6 +43,9 @@ import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.workout.MAX_NUDGE_WATTS
 import com.spincyclecast.hub.workout.ShapeRotation
 import com.spincyclecast.hub.workout.StepKind
+import com.spincyclecast.hub.workout.WeekRide
+import com.spincyclecast.hub.workout.WeekStatus
+import com.spincyclecast.hub.workout.WeeklyPlan
 import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.hub.workout.WorkoutStep
 import com.spincyclecast.hub.workout.fitsIn
@@ -48,27 +53,30 @@ import com.spincyclecast.hub.workout.shortestLengthMinutes
 import com.spincyclecast.hub.workout.NUDGE_STEP_WATTS
 import com.spincyclecast.hub.workout.WORKOUT_LENGTHS_MINUTES
 import com.spincyclecast.hub.workout.generateWorkout
+import java.time.format.TextStyle
 
 /**
- * The pre-ride wizard (portrait). Step 1 picks Free Ride or a Workout Family;
- * step 2 picks one of the family's Workout Shapes, the next in [shapeRotation]
- * preselected; step 3 sets the length and nudge. Free Ride and Endurance skip
- * the shape step, and Free Ride, which has no length either, starts at once.
- * Step 4 (videos) arrives with a later ticket.
+ * The pre-ride wizard (portrait). Step 1 picks Free Ride or a Workout Family,
+ * with the family that balances the week's 2 Endurance + 2 intensity plan
+ * preselected and badged; step 2 picks one of the family's Workout Shapes, the
+ * next in [shapeRotation] preselected; step 3 sets the length and nudge. Free
+ * Ride and Endurance skip the shape step, and Free Ride, which has no length
+ * either, starts at once. Step 4 (videos) arrives with a later ticket.
  */
 @Composable
 fun WizardScreen(
     steadyWatts: Int,
     defaultLengths: DefaultLengths,
     shapeRotation: ShapeRotation,
+    weeklyPlan: WeeklyPlan,
     onStartRide: (RidePlan) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDebugSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ScreenOrientation(Orientation.Portrait)
-    // Null is Free Ride.
-    var family by rememberSaveable { mutableStateOf<WorkoutFamily?>(WorkoutFamily.Endurance) }
+    // Null is Free Ride; the Weekly Plan's family starts selected.
+    var family by rememberSaveable { mutableStateOf<WorkoutFamily?>(weeklyPlan.suggestedFamily) }
     var step by rememberSaveable { mutableStateOf(WizardStep.Family) }
     // Null until the rider swaps: the next shape in the family's rotation.
     var chosenShape by rememberSaveable { mutableStateOf<WorkoutShape?>(null) }
@@ -80,6 +88,7 @@ fun WizardScreen(
         if (chosen == null || step == WizardStep.Family) {
             FamilyStep(
                 selected = chosen,
+                weeklyPlan = weeklyPlan,
                 steadyWatts = steadyWatts,
                 defaultLengths = defaultLengths,
                 shapeRotation = shapeRotation,
@@ -135,13 +144,15 @@ fun WizardScreen(
 private enum class WizardStep { Family, Shape, LengthAndNudge }
 
 /**
- * Step 1: Free Ride and the Workout Families, each with a small step profile:
- * a family with shapes shows the next one in its rotation, at the family's
- * default length.
+ * Step 1: the week's Start Prompt, then Free Ride and the Workout Families,
+ * each with a small step profile: a family with shapes shows the next one in
+ * its rotation, at the family's default length, and the Weekly Plan's family
+ * is badged.
  */
 @Composable
 private fun FamilyStep(
     selected: WorkoutFamily?,
+    weeklyPlan: WeeklyPlan,
     steadyWatts: Int,
     defaultLengths: DefaultLengths,
     shapeRotation: ShapeRotation,
@@ -162,6 +173,7 @@ private fun FamilyStep(
             )
             TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings)) }
         }
+        StartPromptCard(weeklyPlan)
         ChoiceCard(
             title = stringResource(R.string.free_ride),
             description = stringResource(R.string.free_ride_description),
@@ -178,6 +190,7 @@ private fun FamilyStep(
                 description = stringResource(familyDescription(family)),
                 selected = selected == family,
                 onClick = { onSelect(family) },
+                badge = if (family == weeklyPlan.suggestedFamily) stringResource(R.string.suggested_this_week) else null,
             ) {
                 StepProfile(
                     generateWorkout(family, shape, length, steadyWatts, nudgeWatts = 0),
@@ -196,6 +209,42 @@ private fun FamilyStep(
             Text(stringResource(R.string.debug_settings))
         }
     }
+}
+
+/**
+ * Step 1's Start Prompt: the week's status, the rides done this week and one
+ * line of advice, so the suggested family makes sense at a glance.
+ */
+@Composable
+private fun StartPromptCard(plan: WeeklyPlan) {
+    val prompt = startPrompt(LocalContext.current, plan)
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(R.string.this_week),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(prompt.headline, style = MaterialTheme.typography.titleMedium)
+            if (plan.ridesThisWeek.isNotEmpty()) {
+                Text(weekRidesText(plan.ridesThisWeek), style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(prompt.advice, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** This week's rides as one line, such as "Mon Endurance · Wed Intervals". */
+@Composable
+private fun weekRidesText(rides: List<WeekRide>): String {
+    val labels = mutableListOf<String>()
+    val locale = LocalLocale.current.platformLocale
+    for (ride in rides) {
+        val day = ride.date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+        val family = ride.family?.let { familyName(it) } ?: stringResource(R.string.free_ride)
+        labels += "$day $family"
+    }
+    return labels.joinToString(" · ")
 }
 
 /** Free Ride's step profile: one flat, uncoloured bar, as it has no steps or targets. */
@@ -408,6 +457,13 @@ private fun WizardScreenPreview() {
             steadyWatts = 140,
             defaultLengths = DefaultLengths(),
             shapeRotation = ShapeRotation(emptyMap()),
+            weeklyPlan = WeeklyPlan(
+                suggestedFamily = WorkoutFamily.Endurance,
+                status = WeekStatus.OnPace,
+                ridesThisWeek = emptyList(),
+                daysLeft = 7,
+                possibleRides = 7,
+            ),
             onStartRide = {},
             onOpenSettings = {},
             onOpenDebugSettings = {},
