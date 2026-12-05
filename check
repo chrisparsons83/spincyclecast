@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The repo's checks with the JDK, Android SDK and local SDK path an agent needs.
-# Extra arguments go to Gradle; with none, it runs the CI check.
+# Extra arguments go to Gradle; with no task among them, it runs the CI check.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -37,7 +37,16 @@ if [ ! -f "$root/local.properties" ]; then
   printf 'sdk.dir=%s\n' "$sdk" > "$root/local.properties"
 fi
 
-if [ "$#" -eq 0 ]; then
-  set -- test lint assembleDebug
+# Flags alone (-q, --max-workers=2) still run the CI check: Gradle given no
+# task exits 0 having checked nothing.
+has_task=0
+for arg in "$@"; do
+  case $arg in
+    -*) ;;
+    *) has_task=1 ;;
+  esac
+done
+if [ "$has_task" -eq 0 ]; then
+  set -- test lint assembleDebug "$@"
 fi
 exec "$root/gradlew" "$@"

@@ -6,7 +6,9 @@ Navigation for agents working in this repo.
   SDK and creates the gitignored `local.properties` a fresh worktree lacks.
 - Domain terms: `GLOSSARY.md` — use them exactly.
 - Trade-offs: `docs/adr/`.
-- Product spec: GitHub issue #26, linked from every ticket.
+- Product spec: GitHub issue #26, linked from every ticket; it runs to ~46 KB,
+  so save it to a file and search it by section (`## Implementation
+  Decisions`, `## Testing Decisions`, the data model).
 - Ride Hub: `hub/src/main/java/com/spincyclecast/hub/ride/` owns the ride
   lifecycle and recording, `workout/` the Workout generator, the Steady Watts
   change log and the Steady Watts advisor, `settings/` the rider's settings,
