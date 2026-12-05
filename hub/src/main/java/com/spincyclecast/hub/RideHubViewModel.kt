@@ -2,6 +2,7 @@ package com.spincyclecast.hub
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.spincyclecast.hub.ride.RidePlan
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -18,7 +19,7 @@ import kotlinx.coroutines.flow.stateIn
  */
 class RideHubViewModel(
     private val rideHub: StateFlow<RideHub?>,
-    private val startRideService: () -> Unit,
+    private val startRideService: (RidePlan) -> Unit,
     private val resumeRideService: (Long) -> Unit,
 ) : ViewModel() {
 
@@ -27,7 +28,8 @@ class RideHubViewModel(
         .flatMapLatest { current -> current?.state ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, rideHub.value?.state?.value)
 
-    fun startFreeRide() = startRideService()
+    /** Starts [plan] in the foreground service, so recording survives app switches. */
+    fun startRide(plan: RidePlan) = startRideService(plan)
 
     /** Picks the interrupted ride back up in the foreground service, so recording survives app switches. */
     fun resumeRide(rideId: Long) = resumeRideService(rideId)

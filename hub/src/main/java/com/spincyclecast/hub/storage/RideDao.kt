@@ -3,7 +3,9 @@ package com.spincyclecast.hub.storage
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
+import com.spincyclecast.hub.workout.WorkoutStep
 
 @Dao
 interface RideDao {
@@ -25,7 +27,7 @@ interface RideDao {
     @Query("SELECT * FROM ride WHERE status = :status ORDER BY startedAt DESC")
     suspend fun ridesWithStatus(status: RideStatus): List<Ride>
 
-    /** Deletes a ride along with its Samples and pauses. */
+    /** Deletes a ride along with its Samples, pauses and steps. */
     @Query("DELETE FROM ride WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -48,4 +50,22 @@ interface RideDao {
 
     @Query("SELECT * FROM pause WHERE rideId = :rideId ORDER BY startedAt")
     suspend fun pauses(rideId: Long): List<Pause>
+
+    @Insert
+    suspend fun insert(steps: List<RideStep>)
+
+    /**
+     * Writes a Workout ride with its steps in one transaction, so a ride is
+     * never stored without them; returns the new ride's id.
+     */
+    @Transaction
+    suspend fun insertWorkout(ride: Ride, steps: List<WorkoutStep>): Long {
+        val rideId = insert(ride)
+        insert(steps.mapIndexed { position, step -> step.toRideStep(rideId, position) })
+        return rideId
+    }
+
+    /** A Workout ride's frozen steps in order; none for a Free Ride. */
+    @Query("SELECT * FROM ride_step WHERE rideId = :rideId ORDER BY position")
+    suspend fun steps(rideId: Long): List<RideStep>
 }

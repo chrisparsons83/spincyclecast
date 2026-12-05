@@ -31,13 +31,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spincyclecast.hub.ride.LiveNumbers
 import com.spincyclecast.hub.ride.RideRecorder
 import com.spincyclecast.hub.ride.SignalState
+import com.spincyclecast.hub.ride.stepReadout
 import com.spincyclecast.hub.telemetry.ConnectionState
+import com.spincyclecast.hub.workout.CadenceBand
+import com.spincyclecast.hub.workout.StepKind
+import com.spincyclecast.hub.workout.WattBand
+import com.spincyclecast.hub.workout.WorkoutStep
 import java.util.Locale
 
 /** The Ride Screen (landscape) for a ride being recorded. */
 @Composable
 fun RideScreen(
     recorder: RideRecorder,
+    steps: List<WorkoutStep>,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onEndRide: () -> Unit,
@@ -47,14 +53,15 @@ fun RideScreen(
     val secondsRidden by recorder.secondsRidden.collectAsStateWithLifecycle()
     val paused by recorder.paused.collectAsStateWithLifecycle()
     val signal by recorder.signal.collectAsStateWithLifecycle()
-    RideScreen(numbers, secondsRidden, paused, signal, onPause, onResume, onEndRide, modifier)
+    RideScreen(numbers, secondsRidden, paused, signal, steps, onPause, onResume, onEndRide, modifier)
 }
 
 /**
  * Large controls with the live numbers kept to one compact row, since the
  * rider watches the TV. Pause / Resume is the largest button, with a PAUSED chip
  * while paused. A full-width bar warns when the bike or HR Strap is Signal Lost, and
- * that device's numbers show no value with a small red mark. Keeps the display on.
+ * that device's numbers show no value with a small red mark. A Workout adds a
+ * one-line step readout. Keeps the display on.
  */
 @Composable
 fun RideScreen(
@@ -62,6 +69,7 @@ fun RideScreen(
     secondsRidden: Int,
     paused: Boolean,
     signal: SignalState,
+    steps: List<WorkoutStep>,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onEndRide: () -> Unit,
@@ -77,6 +85,7 @@ fun RideScreen(
                 Modifier.weight(1f).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
+                if (steps.isNotEmpty()) StepReadoutLine(steps, secondsRidden)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Readout(stringResource(R.string.watts), numbers.watts?.toString(), lost = signal.bikeLost)
                     Readout(
@@ -160,6 +169,26 @@ private fun signalBannerText(signal: SignalState): String? = when {
     else -> null
 }
 
+/** The step being ridden, its watt band and the time left in it; once the steps are done, says so. */
+@Composable
+private fun StepReadoutLine(steps: List<WorkoutStep>, secondsRidden: Int) {
+    val readout = stepReadout(steps, secondsRidden)
+    Text(
+        if (readout == null) {
+            stringResource(R.string.workout_complete)
+        } else {
+            stringResource(
+                R.string.step_readout,
+                stepName(readout.kind),
+                formatWattBand(readout.watts),
+                formatDuration(readout.secondsLeft),
+            )
+        },
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.Bold,
+    )
+}
+
 @Composable
 private fun PausedChip() {
     Surface(
@@ -206,6 +235,7 @@ private fun RideScreenPreview() {
             secondsRidden = 1234,
             paused = false,
             signal = SignalState(hrStrapLost = true),
+            steps = listOf(WorkoutStep(0, 3600, StepKind.EnduranceBlock, WattBand(133, 147), CadenceBand(80, 95))),
             onPause = {},
             onResume = {},
             onEndRide = {},

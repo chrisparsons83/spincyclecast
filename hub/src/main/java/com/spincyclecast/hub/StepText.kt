@@ -1,0 +1,19 @@
+package com.spincyclecast.hub
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.spincyclecast.hub.workout.StepKind
+import com.spincyclecast.hub.workout.WattBand
+
+/** A step's name, as the rider sees it. */
+@Composable
+fun stepName(kind: StepKind): String = stringResource(
+    when (kind) {
+        StepKind.WarmUp -> R.string.step_warm_up
+        StepKind.EnduranceBlock -> R.string.step_endurance
+        StepKind.CoolDown -> R.string.step_cool_down
+    },
+)
+
+/** A watt band as the rider reads it: watts, never percentages. */
+fun formatWattBand(band: WattBand): String = "${band.low}–${band.high} W"

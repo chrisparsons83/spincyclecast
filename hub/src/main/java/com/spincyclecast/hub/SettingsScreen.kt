@@ -1,0 +1,170 @@
+package com.spincyclecast.hub
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.spincyclecast.hub.settings.DefaultLengths
+import com.spincyclecast.hub.settings.HrBand
+import com.spincyclecast.hub.storage.SteadyWattsChange
+import com.spincyclecast.hub.storage.SteadyWattsChangeReason
+import com.spincyclecast.hub.workout.WORKOUT_LENGTHS_MINUTES
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * Settings (portrait): Steady Watts with its change log and a manual edit, the
+ * Endurance HR band, and the default ride lengths.
+ */
+@Composable
+fun SettingsScreen(
+    steadyWattsChanges: List<SteadyWattsChange>,
+    hrBand: HrBand,
+    defaultLengths: DefaultLengths,
+    onEditSteadyWatts: (Int) -> Unit,
+    onHrBandChange: (HrBand) -> Unit,
+    onDefaultLengthsChange: (DefaultLengths) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ScreenOrientation(Orientation.Portrait)
+    var steadyWattsText by rememberSaveable { mutableStateOf("") }
+    val newSteadyWatts = parseSteadyWatts(steadyWattsText)
+    val current = steadyWattsChanges.firstOrNull()?.newWatts
+    val lengths = WORKOUT_LENGTHS_MINUTES
+    Surface(modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.settings),
+                    style = MaterialTheme.typography.headlineLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+            }
+
+            Text(stringResource(R.string.steady_watts), style = MaterialTheme.typography.titleLarge)
+            Text(
+                current?.let { stringResource(R.string.steady_watts_value, it) } ?: NO_VALUE,
+                style = MaterialTheme.typography.headlineMedium,
+            )
+            SteadyWattsField(steadyWattsText, onChange = { steadyWattsText = it })
+            Button(
+                onClick = {
+                    newSteadyWatts?.let(onEditSteadyWatts)
+                    steadyWattsText = ""
+                },
+                enabled = newSteadyWatts != null && newSteadyWatts != current,
+            ) {
+                Text(stringResource(R.string.change_steady_watts))
+            }
+            Text(stringResource(R.string.steady_watts_changes), style = MaterialTheme.typography.titleMedium)
+            for (change in steadyWattsChanges) SteadyWattsChangeRow(change)
+
+            HorizontalDivider()
+            Text(stringResource(R.string.endurance_hr_band), style = MaterialTheme.typography.titleLarge)
+            Stepper(
+                label = stringResource(R.string.hr_band_low),
+                value = "${hrBand.lowBpm}",
+                onDecrease = { onHrBandChange(hrBand.copy(lowBpm = hrBand.lowBpm - 1)) },
+                onIncrease = { onHrBandChange(hrBand.copy(lowBpm = hrBand.lowBpm + 1)) },
+                canDecrease = hrBand.lowBpm > MIN_BPM,
+                canIncrease = hrBand.lowBpm < hrBand.highBpm - 1,
+            )
+            Stepper(
+                label = stringResource(R.string.hr_band_high),
+                value = "${hrBand.highBpm}",
+                onDecrease = { onHrBandChange(hrBand.copy(highBpm = hrBand.highBpm - 1)) },
+                onIncrease = { onHrBandChange(hrBand.copy(highBpm = hrBand.highBpm + 1)) },
+                canDecrease = hrBand.highBpm > hrBand.lowBpm + 1,
+                canIncrease = hrBand.highBpm < MAX_BPM,
+            )
+
+            HorizontalDivider()
+            Text(stringResource(R.string.default_ride_lengths), style = MaterialTheme.typography.titleLarge)
+            Stepper(
+                label = stringResource(R.string.family_endurance),
+                value = stringResource(R.string.minutes, defaultLengths.enduranceMinutes),
+                onDecrease = { onDefaultLengthsChange(defaultLengths.copy(enduranceMinutes = defaultLengths.enduranceMinutes - lengths.step)) },
+                onIncrease = { onDefaultLengthsChange(defaultLengths.copy(enduranceMinutes = defaultLengths.enduranceMinutes + lengths.step)) },
+                canDecrease = defaultLengths.enduranceMinutes > lengths.first,
+                canIncrease = defaultLengths.enduranceMinutes < lengths.last,
+            )
+            Stepper(
+                label = stringResource(R.string.other_families),
+                value = stringResource(R.string.minutes, defaultLengths.otherMinutes),
+                onDecrease = { onDefaultLengthsChange(defaultLengths.copy(otherMinutes = defaultLengths.otherMinutes - lengths.step)) },
+                onIncrease = { onDefaultLengthsChange(defaultLengths.copy(otherMinutes = defaultLengths.otherMinutes + lengths.step)) },
+                canDecrease = defaultLengths.otherMinutes > lengths.first,
+                canIncrease = defaultLengths.otherMinutes < lengths.last,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SteadyWattsChangeRow(change: SteadyWattsChange) {
+    val reason = stringResource(
+        when (change.reason) {
+            SteadyWattsChangeReason.Initial -> R.string.reason_initial
+            SteadyWattsChangeReason.AcceptedSuggestion -> R.string.reason_accepted_suggestion
+            SteadyWattsChangeReason.AcceptedGapCut -> R.string.reason_accepted_gap_cut
+            SteadyWattsChangeReason.ManualEdit -> R.string.reason_manual_edit
+        },
+    )
+    val values = change.oldWatts?.let { "$it → ${change.newWatts} W" } ?: "${change.newWatts} W"
+    Row(Modifier.fillMaxWidth()) {
+        Text(formatDate(change.changedAt), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text("$values · $reason", style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+private fun formatDate(instant: Instant): String =
+    DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US).withZone(ZoneId.systemDefault()).format(instant)
+
+private const val MIN_BPM = 60
+private const val MAX_BPM = 200
+
+@Preview(widthDp = 360, heightDp = 900)
+@Composable
+private fun SettingsScreenPreview() {
+    MaterialTheme {
+        SettingsScreen(
+            steadyWattsChanges = listOf(
+                SteadyWattsChange(2, Instant.parse("2026-12-10T18:00:00Z"), 140, 145, SteadyWattsChangeReason.ManualEdit),
+                SteadyWattsChange(1, Instant.parse("2026-12-03T18:00:00Z"), null, 140, SteadyWattsChangeReason.Initial),
+            ),
+            hrBand = HrBand.Default,
+            defaultLengths = DefaultLengths(),
+            onEditSteadyWatts = {},
+            onHrBandChange = {},
+            onDefaultLengthsChange = {},
+            onBack = {},
+        )
+    }
+}

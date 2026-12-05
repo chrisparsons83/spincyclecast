@@ -1,6 +1,10 @@
 package com.spincyclecast.hub.ride
 
 import com.spincyclecast.hub.storage.Sample
+import com.spincyclecast.hub.workout.CadenceBand
+import com.spincyclecast.hub.workout.StepKind
+import com.spincyclecast.hub.workout.WattBand
+import com.spincyclecast.hub.workout.WorkoutStep
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -118,5 +122,29 @@ class RideSummaryTest {
             ),
             rideSummary(emptyList()),
         )
+    }
+
+    @Test
+    fun `each step counts the seconds its 3-s smoothed watts stayed in band`() {
+        val cadence = CadenceBand(80, 95)
+        val steps = listOf(
+            WorkoutStep(0, 10, StepKind.WarmUp, WattBand(100, 120), cadence),
+            WorkoutStep(10, 20, StepKind.EnduranceBlock, WattBand(190, 210), cadence),
+            WorkoutStep(20, 30, StepKind.CoolDown, WattBand(100, 120), cadence),
+        )
+        // A 1 s spike to 200 W lifts the smoothed watts out of band for 3 s;
+        // the step change takes 2 s to smooth into the new band; a missing
+        // second is smoothed from the seconds before it. The ride ends early,
+        // so the cool-down is never ridden.
+        val watts = List(4) { 110 } + 200 + List(5) { 110 } + List(5) { 200 } + null + List(4) { 200 }
+
+        val summary = rideSummary(samples(watts), steps)
+
+        assertEquals(listOf(7, 8, 0), summary.stepSecondsInBand)
+    }
+
+    @Test
+    fun `a Free Ride has no steps to hold`() {
+        assertEquals(emptyList(), rideSummary(samples(List(30) { 150 })).stepSecondsInBand)
     }
 }
