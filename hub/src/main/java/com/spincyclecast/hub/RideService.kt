@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import androidx.core.app.ServiceCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -25,8 +26,10 @@ class RideService : LifecycleService() {
         ServiceCompat.startForeground(
             this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
         )
-        val rideHub = (application as RideHubApplication).rideHub
+        val environment = (application as RideHubApplication).environment
         lifecycleScope.launch {
+            // The service only starts once the chosen source is open.
+            val rideHub = environment.rideHub.filterNotNull().first()
             if (intent?.action == ACTION_RESUME) {
                 rideHub.resumeRide(intent.getLongExtra(EXTRA_RIDE_ID, -1), recordingScope = lifecycleScope)
             } else {

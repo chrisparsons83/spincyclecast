@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -92,7 +93,7 @@ class CrashRecoveryTest {
     private fun TestScope.reopen(reopened: CoroutineScope): Pair<RideHub, RideHubViewModel> {
         val rideHub = newRideHub(reopened)
         val viewModel = RideHubViewModel(
-            rideHub,
+            MutableStateFlow(rideHub),
             startRideService = {},
             resumeRideService = { id -> reopened.launch { rideHub.resumeRide(id, reopened) } },
         )

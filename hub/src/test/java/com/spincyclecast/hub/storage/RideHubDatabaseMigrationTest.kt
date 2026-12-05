@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.UUID
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,6 +34,28 @@ class RideHubDatabaseMigrationTest {
     fun `the current schema version is exported`() {
         assertEquals(currentVersion, exportedVersions.lastOrNull())
         assertEquals((1..currentVersion).toList(), exportedVersions, "every version from 1 is in the schema history")
+    }
+
+    @Test
+    fun `the real database and the Sandbox both migrate to the current version`() {
+        val realFile = "migration-real-${UUID.randomUUID()}.db"
+        val sandboxFile = "migration-sandbox-${UUID.randomUUID()}.db"
+        helper.createDatabase(realFile, 1).close()
+        helper.createDatabase(sandboxFile, 1).close()
+        val databases = RideDatabases(
+            ApplicationProvider.getApplicationContext(),
+            realFile = realFile,
+            sandboxFile = sandboxFile,
+        )
+
+        try {
+            assertEquals(currentVersion, databases.real().openHelper.writableDatabase.version)
+            assertEquals(currentVersion, databases.sandbox().openHelper.writableDatabase.version)
+        } finally {
+            databases.close()
+            ApplicationProvider.getApplicationContext<android.content.Context>().deleteDatabase(realFile)
+            ApplicationProvider.getApplicationContext<android.content.Context>().deleteDatabase(sandboxFile)
+        }
     }
 
     @Test

@@ -9,6 +9,7 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import java.time.Instant
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The Ride Hub's history. The real database and the Sandbox (ADR 0003) are two
@@ -55,9 +56,15 @@ abstract class RideHubDatabase : RoomDatabase() {
         const val REAL_FILE = "ride-hub.db"
         const val SANDBOX_FILE = "ride-hub-sandbox.db"
 
-        fun open(context: Context, file: String): RideHubDatabase =
+        fun open(
+            context: Context,
+            file: String,
+            /** Keeps Room's queries on a test's virtual-time dispatcher; null in the app. */
+            queryCoroutineContext: CoroutineContext? = null,
+        ): RideHubDatabase =
             Room.databaseBuilder(context, RideHubDatabase::class.java, file)
                 .addMigrations(*MIGRATIONS)
+                .apply { if (queryCoroutineContext != null) setQueryCoroutineContext(queryCoroutineContext) }
                 .build()
     }
 }

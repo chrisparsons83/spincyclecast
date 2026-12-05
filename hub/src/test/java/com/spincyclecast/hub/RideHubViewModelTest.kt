@@ -9,6 +9,7 @@ import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.telemetry.simulatedRide
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -50,7 +51,7 @@ class RideHubViewModelTest {
             val rideHub = RideHub({ SimulatedTelemetrySource(script, clock) }, clock, Clock.systemUTC(), database.rides(), backgroundScope)
             // The ride service starts the ride in its own scope.
             val viewModel = RideHubViewModel(
-                rideHub,
+                MutableStateFlow(rideHub),
                 startRideService = { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } },
                 resumeRideService = {},
             )
@@ -70,6 +71,7 @@ class RideHubViewModelTest {
             assertEquals(45.0, ended.summary.kilojoules, 1e-9)
 
             viewModel.done()
+            runCurrent()
             assertEquals(RideHubState.Start, viewModel.state.value)
         }
     }
@@ -84,7 +86,7 @@ class RideHubViewModelTest {
                 { SimulatedTelemetrySource(script, clock) }, clock, TestWallClock(testScheduler), database.rides(), backgroundScope,
             )
             val viewModel = RideHubViewModel(
-                rideHub,
+                MutableStateFlow(rideHub),
                 startRideService = { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } },
                 resumeRideService = {},
             )
@@ -133,7 +135,7 @@ class RideHubViewModelTest {
                 { SimulatedTelemetrySource(script, clock) }, clock, TestWallClock(testScheduler), database.rides(), backgroundScope,
             )
             val viewModel = RideHubViewModel(
-                rideHub,
+                MutableStateFlow(rideHub),
                 startRideService = { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } },
                 resumeRideService = {},
             )
