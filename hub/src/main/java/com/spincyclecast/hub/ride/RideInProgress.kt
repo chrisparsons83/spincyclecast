@@ -6,6 +6,7 @@ import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDao
 import com.spincyclecast.hub.storage.RideMode
 import com.spincyclecast.hub.storage.RideStatus
+import com.spincyclecast.hub.storage.Sample
 import com.spincyclecast.hub.storage.workoutSteps
 import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.TelemetrySource
@@ -14,6 +15,9 @@ import com.spincyclecast.hub.workout.generateWorkout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,10 +35,21 @@ class RideInProgress private constructor(
     val recorder: RideRecorder,
     /** The Workout's frozen steps; none for a Free Ride. */
     val steps: List<WorkoutStep>,
+    /** The Cue engine for a Workout; null for a Free Ride, which has no targets. */
+    private val cueEngine: CueEngine?,
+    initialSamples: List<Sample>,
     private val rides: RideDao,
     private val wallClock: Clock,
     scope: CoroutineScope,
 ) {
+    /** The Samples recorded so far, so the live cue can smooth HR and count time in band. */
+    private val recorded = initialSamples.toMutableList()
+
+    private val _cue = MutableStateFlow(cueEngine?.cue(recorded, recorder.live.value, recorder.secondsRidden.value))
+
+    /** The current step's readout and cue: the phone's fallback when the TV isn't there. */
+    val cue: StateFlow<StepCue?> = _cue.asStateFlow()
+
     private var openPause: Pause? = null
 
     /** Keeps the rider's pause and the bike auto-pause from both opening a Pause at once. */
@@ -45,7 +60,11 @@ class RideInProgress private constructor(
             rideId = rideId,
             onAutoPause = { pausing.withLock { storePause() } },
             onAutoResume = { pausing.withLock { closeOpenPause() } },
-            write = { rides.insert(it) },
+            write = { sample ->
+                rides.insert(sample)
+                recorded += sample
+                _cue.value = cueEngine?.cue(recorded, recorder.live.value, sample.secondOffset + 1)
+            },
         )
     }
 
@@ -103,7 +122,16 @@ class RideInProgress private constructor(
                 Ride(startedAt = wallClock.instant(), timeZone = wallClock.zone.id, mode = RideMode.FreeRide),
             )
             val recorder = RideRecorder(source, clock, alerter)
-            return RideInProgress(rideId, recorder, steps = emptyList(), rides, wallClock, scope)
+            return RideInProgress(
+                rideId = rideId,
+                recorder = recorder,
+                steps = emptyList(),
+                cueEngine = null,
+                initialSamples = emptyList(),
+                rides = rides,
+                wallClock = wallClock,
+                scope = scope,
+            )
         }
 
         /**
@@ -121,6 +149,7 @@ class RideInProgress private constructor(
             rides: RideDao,
             scope: CoroutineScope,
             alerter: RideAlerter = NoRideAlerter,
+            knobHints: KnobHintTable = KnobHintTable.Empty,
         ): RideInProgress {
             val steps = generateWorkout(plan.family, plan.shape, plan.lengthMinutes, steadyWatts, plan.nudgeWatts)
             val rideId = rides.insertWorkout(
@@ -139,7 +168,16 @@ class RideInProgress private constructor(
                 steps,
             )
             val recorder = RideRecorder(source, clock, alerter)
-            return RideInProgress(rideId, recorder, steps, rides, wallClock, scope)
+            return RideInProgress(
+                rideId = rideId,
+                recorder = recorder,
+                steps = steps,
+                cueEngine = CueEngine(steps, plan.family, hrBand, knobHints),
+                initialSamples = emptyList(),
+                rides = rides,
+                wallClock = wallClock,
+                scope = scope,
+            )
         }
 
         /**
@@ -156,9 +194,11 @@ class RideInProgress private constructor(
             rides: RideDao,
             scope: CoroutineScope,
             alerter: RideAlerter = NoRideAlerter,
+            knobHints: KnobHintTable = KnobHintTable.Empty,
         ): RideInProgress {
             val ride = checkNotNull(rides.ride(rideId)) { "ride $rideId is missing" }
             val secondsRidden = rides.sampleCount(rideId)
+            val samples = rides.samples(rideId)
             val pauses = rides.pauses(rideId)
             val openPause = pauses.openPause()
             if (openPause != null) {
@@ -170,7 +210,22 @@ class RideInProgress private constructor(
             }
             val recorder = RideRecorder(source, clock, alerter, startingSecond = secondsRidden)
             val steps = rides.workoutSteps(rideId)
-            return RideInProgress(rideId, recorder, steps, rides, wallClock, scope)
+            val cueEngine = if (steps.isEmpty()) {
+                null
+            } else {
+                val band = HrBand(ride.hrBandLowBpm ?: HrBand.Default.lowBpm, ride.hrBandHighBpm ?: HrBand.Default.highBpm)
+                CueEngine(steps, ride.workoutFamily, band, knobHints)
+            }
+            return RideInProgress(
+                rideId = rideId,
+                recorder = recorder,
+                steps = steps,
+                cueEngine = cueEngine,
+                initialSamples = samples,
+                rides = rides,
+                wallClock = wallClock,
+                scope = scope,
+            )
         }
 
         /**

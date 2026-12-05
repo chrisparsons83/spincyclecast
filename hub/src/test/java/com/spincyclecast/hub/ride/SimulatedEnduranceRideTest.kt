@@ -77,20 +77,20 @@ class SimulatedEnduranceRideTest {
         runCurrent()
         assertEquals(
             StepReadout(StepKind.WarmUp, WattBand(99, 117), secondsLeft = 59),
-            stepReadout(riding.ride.steps, riding.ride.recorder.secondsRidden.value),
+            riding.ride.cue.value?.readout,
         )
 
         advanceTimeBy(25.minutes - 61.seconds)
         runCurrent()
         assertEquals(
             StepReadout(StepKind.CoolDown, WattBand(99, 117), secondsLeft = 300),
-            stepReadout(riding.ride.steps, riding.ride.recorder.secondsRidden.value),
+            riding.ride.cue.value?.readout,
         )
 
         advanceTimeBy(5.minutes)
         runCurrent()
         assertNull(
-            stepReadout(riding.ride.steps, riding.ride.recorder.secondsRidden.value),
+            riding.ride.cue.value?.readout,
             "the Workout is over; the rider rides on or ends",
         )
 

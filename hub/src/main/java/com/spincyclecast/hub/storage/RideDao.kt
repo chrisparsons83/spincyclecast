@@ -48,6 +48,17 @@ interface RideDao {
     @Query("SELECT * FROM sample WHERE rideId = :rideId ORDER BY secondOffset")
     suspend fun samples(rideId: Long): List<Sample>
 
+    /**
+     * The most recent Samples that carry watts, cadence and resistance, newest first,
+     * for learning the knob hint table. Bounded so a long history never slows
+     * the start of a ride.
+     */
+    @Query(
+        "SELECT * FROM sample WHERE watts IS NOT NULL AND cadenceRpm IS NOT NULL AND resistance IS NOT NULL " +
+            "ORDER BY rideId DESC, secondOffset DESC LIMIT :limit",
+    )
+    suspend fun recentSamples(limit: Int): List<Sample>
+
     /** The number of seconds a ride has recorded, without loading its Samples. */
     @Query("SELECT COUNT(*) FROM sample WHERE rideId = :rideId")
     suspend fun sampleCount(rideId: Long): Int
