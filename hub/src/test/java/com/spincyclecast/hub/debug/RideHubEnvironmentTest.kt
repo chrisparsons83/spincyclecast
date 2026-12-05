@@ -114,6 +114,24 @@ class RideHubEnvironmentTest {
     }
 
     @Test
+    fun `a replay whose source ride is gone stays on the Sandbox and never records into real history`() =
+        runTest(dispatcher) {
+            seedRealRide()
+            val realRides = databases.real().rides().allRides()
+            settings.setTelemetrySource(TelemetrySourceChoice.Replay(rideId = 999))
+            val environment = ready()
+
+            assertEquals(TelemetrySourceChoice.Simulated, environment.debug.value.choice)
+            startFreeRide(environment)
+            advanceTimeBy(2.seconds)
+            runCurrent()
+            endRide(environment)
+
+            assertEquals(realRides, databases.real().rides().allRides(), "real history is unchanged")
+            assertEquals(2, databases.sandbox().rides().allRides().size, "the ride is recorded in the Sandbox")
+        }
+
+    @Test
     fun `choosing real switches back to the real database`() = runTest(dispatcher) {
         seedRealRide()
         val environment = ready()

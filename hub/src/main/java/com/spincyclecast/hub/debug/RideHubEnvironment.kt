@@ -147,12 +147,16 @@ class RideHubEnvironment(
         }
     }
 
-    /** A replay whose source ride has been deleted or never recorded falls back to the real source. */
+    /**
+     * A replay whose source ride has been deleted or never recorded falls back
+     * to the simulated source, so a ride meant for the Sandbox never records
+     * into real history.
+     */
     private suspend fun usable(choice: TelemetrySourceChoice): TelemetrySourceChoice {
         if (choice !is TelemetrySourceChoice.Replay) return choice
         val rides = databases.real().rides()
         return if (rides.ride(choice.rideId) == null || rides.sampleCount(choice.rideId) == 0) {
-            TelemetrySourceChoice.Real
+            TelemetrySourceChoice.Simulated
         } else {
             choice
         }
