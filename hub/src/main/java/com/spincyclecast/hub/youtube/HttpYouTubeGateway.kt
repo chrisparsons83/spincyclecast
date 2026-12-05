@@ -21,7 +21,7 @@ import java.time.format.DateTimeParseException
  */
 class HttpYouTubeGateway(
     private val accessToken: suspend () -> String?,
-    private val onTokenRefused: suspend (String) -> Unit = {},
+    private val onTokenRefused: suspend (String) -> Unit,
     /** Sends a GET with a bearer token; tests answer with canned JSON. */
     private val transport: YouTubeTransport = UrlConnectionTransport,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,

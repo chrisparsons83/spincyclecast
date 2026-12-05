@@ -201,7 +201,7 @@
     <string name="youtube_signed_in">Signed in</string>
     <string name="youtube_signed_out">Not signed in</string>
     <string name="tv_not_connected">TV not connected</string>
-    <string name="overlay_starts_on">Overlay starts %1$s</string>
+    <string name="overlay_starts_on">Telemetry Overlay starts %1$s</string>
     <string name="overlay_side_left">on the left</string>
     <string name="overlay_side_right">on the right</string>
     <string name="overlay_side_top">at the top</string>

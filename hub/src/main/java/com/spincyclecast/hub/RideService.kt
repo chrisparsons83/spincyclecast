@@ -7,7 +7,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Bundle
 import androidx.core.app.ServiceCompat
+import androidx.core.content.IntentCompat
+import androidx.core.os.bundleOf
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.spincyclecast.hub.queue.QueuedVideo
@@ -72,22 +75,18 @@ class RideService : LifecycleService() {
         private const val EXTRA_LENGTH_MINUTES = "lengthMinutes"
         private const val EXTRA_NUDGE_WATTS = "nudgeWatts"
         private const val EXTRA_SHAPE = "shape"
-        private const val EXTRA_QUEUE_IDS = "queueVideoIds"
-        private const val EXTRA_QUEUE_TITLES = "queueTitles"
-        private const val EXTRA_QUEUE_CHANNELS = "queueChannels"
-        private const val EXTRA_QUEUE_DURATIONS = "queueDurations"
-        private const val EXTRA_QUEUE_LIVE = "queueLive"
-        private const val EXTRA_QUEUE_FALLBACK = "queueFallbackChannel"
+        private const val EXTRA_QUEUE = "rideQueue"
+        private const val KEY_VIDEO_ID = "videoId"
+        private const val KEY_TITLE = "title"
+        private const val KEY_CHANNEL = "channelTitle"
+        private const val KEY_DURATION = "durationSeconds"
+        private const val KEY_LIVE = "live"
+        private const val KEY_FALLBACK = "fallbackChannel"
 
         /** Starts [plan] with the Ride Queue [queue] in the service. */
         fun start(context: Context, plan: RidePlan, queue: List<QueuedVideo>) {
             val intent = Intent(context, RideService::class.java)
-                .putExtra(EXTRA_QUEUE_IDS, queue.map { it.videoId }.toTypedArray())
-                .putExtra(EXTRA_QUEUE_TITLES, queue.map { it.title }.toTypedArray())
-                .putExtra(EXTRA_QUEUE_CHANNELS, queue.map { it.channelTitle }.toTypedArray())
-                .putExtra(EXTRA_QUEUE_DURATIONS, queue.map { it.durationSeconds }.toIntArray())
-                .putExtra(EXTRA_QUEUE_LIVE, queue.map { it.live }.toBooleanArray())
-                .putExtra(EXTRA_QUEUE_FALLBACK, queue.map { it.fallbackChannel }.toBooleanArray())
+                .putParcelableArrayListExtra(EXTRA_QUEUE, ArrayList(queue.map { it.toBundle() }))
             if (plan is RidePlan.Workout) {
                 intent.putExtra(EXTRA_FAMILY, plan.family.name)
                     .putExtra(EXTRA_LENGTH_MINUTES, plan.lengthMinutes)
@@ -110,14 +109,27 @@ class RideService : LifecycleService() {
 
         /** The Ride Queue [start] put on the intent, in order; empty when none was built. */
         private fun Intent?.rideQueue(): List<QueuedVideo> {
-            val ids = this?.getStringArrayExtra(EXTRA_QUEUE_IDS) ?: return emptyList()
-            val titles = getStringArrayExtra(EXTRA_QUEUE_TITLES) ?: return emptyList()
-            val channels = getStringArrayExtra(EXTRA_QUEUE_CHANNELS) ?: return emptyList()
-            val durations = getIntArrayExtra(EXTRA_QUEUE_DURATIONS) ?: return emptyList()
-            val live = getBooleanArrayExtra(EXTRA_QUEUE_LIVE) ?: return emptyList()
-            val fallback = getBooleanArrayExtra(EXTRA_QUEUE_FALLBACK) ?: return emptyList()
-            return ids.indices.map { i -> QueuedVideo(ids[i], titles[i], channels[i], durations[i], live[i], fallback[i]) }
+            val videos = this?.let { IntentCompat.getParcelableArrayListExtra(it, EXTRA_QUEUE, Bundle::class.java) }
+            return videos.orEmpty().map { it.toQueuedVideo() }
         }
+
+        private fun QueuedVideo.toBundle() = bundleOf(
+            KEY_VIDEO_ID to videoId,
+            KEY_TITLE to title,
+            KEY_CHANNEL to channelTitle,
+            KEY_DURATION to durationSeconds,
+            KEY_LIVE to live,
+            KEY_FALLBACK to fallbackChannel,
+        )
+
+        private fun Bundle.toQueuedVideo() = QueuedVideo(
+            videoId = getString(KEY_VIDEO_ID).orEmpty(),
+            title = getString(KEY_TITLE).orEmpty(),
+            channelTitle = getString(KEY_CHANNEL).orEmpty(),
+            durationSeconds = getInt(KEY_DURATION),
+            live = getBoolean(KEY_LIVE),
+            fallbackChannel = getBoolean(KEY_FALLBACK),
+        )
 
         /** Picks up the interrupted ride [rideId] in the service, so it outlives the screens again. */
         fun resume(context: Context, rideId: Long) {

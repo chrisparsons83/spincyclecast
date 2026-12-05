@@ -242,8 +242,9 @@ private fun QueueRow(
 private val QUEUE_ROW_HEIGHT = 64.dp
 private const val DRAG_HANDLE = "≡"
 
+/** A video's title over its channel and full length, as the builder and wizard step 4 list it. */
 @Composable
-private fun VideoText(title: String, channel: String, durationSeconds: Int, modifier: Modifier = Modifier) {
+fun VideoText(title: String, channel: String, durationSeconds: Int, modifier: Modifier = Modifier) {
     Column(modifier) {
         Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(

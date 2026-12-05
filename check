@@ -37,11 +37,20 @@ if [ ! -f "$root/local.properties" ]; then
   printf 'sdk.dir=%s\n' "$sdk" > "$root/local.properties"
 fi
 
-# Flags alone (-q, --max-workers=2) still run the CI check: Gradle given no
-# task exits 0 having checked nothing.
+# Flags alone (-q, --max-workers 2, -x lint) still run the CI check: Gradle
+# given no task exits 0 having checked nothing. A flag's separate value is
+# skipped, so it isn't taken for a task.
 has_task=0
+skip_value=0
 for arg in "$@"; do
+  if [ "$skip_value" -eq 1 ]; then
+    skip_value=0
+    continue
+  fi
   case $arg in
+    -x | --exclude-task | -p | --project-dir | -g | --gradle-user-home | -I | --init-script | \
+      -c | --settings-file | --max-workers | --console | --warning-mode | --priority)
+      skip_value=1 ;;
     -*) ;;
     *) has_task=1 ;;
   esac

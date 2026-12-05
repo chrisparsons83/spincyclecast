@@ -83,7 +83,7 @@ class WizardScreenTest {
         compose.onNodeWithText("The queue is 5:00 shorter than the ride; the TV will stop before you do.").assertExists()
         compose.onNodeWithText("Rook endgames").assertExists()
         compose.onNodeWithText("TV not connected").assertExists()
-        compose.onNodeWithText("Overlay starts on the left").assertExists()
+        compose.onNodeWithText("Telemetry Overlay starts on the left").assertExists()
         compose.onAllNodes(hasClickAction()).onLast().assertTextEquals("Start ride")
 
         tap("Start ride")

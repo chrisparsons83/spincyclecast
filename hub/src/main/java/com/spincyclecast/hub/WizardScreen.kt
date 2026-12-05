@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.spincyclecast.hub.queue.CoverageMeter
@@ -401,9 +400,8 @@ private fun LengthAndNudgeStep(
     onNext: () -> Unit,
 ) {
     val shortest = shape?.shortestLengthMinutes ?: WORKOUT_LENGTHS_MINUTES.first
-    val length = lengthMinutes
     val nudgedSteadyWatts = steadyWatts + nudgeWatts
-    val steps = generateWorkout(family, shape, length, steadyWatts, nudgeWatts)
+    val steps = generateWorkout(family, shape, lengthMinutes, steadyWatts, nudgeWatts)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -432,11 +430,11 @@ private fun LengthAndNudgeStep(
         }
         Stepper(
             label = stringResource(R.string.length),
-            value = stringResource(R.string.minutes, length),
-            onDecrease = { onLengthChange(length - WORKOUT_LENGTHS_MINUTES.step) },
-            onIncrease = { onLengthChange(length + WORKOUT_LENGTHS_MINUTES.step) },
-            canDecrease = length > shortest,
-            canIncrease = length < WORKOUT_LENGTHS_MINUTES.last,
+            value = stringResource(R.string.minutes, lengthMinutes),
+            onDecrease = { onLengthChange(lengthMinutes - WORKOUT_LENGTHS_MINUTES.step) },
+            onIncrease = { onLengthChange(lengthMinutes + WORKOUT_LENGTHS_MINUTES.step) },
+            canDecrease = lengthMinutes > shortest,
+            canIncrease = lengthMinutes < WORKOUT_LENGTHS_MINUTES.last,
         )
         Stepper(
             label = stringResource(R.string.nudge),
@@ -514,17 +512,7 @@ private fun VideosStep(
         for ((index, video) in queue.withIndex()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${index + 1}", Modifier.width(32.dp), style = MaterialTheme.typography.bodyLarge)
-                Column(Modifier.weight(1f)) {
-                    Text(video.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        video.channelTitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(formatDuration(video.durationSeconds), style = MaterialTheme.typography.bodyLarge)
+                VideoText(video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f))
             }
         }
         OutlinedButton(onClick = onChangeVideos, modifier = Modifier.fillMaxWidth().height(56.dp)) {
