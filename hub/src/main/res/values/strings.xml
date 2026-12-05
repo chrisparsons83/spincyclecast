@@ -53,6 +53,16 @@
     <string name="step_steady">Steady</string>
     <string name="step_cool_down">Cool-down</string>
     <string name="step_readout">%1$s · %2$s · %3$s left</string>
+    <string name="step_readout_with_knob">%1$s · %2$s · ≈ R%3$d @ %4$d rpm · %5$s left</string>
+    <string name="cue_in_band">%1$s in band</string>
+    <string name="cue_spin_up">Spin up to %1$d rpm</string>
+    <string name="cue_spin_down">Spin down to %1$d rpm</string>
+    <string name="cue_knob_up">Turn the knob up to R%1$d</string>
+    <string name="cue_knob_down">Turn the knob down to R%1$d</string>
+    <string name="cue_hr_ease_off_watts">HR high · ease off ≈ %1$d W</string>
+    <string name="cue_hr_ease_off_knob">HR high · ease off ≈ %1$d W · −%2$d knob</string>
+    <string name="cue_hr_push_watts">HR low · push ≈ %1$d W</string>
+    <string name="cue_hr_push_knob">HR low · push ≈ %1$d W · +%2$d knob</string>
     <string name="workout_complete">Workout complete · ride on or end</string>
 
     <string name="change_steady_watts">Change Steady Watts</string>

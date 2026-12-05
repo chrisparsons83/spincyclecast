@@ -28,10 +28,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spincyclecast.hub.ride.Change
+import com.spincyclecast.hub.ride.Direction
+import com.spincyclecast.hub.ride.KnobHint
 import com.spincyclecast.hub.ride.LiveNumbers
-import com.spincyclecast.hub.ride.RideRecorder
+import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.SignalState
-import com.spincyclecast.hub.ride.stepReadout
+import com.spincyclecast.hub.ride.StepCue
+import com.spincyclecast.hub.ride.StepReadout
 import com.spincyclecast.hub.telemetry.ConnectionState
 import com.spincyclecast.hub.workout.CadenceBand
 import com.spincyclecast.hub.workout.StepKind
@@ -42,18 +46,18 @@ import java.util.Locale
 /** The Ride Screen (landscape) for a ride being recorded. */
 @Composable
 fun RideScreen(
-    recorder: RideRecorder,
-    steps: List<WorkoutStep>,
+    ride: RideInProgress,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onEndRide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val numbers by recorder.live.collectAsStateWithLifecycle()
-    val secondsRidden by recorder.secondsRidden.collectAsStateWithLifecycle()
-    val paused by recorder.paused.collectAsStateWithLifecycle()
-    val signal by recorder.signal.collectAsStateWithLifecycle()
-    RideScreen(numbers, secondsRidden, paused, signal, steps, onPause, onResume, onEndRide, modifier)
+    val numbers by ride.recorder.live.collectAsStateWithLifecycle()
+    val secondsRidden by ride.recorder.secondsRidden.collectAsStateWithLifecycle()
+    val paused by ride.recorder.paused.collectAsStateWithLifecycle()
+    val signal by ride.recorder.signal.collectAsStateWithLifecycle()
+    val cue by ride.cue.collectAsStateWithLifecycle()
+    RideScreen(numbers, secondsRidden, paused, signal, ride.steps, cue, onPause, onResume, onEndRide, modifier)
 }
 
 /**
@@ -61,7 +65,8 @@ fun RideScreen(
  * rider watches the TV. Pause / Resume is the largest button, with a PAUSED chip
  * while paused. A full-width bar warns when the bike or HR Strap is Signal Lost, and
  * that device's numbers show no value with a small red mark. A Workout adds a
- * one-line step readout. Keeps the display on.
+ * one-line step readout with its knob hint, time in band and one cue. Keeps the
+ * display on.
  */
 @Composable
 fun RideScreen(
@@ -70,6 +75,7 @@ fun RideScreen(
     paused: Boolean,
     signal: SignalState,
     steps: List<WorkoutStep>,
+    cue: StepCue?,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onEndRide: () -> Unit,
@@ -85,7 +91,7 @@ fun RideScreen(
                 Modifier.weight(1f).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                if (steps.isNotEmpty()) StepReadoutLine(steps, secondsRidden)
+                if (steps.isNotEmpty()) StepReadoutLine(cue)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Readout(stringResource(R.string.watts), numbers.watts?.toString(), lost = signal.bikeLost)
                     Readout(
@@ -169,24 +175,77 @@ private fun signalBannerText(signal: SignalState): String? = when {
     else -> null
 }
 
-/** The step being ridden, its watt band and the time left in it; once the steps are done, says so. */
+/**
+ * The step being ridden, its watt band, the knob hint once the Samples support
+ * one, and the time left; then its time in band and the one cue to act on.
+ * Once the steps are done, says so.
+ */
 @Composable
-private fun StepReadoutLine(steps: List<WorkoutStep>, secondsRidden: Int) {
-    val readout = stepReadout(steps, secondsRidden)
-    Text(
-        if (readout == null) {
-            stringResource(R.string.workout_complete)
-        } else {
-            stringResource(
-                R.string.step_readout,
-                stepName(readout.kind),
-                formatWattBand(readout.watts),
-                formatDuration(readout.secondsLeft),
+private fun StepReadoutLine(cue: StepCue?) {
+    if (cue == null) {
+        Text(
+            stringResource(R.string.workout_complete),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        return
+    }
+    val readout = cue.readout
+    val hint = cue.knobHint
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            if (hint == null) {
+                stringResource(
+                    R.string.step_readout,
+                    stepName(readout.kind),
+                    formatWattBand(readout.watts),
+                    formatDuration(readout.secondsLeft),
+                )
+            } else {
+                stringResource(
+                    R.string.step_readout_with_knob,
+                    stepName(readout.kind),
+                    formatWattBand(readout.watts),
+                    hint.knob,
+                    hint.cadenceRpm,
+                    formatDuration(readout.secondsLeft),
+                )
+            },
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(
+                stringResource(R.string.cue_in_band, formatDuration(cue.secondsInBand)),
+                style = MaterialTheme.typography.titleMedium,
             )
-        },
-        style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.Bold,
+            cue.change?.let { change ->
+                Text(changeText(change), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/** The one thing to change now, in the rider's words. */
+@Composable
+private fun changeText(change: Change): String = when (change) {
+    is Change.Cadence -> stringResource(
+        if (change.direction == Direction.Up) R.string.cue_spin_up else R.string.cue_spin_down,
+        change.targetRpm,
     )
+    is Change.Knob -> stringResource(
+        if (change.direction == Direction.Up) R.string.cue_knob_up else R.string.cue_knob_down,
+        change.target,
+    )
+    is Change.HeartRate -> {
+        val knob = change.knobSteps
+        when {
+            change.direction == Direction.Up && knob != null -> stringResource(R.string.cue_hr_push_knob, change.wattsDelta, knob)
+            change.direction == Direction.Up -> stringResource(R.string.cue_hr_push_watts, change.wattsDelta)
+            knob != null -> stringResource(R.string.cue_hr_ease_off_knob, change.wattsDelta, knob)
+            else -> stringResource(R.string.cue_hr_ease_off_watts, change.wattsDelta)
+        }
+    }
 }
 
 @Composable
@@ -236,6 +295,13 @@ private fun RideScreenPreview() {
             paused = false,
             signal = SignalState(hrStrapLost = true),
             steps = listOf(WorkoutStep(0, 3600, StepKind.EnduranceBlock, WattBand(133, 147), CadenceBand(80, 95))),
+            cue = StepCue(
+                StepReadout(StepKind.EnduranceBlock, WattBand(133, 147), secondsLeft = 1200),
+                CadenceBand(80, 95),
+                KnobHint(knob = 38, cadenceRpm = 85),
+                secondsInBand = 240,
+                change = Change.Knob(Direction.Up, 38),
+            ),
             onPause = {},
             onResume = {},
             onEndRide = {},

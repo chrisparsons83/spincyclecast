@@ -1,5 +1,6 @@
 package com.spincyclecast.hub
 
+import com.spincyclecast.hub.ride.KnobHintTable
 import com.spincyclecast.hub.ride.NoRideAlerter
 import com.spincyclecast.hub.ride.ResumableRide
 import com.spincyclecast.hub.ride.RideAlerter
@@ -55,6 +56,9 @@ sealed interface RideHubState {
 /** A ride shorter than this is offered for discard when it ends. */
 private const val SHORT_RIDE_SECONDS = 5 * 60
 
+/** How many recent Samples the knob hint table learns from: a few rides' worth. */
+private const val KNOB_HINT_SAMPLE_LIMIT = 10_000
+
 /**
  * Runs one ride at a time for the whole app, so the ride outlives the screens.
  * The ride service starts the ride and keeps it recording; ending it saves the
@@ -100,6 +104,7 @@ class RideHub(
                 val watts = steadyWatts() ?: return@withLock
                 RideInProgress.startWorkout(
                     plan, watts, hrBand(), newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter,
+                    knobHints(),
                 )
             }
         }
@@ -113,7 +118,9 @@ class RideHub(
     suspend fun resumeRide(rideId: Long, recordingScope: CoroutineScope) = changing.withLock {
         if (_state.value is RideHubState.Riding) return@withLock
         incompleteRide(rideId) ?: return@withLock
-        val resumed = RideInProgress.resume(rideId, newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter)
+        val resumed = RideInProgress.resume(
+            rideId, newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter, knobHints(),
+        )
         _state.value = RideHubState.Riding(resumed)
     }
 
@@ -180,6 +187,10 @@ class RideHub(
             nudgedSteadyWatts = ride?.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
         )
     }
+
+    /** The rider's own resistance × cadence → watts table, learned from their recent Samples. */
+    private suspend fun knobHints(): KnobHintTable =
+        KnobHintTable.learnedFrom(rides.recentSamples(KNOB_HINT_SAMPLE_LIMIT))
 
     /** The ride [rideId], if it is still Incomplete. */
     private suspend fun incompleteRide(rideId: Long): Ride? =

@@ -51,20 +51,6 @@ fun rideSummary(samples: List<Sample>, steps: List<WorkoutStep> = emptyList()): 
     )
 }
 
-/**
- * The seconds of [step] whose watts, averaged over that second and the two
- * before it, sat in the step's band. Smoothing keeps a single noisy reading
- * from counting against the rider; empty seconds are left out of the average,
- * and a second with no reading in its window is not in band.
- */
-private fun secondsInBand(step: WorkoutStep, samples: List<Sample>): Int {
-    val watts = samples.associate { it.secondOffset to it.watts }
-    return (step.startSecond until step.endSecond).count { second ->
-        val window = (second - SMOOTHING_SECONDS + 1..second).mapNotNull { watts[it] }
-        window.isNotEmpty() && window.average() in step.watts
-    }
-}
-
 /** One second of the ride's work: a stored watt value, or one interpolated across a short gap. */
 private data class WorkSecond(val watts: Double, val estimated: Boolean)
 
@@ -94,9 +80,6 @@ private fun workSeconds(watts: List<Int?>): List<WorkSecond> {
     }
     return work
 }
-
-/** Time in band is judged on watts averaged over this many seconds. */
-private const val SMOOTHING_SECONDS = 3
 
 /** A missing stretch longer than this is left out of kcal and average watts rather than guessed. */
 private const val MAX_ESTIMATED_GAP_SECONDS = 30

@@ -1,0 +1,117 @@
+package com.spincyclecast.hub.ride
+
+import com.spincyclecast.hub.storage.Sample
+import com.spincyclecast.hub.workout.CadenceBand
+import com.spincyclecast.hub.workout.WattBand
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+/** The knob to hold a step's watt band at, and the cadence it holds it at. */
+data class KnobHint(val knob: Int, val cadenceRpm: Int)
+
+/**
+ * The rider's own resistance × cadence → watts table, learned from recorded
+ * Samples and inverted to give a knob for a watt band at a cadence.
+ *
+ * Samples are binned by cadence; each row holds the mean watts at each
+ * resistance. A row is only trusted once it covers [MIN_RESISTANCE_LEVELS]
+ * resistances with [MIN_SAMPLES_PER_RESISTANCE] Samples each, and a target is
+ * only inverted between learned watts, never extrapolated. Until then there is
+ * no hint and steps show watts only.
+ */
+class KnobHintTable private constructor(private val rows: Map<Int, List<KnobCell>>) {
+
+    /**
+     * The knob that holds [watts]'s middle at a cadence inside [cadence]:
+     * the cadence bin nearest the band's middle that has enough Samples, or
+     * null when none does or the band lies outside the learned watts.
+     */
+    fun hint(watts: WattBand, cadence: CadenceBand): KnobHint? {
+        val target = (watts.low + watts.high) / 2.0
+        return cadenceBins(cadence)
+            .firstNotNullOfOrNull { bin -> rows[bin]?.knobFor(target)?.let { KnobHint(it, bin) } }
+    }
+
+    /** The knob for a single wattage at about [cadenceRpm], for translating an HR cue's watts. */
+    fun knobFor(watts: Double, cadenceRpm: Double): Int? {
+        val bin = (cadenceRpm / CADENCE_BIN_RPM).roundToInt() * CADENCE_BIN_RPM
+        val near = listOf(bin) + (1..MAX_CADENCE_GAP_BINS).flatMap { listOf(bin - it * CADENCE_BIN_RPM, bin + it * CADENCE_BIN_RPM) }
+        return near.firstNotNullOfOrNull { rows[it]?.knobFor(watts) }
+    }
+
+    companion object {
+        /** A table with nothing learned yet. */
+        val Empty = KnobHintTable(emptyMap())
+
+        /** Learns the table from the rider's recorded Samples; Samples with an empty field are ignored. */
+        fun learnedFrom(samples: List<Sample>): KnobHintTable {
+            val cells = mutableMapOf<Int, MutableMap<Int, Cell>>()
+            for (sample in samples) {
+                val watts = sample.watts ?: continue
+                val cadenceRpm = sample.cadenceRpm ?: continue
+                val resistance = sample.resistance ?: continue
+                if (cadenceRpm <= 0 || resistance <= 0) continue
+                val bin = (cadenceRpm / CADENCE_BIN_RPM).roundToInt() * CADENCE_BIN_RPM
+                cells.getOrPut(bin) { mutableMapOf() }
+                    .getOrPut(resistance) { Cell() }
+                    .add(watts)
+            }
+            val rows = cells.mapValues { (_, byResistance) ->
+                byResistance.entries
+                    .filter { it.value.count >= MIN_SAMPLES_PER_RESISTANCE }
+                    .map { KnobCell(it.key, it.value.mean()) }
+                    .sortedBy { it.resistance }
+            }.filterValues { it.size >= MIN_RESISTANCE_LEVELS }
+            return KnobHintTable(rows)
+        }
+
+        private class Cell {
+            private var sum = 0L
+            var count = 0
+                private set
+
+            fun add(watts: Int) {
+                sum += watts
+                count++
+            }
+
+            fun mean(): Double = sum.toDouble() / count
+        }
+    }
+}
+
+private data class KnobCell(val resistance: Int, val watts: Double)
+
+/** The cadence bins in [cadence], nearest its middle first, so the hint reads @ 85 rpm for 80–95. */
+private fun cadenceBins(cadence: CadenceBand): List<Int> {
+    val first = ceil(cadence.lowRpm / CADENCE_BIN_RPM.toDouble()).toInt() * CADENCE_BIN_RPM
+    val bins = generateSequence(first) { it + CADENCE_BIN_RPM }
+        .takeWhile { it <= cadence.highRpm }
+        .toList()
+    val middle = (cadence.lowRpm + cadence.highRpm) / 2.0
+    return bins.sortedBy { abs(it - middle) }
+}
+
+/** The knob interpolated between the learned resistances for [target]; null outside the learned watts. */
+private fun List<KnobCell>.knobFor(target: Double): Int? {
+    if (target < first().watts || target > last().watts) return null
+    return zipWithNext().firstNotNullOfOrNull { (lower, upper) ->
+        if (target < lower.watts || target > upper.watts) return@firstNotNullOfOrNull null
+        if (upper.watts == lower.watts) return@firstNotNullOfOrNull lower.resistance
+        val knob = lower.resistance + (target - lower.watts) / (upper.watts - lower.watts) * (upper.resistance - lower.resistance)
+        knob.roundToInt().coerceIn(1, 100)
+    }
+}
+
+/** The cadence row spacing: the rider's 80–95 rpm band covers four rows. */
+private const val CADENCE_BIN_RPM = 5
+
+/** How far from the asked-for cadence a row may be before it is no longer the same cadence. */
+private const val MAX_CADENCE_GAP_BINS = 1
+
+/** One knob's worth of Samples before its mean watts is trusted. */
+private const val MIN_SAMPLES_PER_RESISTANCE = 10
+
+/** At least this many knobs, so a knob is interpolated rather than guessed. */
+private const val MIN_RESISTANCE_LEVELS = 3

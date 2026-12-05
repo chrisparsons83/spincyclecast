@@ -129,8 +129,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         is RideHubState.Riding -> RideScreen(
-                            current.ride.recorder,
-                            current.ride.steps,
+                            current.ride,
                             onPause = viewModel::pause,
                             onResume = viewModel::resume,
                             onEndRide = viewModel::endRide,
