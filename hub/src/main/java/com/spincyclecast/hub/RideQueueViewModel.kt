@@ -5,8 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.spincyclecast.hub.queue.Feed
 import com.spincyclecast.hub.queue.FeedFilter
 import com.spincyclecast.hub.queue.LengthFilter
-import com.spincyclecast.hub.queue.Listing
-import com.spincyclecast.hub.queue.LoadStatus
+import com.spincyclecast.hub.queue.ListingState
 import com.spincyclecast.hub.queue.OwnPlaylists
 import com.spincyclecast.hub.queue.QueueBuilder
 import com.spincyclecast.hub.queue.QueuedVideo
@@ -41,8 +40,8 @@ class RideQueueViewModel(gateway: YouTubeGateway, wallClock: Clock, region: Stri
 
     private val navigation = MutableStateFlow(Navigation(SourceTab.Feed, listOf(BuilderPage.Feed)))
 
-    private val listing: StateFlow<Listing?> = navigation
-        .flatMapLatest { it.pages.last().shownListing?.state ?: flowOf(null) }
+    private val listing: StateFlow<ListingState?> = navigation
+        .flatMapLatest { it.pages.last().listing?.state ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Everything the builder's sources show, below the queue. */
@@ -53,10 +52,11 @@ class RideQueueViewModel(gateway: YouTubeGateway, wallClock: Clock, region: Stri
 
     override fun refreshFeed() = builder.refreshFeed()
 
+    override fun refreshOwnPlaylists() = builder.refreshOwnPlaylists()
+
     /** Once the rider has signed in, loads the feed and whatever is showing again. */
     fun onSignedIn() {
-        builder.refreshFeed()
-        if (builder.ownPlaylists.value.status == LoadStatus.NeedsSignIn) builder.refreshOwnPlaylists()
+        builder.onSignedIn()
         loadMore()
     }
 
@@ -68,9 +68,7 @@ class RideQueueViewModel(gateway: YouTubeGateway, wallClock: Clock, region: Stri
         val page = when (tab) {
             SourceTab.Feed -> BuilderPage.Feed
             SourceTab.Channels -> BuilderPage.Channels
-            SourceTab.Playlists -> BuilderPage.Playlists.also {
-                if (builder.ownPlaylists.value.status != LoadStatus.Loaded) builder.refreshOwnPlaylists()
-            }
+            SourceTab.Playlists -> BuilderPage.Playlists.also { builder.loadOwnPlaylists() }
             SourceTab.Liked -> BuilderPage.Liked(builder.liked())
             SourceTab.Search -> BuilderPage.Search()
         }
@@ -98,7 +96,7 @@ class RideQueueViewModel(gateway: YouTubeGateway, wallClock: Clock, region: Stri
     override fun setChannelLength(length: LengthFilter?) = replaceTop<BuilderPage.Channel> { it.copy(length = length) }
 
     override fun loadMore() {
-        navigation.value.pages.last().shownListing?.loadMore()
+        navigation.value.pages.last().listing?.loadMore()
     }
 
     override fun back() = navigation.update { it.copy(pages = if (it.pages.size > 1) it.pages.dropLast(1) else it.pages) }
@@ -126,6 +124,8 @@ class RideQueueViewModel(gateway: YouTubeGateway, wallClock: Clock, region: Stri
 /** What the rider does in the builder. */
 interface BuilderActions {
     fun refreshFeed()
+
+    fun refreshOwnPlaylists()
 
     fun setFilter(filter: FeedFilter)
 
@@ -175,13 +175,13 @@ data class BuilderSources(
     val feedFilter: FeedFilter = FeedFilter(),
     val ownPlaylists: OwnPlaylists = OwnPlaylists(),
     /** What the page's listing has loaded; null for a page that isn't one. */
-    val listing: Listing? = null,
+    val listing: ListingState? = null,
 )
 
 /** What the builder shows below the queue: a source's tab, or a channel or playlist opened from one. */
 sealed interface BuilderPage {
     /** The listing this page shows, if it shows one. */
-    val shownListing: VideoListing? get() = null
+    val listing: VideoListing? get() = null
 
     data object Feed : BuilderPage
 
@@ -191,18 +191,12 @@ sealed interface BuilderPage {
     /** The rider's own playlists. */
     data object Playlists : BuilderPage
 
-    data class Liked(val listing: VideoListing) : BuilderPage {
-        override val shownListing = listing
-    }
+    data class Liked(override val listing: VideoListing) : BuilderPage
 
     /** The Search tab, with the last search's results once there is one. */
-    data class Search(val query: String = "", val results: VideoListing? = null) : BuilderPage {
-        override val shownListing = results
-    }
+    data class Search(val query: String = "", override val listing: VideoListing? = null) : BuilderPage
 
-    data class Playlist(val playlist: com.spincyclecast.hub.youtube.Playlist, val listing: VideoListing) : BuilderPage {
-        override val shownListing = listing
-    }
+    data class Playlist(val playlist: com.spincyclecast.hub.youtube.Playlist, override val listing: VideoListing) : BuilderPage
 
     /**
      * A channel's page: its uploads newest first, or what a search inside the
@@ -216,6 +210,6 @@ sealed interface BuilderPage {
         val results: VideoListing? = null,
         val length: LengthFilter? = null,
     ) : BuilderPage {
-        override val shownListing = results ?: uploads
+        override val listing: VideoListing get() = results ?: uploads
     }
 }

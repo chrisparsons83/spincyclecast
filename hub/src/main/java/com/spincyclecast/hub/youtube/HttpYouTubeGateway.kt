@@ -32,7 +32,7 @@ class HttpYouTubeGateway(
         val subscribed = mutableListOf<Pair<String, String>>()
         var pageToken: String? = null
         do {
-            val page = get("subscriptions", "part" to "snippet", "mine" to "true", "maxResults" to "50", "pageToken" to pageToken)
+            val page = get("subscriptions", "part" to "snippet", "mine" to "true", MAX_RESULTS, "pageToken" to pageToken)
             for (item in page.items()) {
                 val snippet = item.getJSONObject("snippet")
                 subscribed += snippet.getJSONObject("resourceId").getString("channelId") to snippet.getString("title")
@@ -42,7 +42,7 @@ class HttpYouTubeGateway(
 
         val uploads = mutableMapOf<String, String>()
         for (batch in subscribed.map { it.first }.chunked(BATCH_SIZE)) {
-            val page = get("channels", "part" to "contentDetails", "id" to batch.joinToString(","), "maxResults" to "50")
+            val page = get("channels", "part" to "contentDetails", "id" to batch.joinToString(","), MAX_RESULTS)
             for (item in page.items()) {
                 uploads[item.getString("id")] =
                     item.getJSONObject("contentDetails").getJSONObject("relatedPlaylists").getString("uploads")
@@ -63,7 +63,7 @@ class HttpYouTubeGateway(
     override suspend fun playlistItems(playlistId: String, pageToken: String?): PlaylistPage {
         val page = try {
             get(
-                "playlistItems", "part" to "contentDetails", "playlistId" to playlistId, "maxResults" to "50",
+                "playlistItems", "part" to "contentDetails", "playlistId" to playlistId, MAX_RESULTS,
                 "pageToken" to pageToken,
             )
         } catch (_: NotFound) {
@@ -83,7 +83,7 @@ class HttpYouTubeGateway(
         val playlists = mutableListOf<Playlist>()
         var pageToken: String? = null
         do {
-            val page = get("playlists", "part" to "snippet,contentDetails", "mine" to "true", "maxResults" to "50", "pageToken" to pageToken)
+            val page = get("playlists", "part" to "snippet,contentDetails", "mine" to "true", MAX_RESULTS, "pageToken" to pageToken)
             playlists += page.items().map { item ->
                 Playlist(
                     id = item.getString("id"),
@@ -98,14 +98,14 @@ class HttpYouTubeGateway(
 
     override suspend fun likedVideos(pageToken: String?): VideoPage {
         val page = get(
-            "videos", "part" to VIDEO_PARTS, "myRating" to "like", "maxResults" to "50", "pageToken" to pageToken,
+            "videos", "part" to VIDEO_PARTS, "myRating" to "like", MAX_RESULTS, "pageToken" to pageToken,
         )
         return VideoPage(page.items().map { it.toVideoDetails() }, page.optStringOrNull("nextPageToken"))
     }
 
     override suspend fun search(query: String, channelId: String?, pageToken: String?): SearchPage {
         val page = get(
-            "search", "part" to "id", "type" to "video", "q" to query, "channelId" to channelId, "maxResults" to "50",
+            "search", "part" to "id", "type" to "video", "q" to query, "channelId" to channelId, MAX_RESULTS,
             "pageToken" to pageToken,
         )
         return SearchPage(
@@ -116,7 +116,7 @@ class HttpYouTubeGateway(
 
     override suspend fun videoDetails(videoIds: List<String>): List<VideoDetails> =
         videoIds.distinct().chunked(BATCH_SIZE).flatMap { batch ->
-            get("videos", "part" to VIDEO_PARTS, "id" to batch.joinToString(","), "maxResults" to "50")
+            get("videos", "part" to VIDEO_PARTS, "id" to batch.joinToString(","), MAX_RESULTS)
                 .items()
                 .map { it.toVideoDetails() }
         }
@@ -207,6 +207,9 @@ class HttpYouTubeGateway(
 
         /** The API's most ids per call and items per page. */
         private const val BATCH_SIZE = 50
+
+        /** Asks for as many items per page as the API gives. */
+        private val MAX_RESULTS = "maxResults" to BATCH_SIZE.toString()
 
         /**
          * An ISO 8601 length such as `PT1H2M3S`, or `P1DT2H` for a long one;

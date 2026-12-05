@@ -1,14 +1,11 @@
 package com.spincyclecast.hub.queue
 
-import com.spincyclecast.hub.youtube.SearchLimitReached
 import com.spincyclecast.hub.youtube.VideoDetails
-import com.spincyclecast.hub.youtube.YouTubeSignInNeeded
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.io.IOException
 
 /**
  * One source's videos, such as a channel page or Liked, fetched a page at a
@@ -20,8 +17,8 @@ class VideoListing internal constructor(
     /** One page of the source, from [pageToken] on, with unplayable videos already hidden. */
     private val fetchPage: suspend (pageToken: String?) -> Page,
 ) {
-    private val _state = MutableStateFlow(Listing())
-    val state: StateFlow<Listing> = _state.asStateFlow()
+    private val _state = MutableStateFlow(ListingState())
+    val state: StateFlow<ListingState> = _state.asStateFlow()
 
     private var nextPageToken: String? = null
 
@@ -38,23 +35,20 @@ class VideoListing internal constructor(
         if (current.status == LoadStatus.Loading || !current.hasMore) return
         _state.value = current.copy(status = LoadStatus.Loading)
         scope.launch {
-            _state.value = try {
-                val page = fetchPage(nextPageToken)
-                nextPageToken = page.nextPageToken
-                // A playlist can hold a video twice, and search pages can overlap.
-                val seen = current.videos.map { it.videoId }.toSet()
-                Listing(
-                    videos = current.videos + page.videos.filter { it.id !in seen }.distinctBy { it.id }.map { it.toVideo() },
-                    status = LoadStatus.Loaded,
-                    hasMore = page.nextPageToken != null,
-                )
-            } catch (_: YouTubeSignInNeeded) {
-                current.copy(status = LoadStatus.NeedsSignIn)
-            } catch (_: SearchLimitReached) {
-                current.copy(status = LoadStatus.SearchLimitReached)
-            } catch (_: IOException) {
-                current.copy(status = LoadStatus.Failed)
-            }
+            _state.value = fetchOr(
+                fetch = {
+                    val page = fetchPage(nextPageToken)
+                    nextPageToken = page.nextPageToken
+                    // A playlist can hold a video twice, and search pages can overlap.
+                    val seen = current.videos.map { it.videoId }.toSet()
+                    ListingState(
+                        videos = current.videos + page.videos.filter { it.id !in seen }.distinctBy { it.id }.map { it.toVideo() },
+                        status = LoadStatus.Loaded,
+                        hasMore = page.nextPageToken != null,
+                    )
+                },
+                failed = { status -> current.copy(status = status) },
+            )
         }
     }
 
@@ -63,7 +57,7 @@ class VideoListing internal constructor(
 }
 
 /** What a [VideoListing] has loaded so far, and whether there is more to load. */
-data class Listing(
+data class ListingState(
     val videos: List<Video> = emptyList(),
     val status: LoadStatus = LoadStatus.NotLoaded,
     val hasMore: Boolean = true,

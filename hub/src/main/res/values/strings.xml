@@ -199,7 +199,8 @@
     <string name="search_youtube">Search YouTube</string>
     <string name="search_channel">Search this channel</string>
     <string name="search">Search</string>
-    <string name="search_hint">Each search uses one of YouTube\'s 100 a day.</string>
+    <string name="search_hint">Each search, and each further page of its results, uses one of YouTube\'s 100 a day.</string>
+    <string name="more_results">More results</string>
     <string name="search_limit_reached">Today\'s 100 YouTube searches are used up; they come back tomorrow.</string>
     <string name="channels_empty">No subscriptions.</string>
     <string name="playlists_empty">No playlists of your own.</string>

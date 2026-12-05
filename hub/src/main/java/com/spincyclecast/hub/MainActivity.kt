@@ -3,6 +3,7 @@ package com.spincyclecast.hub
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
+import android.telephony.TelephonyManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -41,8 +42,7 @@ class MainActivity : ComponentActivity() {
                         RideQueueViewModel(
                             (application as RideHubApplication).youTube,
                             Clock.systemDefaultZone(),
-                            // The phone's country stands in for where YouTube thinks the rider is.
-                            region = Locale.getDefault().country.ifEmpty { null },
+                            region = riderCountry(),
                         )
                     }
                 },
@@ -195,6 +195,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Where YouTube most likely thinks the rider is, for hiding region-blocked
+     * videos: the mobile network's country, else the SIM's, else the phone's
+     * locale; null when none says.
+     */
+    private fun riderCountry(): String? {
+        val telephony = getSystemService(TelephonyManager::class.java)
+        return listOfNotNull(telephony?.networkCountryIso, telephony?.simCountryIso, Locale.getDefault().country)
+            .firstOrNull { it.isNotBlank() }
+            ?.uppercase(Locale.ROOT)
     }
 }
 

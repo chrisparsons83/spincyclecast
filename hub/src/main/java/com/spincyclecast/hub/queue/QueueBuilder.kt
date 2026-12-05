@@ -4,6 +4,7 @@ import com.spincyclecast.hub.youtube.Broadcast
 import com.spincyclecast.hub.youtube.Channel
 import com.spincyclecast.hub.youtube.Playlist
 import com.spincyclecast.hub.youtube.Privacy
+import com.spincyclecast.hub.youtube.SearchLimitReached
 import com.spincyclecast.hub.youtube.VideoDetails
 import com.spincyclecast.hub.youtube.YouTubeGateway
 import com.spincyclecast.hub.youtube.YouTubeSignInNeeded
@@ -69,15 +70,23 @@ class QueueBuilder(
         if (_feed.value.status == LoadStatus.Loading) return
         _feed.value = _feed.value.copy(status = LoadStatus.Loading)
         scope.launch {
-            _feed.value = try {
-                val subscriptions = gateway.subscriptions()
-                Feed(fetchFeed(subscriptions), LoadStatus.Loaded, subscriptions.sortedBy { it.title.lowercase() })
-            } catch (_: YouTubeSignInNeeded) {
-                _feed.value.copy(status = LoadStatus.NeedsSignIn)
-            } catch (_: IOException) {
-                _feed.value.copy(status = LoadStatus.Failed)
-            }
+            _feed.value = fetchOr(
+                fetch = {
+                    val subscriptions = gateway.subscriptions()
+                    Feed(fetchFeed(subscriptions), LoadStatus.Loaded, subscriptions.sortedBy { it.title.lowercase() })
+                },
+                failed = { status -> _feed.value.copy(status = status) },
+            )
         }
+    }
+
+    /**
+     * Once the rider has signed in: the feed again, and their playlists if
+     * signing in was what stopped them loading.
+     */
+    fun onSignedIn() {
+        refreshFeed()
+        if (_ownPlaylists.value.status == LoadStatus.NeedsSignIn) refreshOwnPlaylists()
     }
 
     /**
@@ -95,18 +104,20 @@ class QueueBuilder(
         }
     }
 
+    /** Fetches the rider's own playlists unless they are already in. */
+    fun loadOwnPlaylists() {
+        if (_ownPlaylists.value.status != LoadStatus.Loaded) refreshOwnPlaylists()
+    }
+
     /** Fetches the rider's own playlists again; a no-op while already fetching. */
     fun refreshOwnPlaylists() {
         if (_ownPlaylists.value.status == LoadStatus.Loading) return
         _ownPlaylists.value = _ownPlaylists.value.copy(status = LoadStatus.Loading)
         scope.launch {
-            _ownPlaylists.value = try {
-                OwnPlaylists(gateway.ownPlaylists().sortedBy { it.title.lowercase() }, LoadStatus.Loaded)
-            } catch (_: YouTubeSignInNeeded) {
-                _ownPlaylists.value.copy(status = LoadStatus.NeedsSignIn)
-            } catch (_: IOException) {
-                _ownPlaylists.value.copy(status = LoadStatus.Failed)
-            }
+            _ownPlaylists.value = fetchOr(
+                fetch = { OwnPlaylists(gateway.ownPlaylists().sortedBy { it.title.lowercase() }, LoadStatus.Loaded) },
+                failed = { status -> _ownPlaylists.value.copy(status = status) },
+            )
         }
     }
 
@@ -247,6 +258,20 @@ enum class LoadStatus {
 
     /** The day's searches are used up; only a search can end up here. */
     SearchLimitReached,
+}
+
+/**
+ * The result of [fetch], or what [failed] makes of the status a failure
+ * leaves a source at: sign in needed, the day's searches used up, or failed.
+ */
+internal inline fun <T> fetchOr(fetch: () -> T, failed: (LoadStatus) -> T): T = try {
+    fetch()
+} catch (_: YouTubeSignInNeeded) {
+    failed(LoadStatus.NeedsSignIn)
+} catch (_: SearchLimitReached) {
+    failed(LoadStatus.SearchLimitReached)
+} catch (_: IOException) {
+    failed(LoadStatus.Failed)
 }
 
 /** A video the builder offers, from the feed or any other source. */

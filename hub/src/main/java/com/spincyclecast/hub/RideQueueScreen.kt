@@ -64,7 +64,7 @@ import com.spincyclecast.hub.queue.CoverageMeter
 import com.spincyclecast.hub.queue.Feed
 import com.spincyclecast.hub.queue.FeedFilter
 import com.spincyclecast.hub.queue.LengthFilter
-import com.spincyclecast.hub.queue.Listing
+import com.spincyclecast.hub.queue.ListingState
 import com.spincyclecast.hub.queue.LoadStatus
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.Video
@@ -139,7 +139,7 @@ fun RideQueueBuilderScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (page.results != null) listingItems(sources.listing, videoRows, onSignIn)
+                        if (page.listing != null) listingItems(sources.listing, videoRows, onSignIn, spendsSearches = true)
                     }
                     is BuilderPage.Playlist -> {
                         item(key = "playlist-header") { OpenedPageHeader(page.playlist.title, actions::back) }
@@ -151,7 +151,7 @@ fun RideQueueBuilderScreen(
                             SearchField(page.query, stringResource(R.string.search_channel), actions::searchChannel)
                             LengthFilterChips(page.length, actions::setChannelLength)
                         }
-                        listingItems(sources.listing, videoRows, onSignIn, length = page.length)
+                        listingItems(sources.listing, videoRows, onSignIn, length = page.length, spendsSearches = page.results != null)
                     }
                 }
             }
@@ -272,7 +272,7 @@ private fun LazyListScope.playlistItems(sources: BuilderSources, actions: Builde
             loadingText = stringResource(R.string.playlists_loading),
             emptyText = stringResource(R.string.playlists_empty).takeIf { playlists.playlists.isEmpty() },
             onSignIn = onSignIn,
-            onRetry = { actions.openTab(SourceTab.Playlists) },
+            onRetry = actions::refreshOwnPlaylists,
         )
     }
     items(playlists.playlists, key = { "playlist-${it.id}" }) { playlist: Playlist ->
@@ -286,14 +286,24 @@ private fun LazyListScope.playlistItems(sources: BuilderSources, actions: Builde
 
 /**
  * A listing's videos, only those of [length] when given, then its end: when
- * that scrolls into view and there's more, the next page loads.
+ * that scrolls into view and there's more, the next page loads. Search results
+ * ([spendsSearches]) wait for a tap on More results instead, as each further
+ * page is another of the day's searches.
  */
-private fun LazyListScope.listingItems(listing: Listing?, rows: VideoRows, onSignIn: () -> Unit, length: LengthFilter? = null) {
+private fun LazyListScope.listingItems(
+    listing: ListingState?,
+    rows: VideoRows,
+    onSignIn: () -> Unit,
+    length: LengthFilter? = null,
+    spendsSearches: Boolean = false,
+) {
     if (listing == null) return
     val shown = listing.videos.filter { length == null || length.matches(it.durationSeconds) }
     videoItems(shown, rows)
     item(key = "listing-end") {
-        if (listing.status == LoadStatus.Loaded && listing.hasMore) {
+        if (listing.status == LoadStatus.Loaded && listing.hasMore && spendsSearches) {
+            TextButton(onClick = rows.actions::loadMore) { Text(stringResource(R.string.more_results)) }
+        } else if (listing.status == LoadStatus.Loaded && listing.hasMore) {
             // Shown only while the end of the list is on screen, so a fresh one means the rider reached it.
             LaunchedEffect(Unit) { rows.actions.loadMore() }
             LoadingRow(stringResource(R.string.loading_videos))
@@ -437,7 +447,6 @@ private fun QueueRow(
 
 private val QUEUE_ROW_HEIGHT = 64.dp
 private const val DRAG_HANDLE = "≡"
-
 
 /**
  * A video's title over its channel and full length, as the builder and wizard
@@ -603,6 +612,7 @@ private fun RideQueueBuilderScreenPreview() {
 /** Builder actions that do nothing, for previews. */
 private object NoBuilderActions : BuilderActions {
     override fun refreshFeed() = Unit
+    override fun refreshOwnPlaylists() = Unit
     override fun setFilter(filter: FeedFilter) = Unit
     override fun openTab(tab: SourceTab) = Unit
     override fun openChannel(channelId: String, title: String) = Unit

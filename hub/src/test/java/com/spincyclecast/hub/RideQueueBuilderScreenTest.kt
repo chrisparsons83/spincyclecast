@@ -37,7 +37,7 @@ class RideQueueBuilderScreenTest {
 
     private fun daysAgo(days: Long): Instant = now - Duration.ofDays(days)
 
-    private fun showBuilder(): RideQueueViewModel {
+    private fun showBuilder(gateway: FakeYouTubeGateway = this.gateway): RideQueueViewModel {
         val viewModel = RideQueueViewModel(gateway, Clock.fixed(now, ZoneOffset.UTC), region = "US")
         viewModel.refreshFeed()
         compose.setContent {
@@ -119,5 +119,24 @@ class RideQueueBuilderScreenTest {
         tap("Add")
 
         assertEquals(listOf("liked", "listed", "found"), viewModel.queue.value.map { it.videoId })
+    }
+
+    @Test
+    fun `further search results load only when the rider asks, as each page is another search`() {
+        val small = FakeYouTubeGateway(pageSize = 2)
+        val club = small.addChannel("chess", "Chess Club")
+        for (n in 1L..3L) small.upload(club, "study-$n", daysAgo(n * 10), title = "Endgame study $n")
+        showBuilder(small)
+
+        tap("Search")
+        compose.onNode(hasSetTextAction()).performTextInput("endgame")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        assertEquals(true, listed("Endgame study 2"))
+        assertEquals(false, listed("Endgame study 3"))
+        assertEquals(99, small.searchesLeftToday)
+
+        tap("More results")
+        assertEquals(true, listed("Endgame study 3"))
+        assertEquals(98, small.searchesLeftToday)
     }
 }
