@@ -1,5 +1,6 @@
 package com.spincyclecast.hub.ride
 
+import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.storage.Pause
 import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDao
@@ -7,6 +8,8 @@ import com.spincyclecast.hub.storage.RideMode
 import com.spincyclecast.hub.storage.RideStatus
 import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.TelemetrySource
+import com.spincyclecast.hub.workout.WorkoutStep
+import com.spincyclecast.hub.workout.generateWorkout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -19,11 +22,14 @@ import java.time.Clock
  * A ride in progress: its Ride row is written when it starts, a Sample every
  * second while it runs, a Pause whenever the ride clock stops (the rider's own
  * pause, or the bike's Signal Lost auto-pause), and its summary when it ends.
+ * A Workout's steps are generated and frozen on the ride as it starts.
  */
 class RideInProgress private constructor(
     val rideId: Long,
     /** The live numbers, elapsed time, paused state and signals, for the Ride Screen. */
     val recorder: RideRecorder,
+    /** The Workout's frozen steps; none for a Free Ride. */
+    val steps: List<WorkoutStep>,
     private val rides: RideDao,
     private val wallClock: Clock,
     scope: CoroutineScope,
@@ -41,6 +47,9 @@ class RideInProgress private constructor(
             write = { rides.insert(it) },
         )
     }
+
+    /** The step readout for the second being ridden; null for a Free Ride or once the steps are done. */
+    fun stepReadout(): StepReadout? = stepReadout(steps, recorder.secondsRidden.value)
 
     /**
      * Stores the start of a pause, then stops the ride clock; the pause is
@@ -96,7 +105,42 @@ class RideInProgress private constructor(
                 Ride(startedAt = wallClock.instant(), timeZone = wallClock.zone.id, mode = RideMode.FreeRide),
             )
             val recorder = RideRecorder(source, clock, alerter)
-            return RideInProgress(rideId, recorder, rides, wallClock, scope)
+            return RideInProgress(rideId, recorder, steps = emptyList(), rides, wallClock, scope)
+        }
+
+        /**
+         * Starts recording [plan] from [source] in [scope]: generates its steps
+         * from [steadyWatts] and the plan's nudge, and saves them on the ride
+         * with the plan, the Steady Watts and [hrBand] in force.
+         */
+        suspend fun startWorkout(
+            plan: RidePlan.Workout,
+            steadyWatts: Int,
+            hrBand: HrBand,
+            source: TelemetrySource,
+            clock: MonotonicClock,
+            wallClock: Clock,
+            rides: RideDao,
+            scope: CoroutineScope,
+            alerter: RideAlerter = NoRideAlerter,
+        ): RideInProgress {
+            val steps = generateWorkout(plan.family, plan.lengthMinutes, steadyWatts, plan.nudgeWatts)
+            val rideId = rides.insertWorkout(
+                Ride(
+                    startedAt = wallClock.instant(),
+                    timeZone = wallClock.zone.id,
+                    mode = RideMode.Workout,
+                    plannedLengthSeconds = plan.lengthMinutes * 60,
+                    workoutFamily = plan.family,
+                    steadyWatts = steadyWatts,
+                    nudgeWatts = plan.nudgeWatts,
+                    hrBandLowBpm = hrBand.lowBpm,
+                    hrBandHighBpm = hrBand.highBpm,
+                ),
+                steps,
+            )
+            val recorder = RideRecorder(source, clock, alerter)
+            return RideInProgress(rideId, recorder, steps, rides, wallClock, scope)
         }
 
         /**
@@ -126,7 +170,8 @@ class RideInProgress private constructor(
                 if (now > stoppedAt) rides.insert(Pause(rideId = rideId, startedAt = stoppedAt, endedAt = now))
             }
             val recorder = RideRecorder(source, clock, alerter, startingSecond = secondsRidden)
-            return RideInProgress(rideId, recorder, rides, wallClock, scope)
+            val steps = rides.steps(rideId).map { it.toWorkoutStep() }
+            return RideInProgress(rideId, recorder, steps, rides, wallClock, scope)
         }
 
         /**
@@ -140,9 +185,9 @@ class RideInProgress private constructor(
             return saveSummary(ride, rides)
         }
 
-        /** Works out [ride]'s summary from its stored Samples and saves it, completing the ride. */
+        /** Works out [ride]'s summary from its stored Samples and steps and saves it, completing the ride. */
         private suspend fun saveSummary(ride: Ride, rides: RideDao): RideSummary {
-            val summary = rideSummary(rides.samples(ride.id))
+            val summary = rideSummary(rides.samples(ride.id), rides.steps(ride.id).map { it.toWorkoutStep() })
             rides.update(
                 ride.copy(status = RideStatus.Complete, actualLengthSeconds = summary.secondsRidden, summary = summary),
             )

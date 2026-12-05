@@ -1,0 +1,59 @@
+package com.spincyclecast.hub
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.spincyclecast.hub.settings.DefaultLengths
+import com.spincyclecast.hub.settings.HrBand
+import com.spincyclecast.hub.settings.RiderSettings
+import com.spincyclecast.hub.storage.SteadyWattsChange
+import com.spincyclecast.hub.storage.SteadyWattsChangeReason
+import com.spincyclecast.hub.workout.SteadyWattsLog
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * Steady Watts and the rider's settings, for first use, the wizard and the
+ * settings screen. Steady Watts follows the database in use, so a Sandbox has
+ * its own copy.
+ */
+class RiderSettingsViewModel(
+    private val steadyWattsLog: StateFlow<SteadyWattsLog?>,
+    private val settings: RiderSettings,
+) : ViewModel() {
+
+    /** Every Steady Watts change, newest first; null while loading, empty before first use. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val steadyWattsChanges: StateFlow<List<SteadyWattsChange>?> = steadyWattsLog
+        .flatMapLatest { log -> log?.changes ?: flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val hrBand: StateFlow<HrBand> =
+        settings.enduranceHrBand.stateIn(viewModelScope, SharingStarted.Eagerly, HrBand.Default)
+
+    val defaultLengths: StateFlow<DefaultLengths> =
+        settings.defaultLengths.stateIn(viewModelScope, SharingStarted.Eagerly, DefaultLengths())
+
+    /** The rider's first Steady Watts. */
+    fun enterSteadyWatts(watts: Int) = changeSteadyWatts(watts, SteadyWattsChangeReason.Initial)
+
+    /** The rider's own edit in settings. */
+    fun editSteadyWatts(watts: Int) = changeSteadyWatts(watts, SteadyWattsChangeReason.ManualEdit)
+
+    fun setHrBand(band: HrBand) {
+        viewModelScope.launch { settings.setEnduranceHrBand(band) }
+    }
+
+    fun setDefaultLengths(lengths: DefaultLengths) {
+        viewModelScope.launch { settings.setDefaultLengths(lengths) }
+    }
+
+    private fun changeSteadyWatts(watts: Int, reason: SteadyWattsChangeReason) {
+        val log = steadyWattsLog.value ?: return
+        viewModelScope.launch { log.change(watts, reason) }
+    }
+}

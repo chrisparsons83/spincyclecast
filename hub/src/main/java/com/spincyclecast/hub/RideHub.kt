@@ -4,13 +4,17 @@ import com.spincyclecast.hub.ride.NoRideAlerter
 import com.spincyclecast.hub.ride.ResumableRide
 import com.spincyclecast.hub.ride.RideAlerter
 import com.spincyclecast.hub.ride.RideInProgress
+import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.ride.RideSummary
 import com.spincyclecast.hub.ride.resumableRide
+import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDao
 import com.spincyclecast.hub.storage.RideStatus
+import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.TelemetrySource
+import com.spincyclecast.hub.workout.WorkoutStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +38,12 @@ sealed interface RideHubState {
         val summary: RideSummary,
         /** A false start is offered for discard; a ride the rider chose to save is not. */
         val offersDiscard: Boolean = summary.secondsRidden < SHORT_RIDE_SECONDS,
+        /** Null for a Free Ride. */
+        val workoutFamily: WorkoutFamily? = null,
+        /** The Workout's frozen steps, for the step profile; none for a Free Ride. */
+        val steps: List<WorkoutStep> = emptyList(),
+        /** The Steady Watts the steps were scaled from, nudge included; null for a Free Ride. */
+        val targetWatts: Int? = null,
     ) : RideHubState
 }
 
@@ -54,6 +64,10 @@ class RideHub(
     private val rides: RideDao,
     private val scope: CoroutineScope,
     private val alerter: RideAlerter = NoRideAlerter,
+    /** The rider's current Steady Watts; null until first entered, and a Workout needs it. */
+    private val steadyWatts: suspend () -> Int? = { null },
+    /** The Endurance HR band in force, saved on each Workout ride. */
+    private val hrBand: suspend () -> HrBand = { HrBand.Default },
 ) {
     private val _state = MutableStateFlow<RideHubState>(RideHubState.Start)
     val state: StateFlow<RideHubState> = _state.asStateFlow()
@@ -66,11 +80,24 @@ class RideHub(
         scope.launch { changing.withLock { offerInterruptedRide() } }
     }
 
-    /** Starts a Free Ride recording in [recordingScope], unless a ride is already under way. */
-    suspend fun startFreeRide(recordingScope: CoroutineScope) = changing.withLock {
+    /**
+     * Starts [plan] recording in [recordingScope], unless a ride is already
+     * under way. A Workout is scaled from the current Steady Watts, so it
+     * cannot start until the rider has entered one.
+     */
+    suspend fun startRide(plan: RidePlan, recordingScope: CoroutineScope) = changing.withLock {
         if (_state.value != RideHubState.Start) return@withLock
         if (offerInterruptedRide()) return@withLock
-        val ride = RideInProgress.startFreeRide(newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter)
+        val ride = when (plan) {
+            RidePlan.FreeRide ->
+                RideInProgress.startFreeRide(newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter)
+            is RidePlan.Workout -> {
+                val watts = steadyWatts() ?: return@withLock
+                RideInProgress.startWorkout(
+                    plan, watts, hrBand(), newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter,
+                )
+            }
+        }
         _state.value = RideHubState.Riding(ride)
     }
 
@@ -92,7 +119,7 @@ class RideHub(
     fun resume() = withRide { it.resume() }
 
     fun endRide() = withRide { ride ->
-        _state.value = RideHubState.Ended(ride.rideId, ride.end())
+        _state.value = ended(ride.rideId, ride.end())
     }
 
     /**
@@ -101,7 +128,7 @@ class RideHub(
      */
     fun endIncompleteRide(rideId: Long) = locked {
         val ride = incompleteRide(rideId) ?: return@locked
-        _state.value = RideHubState.Ended(rideId, RideInProgress.endInterrupted(ride, rides), offersDiscard = false)
+        _state.value = ended(rideId, RideInProgress.endInterrupted(ride, rides)).copy(offersDiscard = false)
     }
 
     /** Deletes a ride along with its Samples and pauses, returning to the start if it was the ride shown. */
@@ -129,6 +156,18 @@ class RideHub(
         val offer = resumableRide(ride, rides.sampleCount(ride.id), rides.pauses(ride.id))
         _state.value = RideHubState.ResumeOffer(offer)
         return true
+    }
+
+    /** The summary screen's view of the ride [rideId], which has just been summarised. */
+    private suspend fun ended(rideId: Long, summary: RideSummary): RideHubState.Ended {
+        val ride = rides.ride(rideId)
+        return RideHubState.Ended(
+            rideId = rideId,
+            summary = summary,
+            workoutFamily = ride?.workoutFamily,
+            steps = rides.steps(rideId).map { it.toWorkoutStep() },
+            targetWatts = ride?.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
+        )
     }
 
     /** The ride [rideId], if it is still Incomplete. */

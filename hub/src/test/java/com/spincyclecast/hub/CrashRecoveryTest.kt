@@ -2,6 +2,7 @@ package com.spincyclecast.hub
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.storage.RideMode
 import com.spincyclecast.hub.storage.RideStatus
@@ -73,7 +74,7 @@ class CrashRecoveryTest {
         Dispatchers.setMain(dispatcher)
         val dying = CoroutineScope(dispatcher + Job())
         val crashed = newRideHub(dying)
-        crashed.startFreeRide(dying)
+        crashed.startRide(RidePlan.FreeRide, dying)
         runCurrent()
         advanceTimeBy(ridden)
         runCurrent()
@@ -120,7 +121,7 @@ class CrashRecoveryTest {
         assertEquals(180, database.rides().samples(rideId).size)
 
         // It has to be dealt with before a new ride can start over it.
-        rideHub.startFreeRide(reopened)
+        rideHub.startRide(RidePlan.FreeRide, reopened)
         runCurrent()
         assertIs<RideHubState.ResumeOffer>(viewModel.state.value)
         assertEquals(listOf(rideId), database.rides().ridesWithStatus(RideStatus.Incomplete).map { it.id })

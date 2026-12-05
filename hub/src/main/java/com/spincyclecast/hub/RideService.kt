@@ -10,6 +10,8 @@ import android.content.pm.ServiceInfo
 import androidx.core.app.ServiceCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import com.spincyclecast.hub.ride.RidePlan
+import com.spincyclecast.hub.storage.WorkoutFamily
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -33,7 +35,7 @@ class RideService : LifecycleService() {
             if (intent?.action == ACTION_RESUME) {
                 rideHub.resumeRide(intent.getLongExtra(EXTRA_RIDE_ID, -1), recordingScope = lifecycleScope)
             } else {
-                rideHub.startFreeRide(recordingScope = lifecycleScope)
+                rideHub.startRide(intent.ridePlan(), recordingScope = lifecycleScope)
             }
             rideHub.state.first { it !is RideHubState.Riding }
             ServiceCompat.stopForeground(this@RideService, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -64,9 +66,25 @@ class RideService : LifecycleService() {
         private const val NOTIFICATION_ID = 1
         private const val ACTION_RESUME = "resume"
         private const val EXTRA_RIDE_ID = "rideId"
+        private const val EXTRA_FAMILY = "family"
+        private const val EXTRA_LENGTH_MINUTES = "lengthMinutes"
+        private const val EXTRA_NUDGE_WATTS = "nudgeWatts"
 
-        fun start(context: Context) {
-            context.startForegroundService(Intent(context, RideService::class.java))
+        /** Starts [plan] in the service. */
+        fun start(context: Context, plan: RidePlan) {
+            val intent = Intent(context, RideService::class.java)
+            if (plan is RidePlan.Workout) {
+                intent.putExtra(EXTRA_FAMILY, plan.family.name)
+                    .putExtra(EXTRA_LENGTH_MINUTES, plan.lengthMinutes)
+                    .putExtra(EXTRA_NUDGE_WATTS, plan.nudgeWatts)
+            }
+            context.startForegroundService(intent)
+        }
+
+        /** The plan [start] put on the intent; a Free Ride when it names no Workout Family. */
+        private fun Intent?.ridePlan(): RidePlan {
+            val family = this?.getStringExtra(EXTRA_FAMILY)?.let(WorkoutFamily::valueOf) ?: return RidePlan.FreeRide
+            return RidePlan.Workout(family, getIntExtra(EXTRA_LENGTH_MINUTES, 0), getIntExtra(EXTRA_NUDGE_WATTS, 0))
         }
 
         /** Picks up the interrupted ride [rideId] in the service, so it outlives the screens again. */

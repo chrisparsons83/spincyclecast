@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.spincyclecast.hub.RideHub
 import com.spincyclecast.hub.RideHubState
+import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.ride.RideSummary
 import com.spincyclecast.hub.ride.rideSummary
+import com.spincyclecast.hub.settings.MemoryRiderSettings
 import com.spincyclecast.hub.storage.Pause
 import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDatabases
@@ -283,6 +285,7 @@ class RideHubEnvironmentTest {
         val environment = RideHubEnvironment(
             databases = databases,
             settings = settings,
+            riderSettings = MemoryRiderSettings(),
             clock = TestClock(testScheduler),
             wallClock = TestWallClock(testScheduler),
             scope = this,
@@ -302,7 +305,7 @@ class RideHubEnvironmentTest {
     }
 
     private suspend fun TestScope.startFreeRide(environment: RideHubEnvironment) {
-        currentHub(environment).startFreeRide(this)
+        currentHub(environment).startRide(RidePlan.FreeRide, this)
     }
 
     private fun TestScope.endRide(environment: RideHubEnvironment) {

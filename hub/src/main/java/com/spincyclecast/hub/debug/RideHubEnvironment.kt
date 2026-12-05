@@ -5,6 +5,7 @@ import com.spincyclecast.hub.RideHubState
 import com.spincyclecast.hub.ride.NoRideAlerter
 import com.spincyclecast.hub.ride.RideAlerter
 import com.spincyclecast.hub.ride.recomputeSummaries
+import com.spincyclecast.hub.settings.RiderSettings
 import com.spincyclecast.hub.storage.RideDatabases
 import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.storage.RideMode
@@ -14,6 +15,7 @@ import com.spincyclecast.hub.telemetry.RealTelemetrySource
 import com.spincyclecast.hub.telemetry.ReplayTelemetrySource
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
 import com.spincyclecast.hub.telemetry.TelemetrySource
+import com.spincyclecast.hub.workout.SteadyWattsLog
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +57,8 @@ data class DebugState(
 class RideHubEnvironment(
     private val databases: RideDatabases,
     private val settings: DebugSettings,
+    /** The rider's settings; the Endurance HR band is saved on every Workout ride. */
+    private val riderSettings: RiderSettings,
     private val clock: MonotonicClock,
     private val wallClock: Clock,
     private val scope: CoroutineScope,
@@ -67,6 +71,14 @@ class RideHubEnvironment(
 
     /** The Ride Hub for the chosen source; null until the saved choice has loaded. */
     val rideHub: StateFlow<RideHub?> = _rideHub.asStateFlow()
+
+    private val _steadyWatts = MutableStateFlow<SteadyWattsLog?>(null)
+
+    /**
+     * The Steady Watts change log on the database in use, so a Sandbox ride
+     * scales from (and may change) the Sandbox's copy; null until opened.
+     */
+    val steadyWatts: StateFlow<SteadyWattsLog?> = _steadyWatts.asStateFlow()
 
     private val _debug = MutableStateFlow(DebugState())
 
@@ -118,7 +130,13 @@ class RideHubEnvironment(
         val choice = replayableOrSimulated(requested)
         val database = if (choice.usesSandbox) sandbox() else databases.real()
         active = database
-        _rideHub.value = RideHub(newTelemetrySource(choice), clock, wallClock, database.rides(), scope, alerter)
+        val steadyWatts = SteadyWattsLog(database.steadyWatts(), wallClock)
+        _steadyWatts.value = steadyWatts
+        _rideHub.value = RideHub(
+            newTelemetrySource(choice), clock, wallClock, database.rides(), scope, alerter,
+            steadyWatts = steadyWatts::current,
+            hrBand = { riderSettings.enduranceHrBand.first() },
+        )
         _debug.value = DebugState(choice = choice, replayRides = replayRides())
         if (persist) settings.setTelemetrySource(choice)
     }

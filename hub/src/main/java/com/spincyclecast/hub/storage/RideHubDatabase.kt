@@ -16,14 +16,19 @@ import kotlin.coroutines.CoroutineContext
  * files with this one schema. Upgrades go through migrations only, never the
  * destructive fallback; every schema version is exported to `hub/schemas`.
  */
-@Database(entities = [Ride::class, Sample::class, Pause::class], version = RideHubDatabase.VERSION)
+@Database(
+    entities = [Ride::class, Sample::class, Pause::class, RideStep::class, SteadyWattsChange::class],
+    version = RideHubDatabase.VERSION,
+)
 @TypeConverters(StorageConverters::class)
 abstract class RideHubDatabase : RoomDatabase() {
     abstract fun rides(): RideDao
 
+    abstract fun steadyWatts(): SteadyWattsDao
+
     companion object {
         /** Bump with a migration in [MIGRATIONS]; the build exports the new schema. */
-        const val VERSION = 3
+        const val VERSION = 4
 
         /** Rides became pausable: each pause is a start/end pair on its own row. */
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -50,8 +55,46 @@ abstract class RideHubDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Workouts arrived: a ride's frozen steps, the Steady Watts change log,
+         * and each step's time in band in the summary.
+         */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ride_step` (
+                        `rideId` INTEGER NOT NULL,
+                        `position` INTEGER NOT NULL,
+                        `startSecond` INTEGER NOT NULL,
+                        `endSecond` INTEGER NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `wattsLow` INTEGER NOT NULL,
+                        `wattsHigh` INTEGER NOT NULL,
+                        `cadenceLowRpm` INTEGER NOT NULL,
+                        `cadenceHighRpm` INTEGER NOT NULL,
+                        PRIMARY KEY(`rideId`, `position`),
+                        FOREIGN KEY(`rideId`) REFERENCES `ride`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `steady_watts_change` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `changedAt` INTEGER NOT NULL,
+                        `oldWatts` INTEGER,
+                        `newWatts` INTEGER NOT NULL,
+                        `reason` TEXT NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("ALTER TABLE `ride` ADD COLUMN `summary_stepSecondsInBand` TEXT")
+            }
+        }
+
         /** Migrations between schema versions, oldest first. */
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         const val REAL_FILE = "ride-hub.db"
         const val SANDBOX_FILE = "ride-hub-sandbox.db"
@@ -75,4 +118,12 @@ internal class StorageConverters {
 
     @TypeConverter
     fun toInstant(epochMillis: Long): Instant = Instant.ofEpochMilli(epochMillis)
+
+    /** Per-step numbers, comma-separated; a summary saved before Workouts existed has none. */
+    @TypeConverter
+    fun fromIntList(values: List<Int>): String = values.joinToString(",")
+
+    @TypeConverter
+    fun toIntList(text: String?): List<Int> =
+        if (text.isNullOrEmpty()) emptyList() else text.split(",").map { it.toInt() }
 }

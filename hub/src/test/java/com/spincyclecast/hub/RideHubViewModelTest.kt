@@ -2,6 +2,7 @@ package com.spincyclecast.hub
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
 import com.spincyclecast.hub.telemetry.TestClock
@@ -52,12 +53,12 @@ class RideHubViewModelTest {
             // The ride service starts the ride in its own scope.
             val viewModel = RideHubViewModel(
                 MutableStateFlow(rideHub),
-                startRideService = { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } },
+                startRideService = { plan -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope) } },
                 resumeRideService = {},
             )
             assertEquals(RideHubState.Start, viewModel.state.value)
 
-            viewModel.startFreeRide()
+            viewModel.startRide(RidePlan.FreeRide)
             runCurrent()
             val riding = assertIs<RideHubState.Riding>(viewModel.state.value)
             advanceTimeBy(5.minutes)
@@ -87,11 +88,11 @@ class RideHubViewModelTest {
             )
             val viewModel = RideHubViewModel(
                 MutableStateFlow(rideHub),
-                startRideService = { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } },
+                startRideService = { plan -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope) } },
                 resumeRideService = {},
             )
 
-            viewModel.startFreeRide()
+            viewModel.startRide(RidePlan.FreeRide)
             runCurrent()
             val riding = assertIs<RideHubState.Riding>(viewModel.state.value)
             val rideId = riding.ride.rideId
@@ -136,11 +137,11 @@ class RideHubViewModelTest {
             )
             val viewModel = RideHubViewModel(
                 MutableStateFlow(rideHub),
-                startRideService = { backgroundScope.launch { rideHub.startFreeRide(backgroundScope) } },
+                startRideService = { plan -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope) } },
                 resumeRideService = {},
             )
 
-            viewModel.startFreeRide()
+            viewModel.startRide(RidePlan.FreeRide)
             runCurrent()
             advanceTimeBy(5.minutes)
             runCurrent()

@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -22,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.spincyclecast.hub.ride.RidePlan
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,9 +37,16 @@ class MainActivity : ComponentActivity() {
                     initializer {
                         RideHubViewModel(
                             rideHub = environment.rideHub,
-                            startRideService = { RideService.start(applicationContext) },
+                            startRideService = { plan -> RideService.start(applicationContext, plan) },
                             resumeRideService = { rideId -> RideService.resume(applicationContext, rideId) },
                         )
+                    }
+                },
+            )
+            val riderViewModel: RiderSettingsViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        RiderSettingsViewModel(environment.steadyWatts, (application as RideHubApplication).riderSettings)
                     }
                 },
             )
@@ -46,16 +57,24 @@ class MainActivity : ComponentActivity() {
             )
             val state by viewModel.state.collectAsStateWithLifecycle()
             val debug by debugViewModel.state.collectAsStateWithLifecycle()
+            val steadyWattsChanges by riderViewModel.steadyWattsChanges.collectAsStateWithLifecycle()
+            val hrBand by riderViewModel.hrBand.collectAsStateWithLifecycle()
+            val defaultLengths by riderViewModel.defaultLengths.collectAsStateWithLifecycle()
             var showDebugSettings by rememberSaveable { mutableStateOf(false) }
+            var showSettings by rememberSaveable { mutableStateOf(false) }
+            // The plan waiting on the notification permission answer.
+            var pendingPlan by remember { mutableStateOf<RidePlan?>(null) }
             // The ride notification needs the permission, but a ride starts with or without it.
             val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-                viewModel.startFreeRide()
+                pendingPlan?.let(viewModel::startRide)
+                pendingPlan = null
             }
-            val startFreeRide = {
+            val startRide = { plan: RidePlan ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pendingPlan = plan
                     askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
-                    viewModel.startFreeRide()
+                    viewModel.startRide(plan)
                 }
             }
             MaterialTheme {
@@ -68,18 +87,37 @@ class MainActivity : ComponentActivity() {
                         onRecomputeAllSummaries = debugViewModel::recomputeAllSummaries,
                         onBack = { showDebugSettings = false },
                     )
+                } else if (showSettings && state == RideHubState.Start && steadyWattsChanges != null) {
+                    SettingsScreen(
+                        steadyWattsChanges = steadyWattsChanges.orEmpty(),
+                        hrBand = hrBand,
+                        defaultLengths = defaultLengths,
+                        onEditSteadyWatts = riderViewModel::editSteadyWatts,
+                        onHrBandChange = riderViewModel::setHrBand,
+                        onDefaultLengthsChange = riderViewModel::setDefaultLengths,
+                        onBack = { showSettings = false },
+                    )
                 } else {
                     when (val current = state) {
-                        null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                        null -> Loading()
+                        RideHubState.Start -> {
+                            val steadyWatts = steadyWattsChanges?.firstOrNull()?.newWatts
+                            when {
+                                steadyWattsChanges == null -> Loading()
+                                // First use: Workouts scale from Steady Watts, so it comes first.
+                                steadyWatts == null -> SteadyWattsEntryScreen(onSave = riderViewModel::enterSteadyWatts)
+                                else -> WizardScreen(
+                                    steadyWatts = steadyWatts,
+                                    defaultLengths = defaultLengths,
+                                    onStartRide = startRide,
+                                    onOpenSettings = { showSettings = true },
+                                    onOpenDebugSettings = { showDebugSettings = true },
+                                )
+                            }
                         }
-                        RideHubState.Start -> StartScreen(
-                            onStartFreeRide = startFreeRide,
-                            onOpenDebugSettings = { showDebugSettings = true },
-                        )
                         is RideHubState.ResumeOffer -> Box {
-                            // The dialog has no way past it, so the start screen behind is decoration.
-                            StartScreen(onStartFreeRide = {}, onOpenDebugSettings = {})
+                            // The dialog has no way past it, so the screen behind is blank.
+                            Surface(Modifier.fillMaxSize()) {}
                             ResumeDialog(
                                 ride = current.ride,
                                 onResume = { viewModel.resumeRide(current.ride.rideId) },
@@ -89,6 +127,7 @@ class MainActivity : ComponentActivity() {
                         }
                         is RideHubState.Riding -> RideScreen(
                             current.ride.recorder,
+                            current.ride.steps,
                             onPause = viewModel::pause,
                             onResume = viewModel::resume,
                             onEndRide = viewModel::endRide,
@@ -96,6 +135,9 @@ class MainActivity : ComponentActivity() {
                         is RideHubState.Ended -> SummaryScreen(
                             summary = current.summary,
                             offersDiscard = current.offersDiscard,
+                            workoutFamily = current.workoutFamily,
+                            steps = current.steps,
+                            targetWatts = current.targetWatts,
                             onDone = viewModel::done,
                             onDelete = { viewModel.deleteRide(current.rideId) },
                         )
@@ -103,5 +145,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun Loading() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
     }
 }
