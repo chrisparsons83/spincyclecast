@@ -1,6 +1,7 @@
 package com.spincyclecast.hub
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -164,7 +167,9 @@ private fun FamilyStep(
             description = stringResource(R.string.free_ride_description),
             selected = selected == null,
             onClick = { onSelect(null) },
-        )
+        ) {
+            FreeRideProfile(Modifier.fillMaxWidth().height(40.dp))
+        }
         for (family in WorkoutFamily.entries) {
             val length = defaultLengths.minutesFor(family)
             val shape = if (WorkoutShape.of(family).isEmpty()) null else shapeRotation.next(family, length)
@@ -192,6 +197,18 @@ private fun FamilyStep(
         }
     }
 }
+
+/** Free Ride's step profile: one flat, uncoloured bar, as it has no steps or targets. */
+@Composable
+private fun FreeRideProfile(modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.outlineVariant
+    Canvas(modifier) {
+        val height = size.height * FREE_RIDE_PROFILE_HEIGHT
+        drawRect(color = color, topLeft = Offset(0f, size.height - height), size = Size(size.width, height))
+    }
+}
+
+private const val FREE_RIDE_PROFILE_HEIGHT = 0.5f
 
 private fun familyDescription(family: WorkoutFamily) = when (family) {
     WorkoutFamily.Endurance -> R.string.endurance_description
