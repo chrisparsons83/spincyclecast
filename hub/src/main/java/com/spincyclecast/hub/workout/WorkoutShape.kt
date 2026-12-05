@@ -3,7 +3,7 @@ package com.spincyclecast.hub.workout
 import com.spincyclecast.hub.storage.WorkoutFamily
 
 /**
- * The fixed step patterns the intensity Workout Families rotate through, in
+ * The fixed step patterns every Workout Family but Endurance rotates through, in
  * rotation order within each family. Each is written for a 45-minute ride:
  * [reps] work efforts of [repSeconds], each followed by a recovery of
  * [recoverySeconds]. The generator scales them to the ride's length.

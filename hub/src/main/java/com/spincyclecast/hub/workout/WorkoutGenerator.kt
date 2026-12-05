@@ -75,8 +75,7 @@ fun generateWorkout(
         require(shape?.family == family) { "a $family Workout needs one of its own shapes, not $shape" }
     }
     val steps = StepsBuilder(steadyWatts + nudgeWatts)
-    val warmUpMinutes = if (lengthMinutes <= SHORT_RIDE_MINUTES) listOf(2, 2, 2) else listOf(3, 3, 2)
-    warmUpMinutes.zip(WARM_UP_PERCENTS).forEach { (minutes, percent) -> steps.add(minutes * 60, StepKind.WarmUp, percent) }
+    warmUpMinutes(lengthMinutes).zip(WARM_UP_PERCENTS).forEach { (minutes, percent) -> steps.add(minutes * 60, StepKind.WarmUp, percent) }
     val mainSeconds = lengthMinutes * 60 - steps.endSecond - COOL_DOWN_MINUTES * 60
     if (shape == null) {
         steps.add(mainSeconds, StepKind.EnduranceBlock, 100)
@@ -99,7 +98,10 @@ fun WorkoutShape.fitsIn(lengthMinutes: Int): Boolean =
 /** The shortest Workout length this shape fits. */
 val WorkoutShape.shortestLengthMinutes: Int get() = WORKOUT_LENGTHS_MINUTES.first { fitsIn(it) }
 
-private fun warmUpSeconds(lengthMinutes: Int) = if (lengthMinutes <= SHORT_RIDE_MINUTES) 6 * 60 else 8 * 60
+/** The warm-up's three steps, in minutes: shorter for rides of 35 minutes or less. */
+private fun warmUpMinutes(lengthMinutes: Int) = if (lengthMinutes <= SHORT_RIDE_MINUTES) listOf(2, 2, 2) else listOf(3, 3, 2)
+
+private fun warmUpSeconds(lengthMinutes: Int) = warmUpMinutes(lengthMinutes).sum() * 60
 
 /** How many reps a main set of [mainSeconds] has, and how long each is. */
 private data class Reps(val count: Int, val seconds: Int)
@@ -108,11 +110,11 @@ private data class Reps(val count: Int, val seconds: Int)
 private fun scaledReps(shape: WorkoutShape, mainSeconds: Int): Reps? {
     val scale = mainSeconds.toDouble() / MAIN_SET_SECONDS_AT_45
     val count = maxOf(MIN_REPS, (shape.reps * scale).roundToInt())
-    val quantum = if (shape.family == WorkoutFamily.Variance) 60 else 15
-    val shortest = ceil(shape.repSeconds * (1 - MAX_REP_CHANGE) / quantum).toInt() * quantum
-    val longest = floor(shape.repSeconds * (1 + MAX_REP_CHANGE) / quantum).toInt() * quantum
-    val wanted = (shape.reps * shape.repSeconds * scale / count / quantum).roundToInt() * quantum
-    val fitting = Math.floorDiv(mainSeconds / count - shape.recoverySeconds, quantum) * quantum
+    val repStepSeconds = if (shape.family == WorkoutFamily.Variance) 60 else 15
+    val shortest = ceil(shape.repSeconds * (1 - MAX_REP_CHANGE) / repStepSeconds).toInt() * repStepSeconds
+    val longest = floor(shape.repSeconds * (1 + MAX_REP_CHANGE) / repStepSeconds).toInt() * repStepSeconds
+    val wanted = (shape.reps * shape.repSeconds * scale / count / repStepSeconds).roundToInt() * repStepSeconds
+    val fitting = Math.floorDiv(mainSeconds / count - shape.recoverySeconds, repStepSeconds) * repStepSeconds
     val seconds = minOf(wanted, longest, fitting)
     return if (seconds < shortest) null else Reps(count, seconds)
 }
@@ -157,8 +159,11 @@ private class StepsBuilder(private val watts: Int) {
  */
 private fun swings(shape: WorkoutShape, seconds: Int): List<Pair<Int, Int>> {
     val (under, over) = when (shape) {
+        WorkoutShape.QuickSwings, WorkoutShape.LongSwings -> 2 to 1
         WorkoutShape.Surges -> 4 to 1
-        else -> 2 to 1
+        WorkoutShape.ShortIntervals, WorkoutShape.ClassicIntervals, WorkoutShape.LongIntervals,
+        WorkoutShape.ShortClimbs, WorkoutShape.SteadyClimbs, WorkoutShape.LongClimbs,
+        -> error("$shape is not a Variance shape")
     }
     val count = shape.repSeconds / 60 / (under + over)
     val unders = MutableList(count) { under }
@@ -176,7 +181,10 @@ private fun swings(shape: WorkoutShape, seconds: Int): List<Pair<Int, Int>> {
 private fun intervalPercent(shape: WorkoutShape) = when (shape) {
     WorkoutShape.ShortIntervals -> 150
     WorkoutShape.ClassicIntervals -> 145
-    else -> 140
+    WorkoutShape.LongIntervals -> 140
+    WorkoutShape.ShortClimbs, WorkoutShape.SteadyClimbs, WorkoutShape.LongClimbs,
+    WorkoutShape.QuickSwings, WorkoutShape.LongSwings, WorkoutShape.Surges,
+    -> error("$shape is not an Intervals shape")
 }
 
 /** [percent] of [watts] ± 5 points, rounded to whole watts. */
@@ -196,7 +204,7 @@ private const val MIN_REPS = 2
 private const val MAX_REP_CHANGE = 0.25
 
 /** The main set of the 45-minute ride every shape is written for: 45 minutes less the warm-up and cool-down. */
-private const val MAIN_SET_SECONDS_AT_45 = (45 - 8 - COOL_DOWN_MINUTES) * 60
+private val MAIN_SET_SECONDS_AT_45 = (45 - COOL_DOWN_MINUTES) * 60 - warmUpSeconds(45)
 private val WARM_UP_PERCENTS = listOf(60, 70, 85)
 private val EASY_CADENCE = CadenceBand(80, 95)
 private val INTERVALS_CADENCE = CadenceBand(90, 105)

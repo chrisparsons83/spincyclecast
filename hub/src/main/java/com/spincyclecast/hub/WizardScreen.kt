@@ -102,7 +102,7 @@ fun WizardScreen(
             )
         } else {
             val length = lengthMinutes ?: defaultLengths.minutesFor(chosen)
-            val nextShape = if (WorkoutShape.of(chosen).isEmpty()) null else shapeRotation.next(chosen, length)
+            val nextShape = shapeRotation.next(chosen, length)
             val shape = chosenShape?.takeIf { it.fitsIn(length) } ?: nextShape
             if (step == WizardStep.Shape && shape != null) {
                 ShapeStep(
@@ -172,7 +172,7 @@ private fun FamilyStep(
         }
         for (family in WorkoutFamily.entries) {
             val length = defaultLengths.minutesFor(family)
-            val shape = if (WorkoutShape.of(family).isEmpty()) null else shapeRotation.next(family, length)
+            val shape = shapeRotation.next(family, length)
             ChoiceCard(
                 title = familyName(family),
                 description = stringResource(familyDescription(family)),

@@ -70,7 +70,7 @@ class SimulatedEnduranceRideTest {
             hrBand = { HrBand(118, 128) },
         )
 
-        rideHub.startRide(RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = -20), backgroundScope)
+        rideHub.startRide(RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = -20, shape = null), backgroundScope)
         val riding = assertIs<RideHubState.Riding>(rideHub.state.value)
 
         advanceTimeBy(61.seconds)
@@ -134,7 +134,7 @@ class SimulatedEnduranceRideTest {
             steadyWatts = { null },
         )
 
-        rideHub.startRide(RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = 0), backgroundScope)
+        rideHub.startRide(RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = 0, shape = null), backgroundScope)
 
         assertEquals(RideHubState.Start, rideHub.state.value)
         assertEquals(emptyList(), database.rides().allRides())

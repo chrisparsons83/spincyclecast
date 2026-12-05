@@ -16,6 +16,6 @@ sealed interface RidePlan {
         val family: WorkoutFamily,
         val lengthMinutes: Int,
         val nudgeWatts: Int,
-        val shape: WorkoutShape? = null,
+        val shape: WorkoutShape?,
     ) : RidePlan
 }

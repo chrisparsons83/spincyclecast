@@ -117,7 +117,7 @@ class RideHub(
         _state.value = RideHubState.Riding(resumed)
     }
 
-    /** Where each intensity family's shape rotation stands, from the Workouts saved in history. */
+    /** Where each Workout Family's shape rotation stands, from the Workouts saved in history. */
     suspend fun shapeRotation(): ShapeRotation = ShapeRotation(
         WorkoutFamily.entries.mapNotNull { family -> rides.lastShape(family)?.let { family to it } }.toMap(),
     )
