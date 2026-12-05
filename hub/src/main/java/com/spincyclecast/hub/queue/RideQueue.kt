@@ -12,7 +12,7 @@ data class QueuedVideo(
     val fallbackChannel: Boolean,
 )
 
-fun FeedVideo.toQueuedVideo() = QueuedVideo(
+fun Video.toQueuedVideo() = QueuedVideo(
     videoId = videoId,
     title = title,
     channelTitle = channelTitle,

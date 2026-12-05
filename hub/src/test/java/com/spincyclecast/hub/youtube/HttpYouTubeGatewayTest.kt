@@ -9,6 +9,9 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The real gateway reads the Data API's JSON. Answers here are trimmed copies
@@ -86,6 +89,31 @@ class HttpYouTubeGatewayTest {
     }
 
     @Test
+    fun `video details read privacy and region limits, and ignore embeddable`() = runTest(dispatcher) {
+        fun video(id: String, status: String, regionRestriction: String = "") = """
+            {"id":"$id","snippet":{"title":"$id","channelId":"UCc","channelTitle":"C","publishedAt":"2026-12-04T10:00:00Z",
+              "liveBroadcastContent":"none"},"contentDetails":{"duration":"PT30M"$regionRestriction},"status":$status}"""
+        val gateway = gateway {
+            ok(
+                """{"items":[
+                ${video("public", """{"privacyStatus":"public","embeddable":false}""")},
+                ${video("unlisted", """{"privacyStatus":"unlisted"}""")},
+                ${video("private", """{"privacyStatus":"private"}""")},
+                ${video("blocked", """{"privacyStatus":"public"}""", ""","regionRestriction":{"blocked":["US","GB"]}""")},
+                ${video("allowed", """{"privacyStatus":"public"}""", ""","regionRestriction":{"allowed":["DE"]}""")}]}""",
+            )
+        }
+
+        val details = gateway.videoDetails(listOf("public", "unlisted", "private", "blocked", "allowed")).associateBy { it.id }
+
+        assertEquals(listOf(Privacy.Public, Privacy.Unlisted, Privacy.Private), listOf("public", "unlisted", "private").map { details.getValue(it).privacy })
+        assertEquals(null, details.getValue("public").regionRestriction)
+        assertEquals(RegionRestriction(blocked = setOf("US", "GB")), details.getValue("blocked").regionRestriction)
+        assertEquals(RegionRestriction(allowed = setOf("DE")), details.getValue("allowed").regionRestriction)
+        assertTrue("part=snippet%2CcontentDetails%2Cstatus" in requested.single())
+    }
+
+    @Test
     fun `video details are fetched 50 ids at a time`() = runTest(dispatcher) {
         val gateway = gateway { ok("""{"items":[]}""") }
 
@@ -113,6 +141,70 @@ class HttpYouTubeGatewayTest {
         val page = gateway { YouTubeResponse(404, notFound) }.playlistItems("UUempty")
 
         assertEquals(PlaylistPage(emptyList(), nextPageToken = null), page)
+    }
+
+    @Test
+    fun `a channel is looked up by id with its uploads playlist, and an unknown one is null`() = runTest(dispatcher) {
+        val gateway = gateway { url ->
+            if ("id=UCpuzzles" in url) {
+                ok(
+                    """{"items":[{"id":"UCpuzzles","snippet":{"title":"Puzzle Rush"},
+                        "contentDetails":{"relatedPlaylists":{"uploads":"UUpuzzles"}}}]}""",
+                )
+            } else {
+                ok("""{"items":[]}""")
+            }
+        }
+
+        assertEquals(Channel("UCpuzzles", "Puzzle Rush", "UUpuzzles"), gateway.channel("UCpuzzles"))
+        assertNull(gateway.channel("UCgone"))
+    }
+
+    @Test
+    fun `own playlists are read across pages, and Liked is the rider's liked videos with their details`() = runTest(dispatcher) {
+        val gateway = gateway { url ->
+            when {
+                "playlists" in url && "pageToken" !in url -> ok(
+                    """{"nextPageToken":"P2","items":[{"id":"PL1","snippet":{"title":"Ride favourites"},"contentDetails":{"itemCount":12}}]}""",
+                )
+                "playlists" in url -> ok("""{"items":[{"id":"PL2","snippet":{"title":"Biathlon"},"contentDetails":{"itemCount":0}}]}""")
+                "videos" in url -> ok(
+                    """{"nextPageToken":"L2","items":[
+                        {"id":"v1","snippet":{"title":"Rook endgames","channelId":"UCchess","channelTitle":"Chess Club",
+                          "publishedAt":"2026-12-04T10:00:00Z","liveBroadcastContent":"none"},
+                          "contentDetails":{"duration":"PT25M"},"status":{"privacyStatus":"public"}}]}""",
+                )
+                else -> error(url)
+            }
+        }
+
+        assertEquals(listOf(Playlist("PL1", "Ride favourites", 12), Playlist("PL2", "Biathlon", 0)), gateway.ownPlaylists())
+        val liked = gateway.likedVideos()
+        assertEquals(listOf("v1"), liked.videos.map { it.id })
+        assertEquals(1500, liked.videos.single().durationSeconds)
+        assertEquals("L2", liked.nextPageToken)
+        assertTrue(requested.any { "videos" in it && "myRating=like" in it })
+    }
+
+    @Test
+    fun `search asks for videos only, inside a channel when given one`() = runTest(dispatcher) {
+        val gateway = gateway {
+            ok("""{"nextPageToken":"S2","items":[{"id":{"kind":"youtube#video","videoId":"v1"}},{"id":{"kind":"youtube#video","videoId":"v2"}}]}""")
+        }
+
+        assertEquals(SearchPage(listOf("v1", "v2"), "S2"), gateway.search("rook endgames", channelId = "UCchess"))
+        val url = requested.single()
+        assertTrue("search?" in url && "type=video" in url && "q=rook+endgames" in url && "channelId=UCchess" in url, url)
+    }
+
+    @Test
+    fun `search's used-up allowance is told apart from other refusals`() = runTest(dispatcher) {
+        val quotaExceeded = YouTubeResponse(403, """{"error":{"code":403,"errors":[{"reason":"quotaExceeded"}]}}""")
+        val gateway = gateway { quotaExceeded }
+
+        assertFailsWith<SearchLimitReached> { gateway.search("rook") }
+        val otherFailure = assertFailsWith<IOException> { gateway.ownPlaylists() }
+        assertFalse(otherFailure is SearchLimitReached)
     }
 
     private fun ok(body: String) = YouTubeResponse(200, body)

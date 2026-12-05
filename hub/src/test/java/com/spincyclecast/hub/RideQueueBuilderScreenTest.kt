@@ -1,0 +1,123 @@
+package com.spincyclecast.hub
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spincyclecast.hub.youtube.FakeYouTubeGateway
+import org.junit.Rule
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** The builder screen as the rider uses it, with the real view model in front of a fake YouTube. */
+@RunWith(RobolectricTestRunner::class)
+class RideQueueBuilderScreenTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val now = Instant.parse("2026-12-05T18:00:00Z")
+    private val gateway = FakeYouTubeGateway()
+    private val chess = gateway.addChannel("chess", "Chess Club")
+    private val puzzles = gateway.addChannel("puzzles", "Puzzle Rush", subscribed = false)
+
+    private fun daysAgo(days: Long): Instant = now - Duration.ofDays(days)
+
+    private fun showBuilder(): RideQueueViewModel {
+        val viewModel = RideQueueViewModel(gateway, Clock.fixed(now, ZoneOffset.UTC), region = "US")
+        viewModel.refreshFeed()
+        compose.setContent {
+            val sources by viewModel.sources.collectAsStateWithLifecycle()
+            val queue by viewModel.queue.collectAsStateWithLifecycle()
+            MaterialTheme {
+                RideQueueBuilderScreen(sources, queue, rideLengthSeconds = 45 * 60, actions = viewModel, onSignIn = {}, onDone = {})
+            }
+        }
+        return viewModel
+    }
+
+    private fun scrollTo(text: String) {
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text, substring = true))
+    }
+
+    private fun tap(text: String) {
+        scrollTo(text)
+        compose.onNodeWithText(text, substring = true).performClick()
+    }
+
+    /** Whether the builder lists [text] anywhere, scrolling to find it. */
+    private fun listed(text: String): Boolean = runCatching { scrollTo(text) }.isSuccess
+
+    @Test
+    fun `tapping a feed video's channel opens its page with its older uploads, and Back returns to the feed`() {
+        gateway.upload(chess, "new", daysAgo(1), title = "Rook endgames")
+        gateway.upload(chess, "old", daysAgo(400), title = "Lecture from last year")
+        showBuilder()
+        assertEquals(false, listed("Lecture from last year"))
+
+        tap("Chess Club ·")
+        assertEquals(true, listed("Lecture from last year"))
+
+        tap("Back")
+        assertEquals(false, listed("Lecture from last year"))
+        assertEquals(true, listed("Rook endgames"))
+    }
+
+    @Test
+    fun `a channel page searches the channel and filters by length`() {
+        gateway.upload(chess, "endgames", daysAgo(500), durationSeconds = 70 * 60, title = "Endgames masterclass")
+        gateway.upload(chess, "openings", daysAgo(600), durationSeconds = 10 * 60, title = "Openings in ten minutes")
+        gateway.upload(chess, "endgame-quick", daysAgo(700), durationSeconds = 15 * 60, title = "Quick endgame tips")
+        showBuilder()
+
+        tap("Channels")
+        tap("Chess Club")
+        assertEquals(true, listed("Openings in ten minutes"))
+        tap("> 60 min")
+        assertEquals(listOf(true, false, false), listOf("Endgames masterclass", "Openings in ten minutes", "Quick endgame tips").map(::listed))
+
+        tap("> 60 min")
+        compose.onNode(hasSetTextAction()).performTextInput("endgame")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        assertEquals(listOf(true, false, true), listOf("Endgames masterclass", "Openings in ten minutes", "Quick endgame tips").map(::listed))
+    }
+
+    @Test
+    fun `videos from Liked, a playlist and search all go in the queue, and a Short never shows`() {
+        val liked = gateway.upload(puzzles, "liked", daysAgo(50), title = "Puzzle marathon")
+        gateway.like(liked)
+        gateway.upload(chess, "listed", daysAgo(80), title = "Ride favourite")
+        gateway.addPlaylist("Ride favourites", listOf("listed"))
+        gateway.upload(puzzles, "found", daysAgo(90), title = "Biathlon puzzle special")
+        gateway.upload(puzzles, "short", daysAgo(2), durationSeconds = 40, title = "Biathlon puzzle in 40 seconds")
+        val viewModel = showBuilder()
+
+        tap("Liked")
+        tap("Add")
+        tap("Playlists")
+        tap("Ride favourites")
+        tap("Add")
+        tap("Search")
+        compose.onNode(hasSetTextAction()).performTextInput("biathlon")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        assertEquals(true, listed("Biathlon puzzle special"))
+        assertEquals(false, listed("Biathlon puzzle in 40 seconds"))
+        tap("Add")
+
+        assertEquals(listOf("liked", "listed", "found"), viewModel.queue.value.map { it.videoId })
+    }
+}

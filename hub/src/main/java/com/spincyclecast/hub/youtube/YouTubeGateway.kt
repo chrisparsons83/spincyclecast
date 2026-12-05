@@ -1,5 +1,6 @@
 package com.spincyclecast.hub.youtube
 
+import java.io.IOException
 import java.time.Instant
 
 /**
@@ -14,12 +15,31 @@ interface YouTubeGateway {
     /** Every channel the rider subscribes to, with its uploads playlist. */
     suspend fun subscriptions(): List<Channel>
 
+    /** The channel [channelId], subscribed to or not; null when the API doesn't know it. */
+    suspend fun channel(channelId: String): Channel?
+
     /**
      * One page of [playlistId]'s items, newest first for a channel's uploads
      * playlist; a playlist the API can't find, as for a channel that never
      * uploaded, reads as empty.
      */
     suspend fun playlistItems(playlistId: String, pageToken: String? = null): PlaylistPage
+
+    /**
+     * The rider's own playlists. YouTube doesn't list Watch Later here, and
+     * the API can't read it.
+     */
+    suspend fun ownPlaylists(): List<Playlist>
+
+    /** One page of the videos the rider has liked, latest like first. */
+    suspend fun likedVideos(pageToken: String? = null): VideoPage
+
+    /**
+     * One page of the videos matching [query], only [channelId]'s when given.
+     * Searches draw on their own allowance of 100 a day; past it this throws
+     * [SearchLimitReached].
+     */
+    suspend fun search(query: String, channelId: String? = null, pageToken: String? = null): SearchPage
 
     /** Details of each video in [videoIds] the API still knows; any number of ids, fetched 50 at a time. */
     suspend fun videoDetails(videoIds: List<String>): List<VideoDetails>
@@ -30,6 +50,15 @@ data class Channel(val id: String, val title: String, val uploadsPlaylistId: Str
 
 /** One page of a playlist; [nextPageToken] is null on the last page. */
 data class PlaylistPage(val items: List<PlaylistItem>, val nextPageToken: String?)
+
+/** One of the rider's own YouTube playlists. */
+data class Playlist(val id: String, val title: String, val videoCount: Int)
+
+/** One page of videos with their details; [nextPageToken] is null on the last page. */
+data class VideoPage(val videos: List<VideoDetails>, val nextPageToken: String?)
+
+/** One page of search results, best match first; [nextPageToken] is null on the last page. */
+data class SearchPage(val videoIds: List<String>, val nextPageToken: String?)
 
 /** A video as a playlist lists it, before its details are fetched. */
 data class PlaylistItem(val videoId: String, val publishedAt: Instant)
@@ -43,10 +72,26 @@ data class VideoDetails(
     /** Zero for a live stream, which has no length yet. */
     val durationSeconds: Int,
     val broadcast: Broadcast,
+    val privacy: Privacy,
+    /** Where the video may be played; null when it plays everywhere. */
+    val regionRestriction: RegionRestriction?,
 )
 
 /** Whether a video is an ordinary upload, a stream live now, or a stream yet to start. */
 enum class Broadcast { None, Live, Upcoming }
+
+enum class Privacy { Public, Unlisted, Private }
+
+/**
+ * The countries a video is limited to, by ISO 3166-1 alpha-2 code: only
+ * [allowed] ones when that is set, and never [blocked] ones.
+ */
+data class RegionRestriction(val allowed: Set<String>? = null, val blocked: Set<String> = emptySet()) {
+    fun blocks(region: String): Boolean = region in blocked || (allowed != null && region !in allowed)
+}
+
+/** The day's 100 searches are used up; YouTube's other calls still work. */
+class SearchLimitReached : IOException("YouTube's searches for today are used up")
 
 /** The rider hasn't signed in to YouTube, or has withdrawn the app's access. */
 class YouTubeSignInNeeded : Exception("Sign in to YouTube")

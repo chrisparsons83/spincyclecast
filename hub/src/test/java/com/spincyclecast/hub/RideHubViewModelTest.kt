@@ -238,9 +238,9 @@ class RideHubViewModelTest {
             val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
             val rideHub = RideHub({ SimulatedTelemetrySource(script, clock) }, clock, wallClock, database.rides(), backgroundScope)
             val gateway = FakeYouTubeGateway()
-            val chess = gateway.channel("chess", "Chess Club")
+            val chess = gateway.addChannel("chess", "Chess Club")
             gateway.upload(chess, "endgames", wallClock.instant(), durationSeconds = 600, title = "Rook endgames")
-            val builder = QueueBuilder(gateway, wallClock, backgroundScope)
+            val builder = QueueBuilder(gateway, wallClock, region = null, scope = backgroundScope)
             val viewModel = RideHubViewModel(
                 MutableStateFlow(rideHub),
                 startRideService = { plan, queue -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope, queue) } },

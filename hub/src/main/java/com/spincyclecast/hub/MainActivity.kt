@@ -27,6 +27,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.spincyclecast.hub.ride.RidePlan
 import java.time.Clock
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,7 +37,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val queueViewModel: RideQueueViewModel = viewModel(
                 factory = viewModelFactory {
-                    initializer { RideQueueViewModel((application as RideHubApplication).youTube, Clock.systemDefaultZone()) }
+                    initializer {
+                        RideQueueViewModel(
+                            (application as RideHubApplication).youTube,
+                            Clock.systemDefaultZone(),
+                            // The phone's country stands in for where YouTube thinks the rider is.
+                            region = Locale.getDefault().country.ifEmpty { null },
+                        )
+                    }
                 },
             )
             val viewModel: RideHubViewModel = viewModel(
@@ -72,11 +80,10 @@ class MainActivity : ComponentActivity() {
             val shapeRotation by viewModel.shapeRotation.collectAsStateWithLifecycle()
             val weeklyPlan by viewModel.weeklyPlan.collectAsStateWithLifecycle()
             val overlaySide by riderViewModel.lastOverlaySide.collectAsStateWithLifecycle()
-            val feed by queueViewModel.feed.collectAsStateWithLifecycle()
-            val feedFilter by queueViewModel.filter.collectAsStateWithLifecycle()
+            val queueSources by queueViewModel.sources.collectAsStateWithLifecycle()
             val queue by queueViewModel.queue.collectAsStateWithLifecycle()
             val youTubeSignedIn by youTubeAccount.signedIn.collectAsStateWithLifecycle()
-            val signInToYouTube = rememberYouTubeSignIn(youTubeAccount, onSignedIn = queueViewModel::refreshFeed)
+            val signInToYouTube = rememberYouTubeSignIn(youTubeAccount, onSignedIn = queueViewModel::onSignedIn)
             var showDebugSettings by rememberSaveable { mutableStateOf(false) }
             var showSettings by rememberSaveable { mutableStateOf(false) }
             // The plan waiting on the notification permission answer.
@@ -143,16 +150,11 @@ class MainActivity : ComponentActivity() {
                                         onOpenDebugSettings = { showDebugSettings = true },
                                         queueBuilder = { rideLengthSeconds, onDone ->
                                             RideQueueBuilderScreen(
-                                                feed = feed,
-                                                filter = feedFilter,
+                                                sources = queueSources,
                                                 queue = queue,
                                                 rideLengthSeconds = rideLengthSeconds,
-                                                onFilterChange = queueViewModel::setFilter,
-                                                onAdd = queueViewModel::add,
-                                                onRemove = queueViewModel::remove,
-                                                onMove = queueViewModel::move,
+                                                actions = queueViewModel,
                                                 onSignIn = signInToYouTube,
-                                                onRetry = queueViewModel::refreshFeed,
                                                 onDone = onDone,
                                             )
                                         },

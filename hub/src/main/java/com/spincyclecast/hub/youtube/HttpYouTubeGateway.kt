@@ -3,6 +3,7 @@ package com.spincyclecast.hub.youtube
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -50,6 +51,15 @@ class HttpYouTubeGateway(
         return subscribed.mapNotNull { (id, title) -> uploads[id]?.let { Channel(id, title, it) } }
     }
 
+    override suspend fun channel(channelId: String): Channel? =
+        get("channels", "part" to "snippet,contentDetails", "id" to channelId).items().firstOrNull()?.let { item ->
+            Channel(
+                id = item.getString("id"),
+                title = item.getJSONObject("snippet").getString("title"),
+                uploadsPlaylistId = item.getJSONObject("contentDetails").getJSONObject("relatedPlaylists").getString("uploads"),
+            )
+        }
+
     override suspend fun playlistItems(playlistId: String, pageToken: String?): PlaylistPage {
         val page = try {
             get(
@@ -69,9 +79,44 @@ class HttpYouTubeGateway(
         return PlaylistPage(items, page.optStringOrNull("nextPageToken"))
     }
 
+    override suspend fun ownPlaylists(): List<Playlist> {
+        val playlists = mutableListOf<Playlist>()
+        var pageToken: String? = null
+        do {
+            val page = get("playlists", "part" to "snippet,contentDetails", "mine" to "true", "maxResults" to "50", "pageToken" to pageToken)
+            playlists += page.items().map { item ->
+                Playlist(
+                    id = item.getString("id"),
+                    title = item.getJSONObject("snippet").getString("title"),
+                    videoCount = item.getJSONObject("contentDetails").optInt("itemCount"),
+                )
+            }
+            pageToken = page.optStringOrNull("nextPageToken")
+        } while (pageToken != null)
+        return playlists
+    }
+
+    override suspend fun likedVideos(pageToken: String?): VideoPage {
+        val page = get(
+            "videos", "part" to VIDEO_PARTS, "myRating" to "like", "maxResults" to "50", "pageToken" to pageToken,
+        )
+        return VideoPage(page.items().map { it.toVideoDetails() }, page.optStringOrNull("nextPageToken"))
+    }
+
+    override suspend fun search(query: String, channelId: String?, pageToken: String?): SearchPage {
+        val page = get(
+            "search", "part" to "id", "type" to "video", "q" to query, "channelId" to channelId, "maxResults" to "50",
+            "pageToken" to pageToken,
+        )
+        return SearchPage(
+            page.items().mapNotNull { it.getJSONObject("id").optStringOrNull("videoId") },
+            page.optStringOrNull("nextPageToken"),
+        )
+    }
+
     override suspend fun videoDetails(videoIds: List<String>): List<VideoDetails> =
         videoIds.distinct().chunked(BATCH_SIZE).flatMap { batch ->
-            get("videos", "part" to "snippet,contentDetails", "id" to batch.joinToString(","), "maxResults" to "50")
+            get("videos", "part" to VIDEO_PARTS, "id" to batch.joinToString(","), "maxResults" to "50")
                 .items()
                 .map { it.toVideoDetails() }
         }
@@ -92,6 +137,8 @@ class HttpYouTubeGateway(
                 throw YouTubeSignInNeeded()
             }
             HttpURLConnection.HTTP_NOT_FOUND -> throw NotFound(resource)
+            HttpURLConnection.HTTP_FORBIDDEN if resource == "search" && response.reason() == "quotaExceeded" ->
+                throw SearchLimitReached()
             else -> throw IOException("YouTube $resource answered ${response.code}")
         }
         return try {
@@ -101,6 +148,13 @@ class HttpYouTubeGateway(
         }
     }
 
+    /** The first reason the API gave for refusing, such as `quotaExceeded`. */
+    private fun YouTubeResponse.reason(): String? = try {
+        JSONObject(body).optJSONObject("error")?.optJSONArray("errors")?.optJSONObject(0)?.optStringOrNull("reason")
+    } catch (_: JSONException) {
+        null
+    }
+
     private fun JSONObject.items(): List<JSONObject> {
         val items = optJSONArray("items") ?: return emptyList()
         return (0 until items.length()).map { items.getJSONObject(it) }
@@ -108,20 +162,34 @@ class HttpYouTubeGateway(
 
     private fun JSONObject.toVideoDetails(): VideoDetails {
         val snippet = getJSONObject("snippet")
+        val contentDetails = getJSONObject("contentDetails")
         return VideoDetails(
             id = getString("id"),
             title = snippet.getString("title"),
             channelId = snippet.getString("channelId"),
             channelTitle = snippet.getString("channelTitle"),
             publishedAt = parseInstant(snippet.getString("publishedAt")),
-            durationSeconds = parseDurationSeconds(getJSONObject("contentDetails").optString("duration")),
+            durationSeconds = parseDurationSeconds(contentDetails.optString("duration")),
             broadcast = when (snippet.optString("liveBroadcastContent")) {
                 "live" -> Broadcast.Live
                 "upcoming" -> Broadcast.Upcoming
                 else -> Broadcast.None
             },
+            privacy = when (optJSONObject("status")?.optString("privacyStatus")) {
+                "private" -> Privacy.Private
+                "unlisted" -> Privacy.Unlisted
+                else -> Privacy.Public
+            },
+            regionRestriction = contentDetails.optJSONObject("regionRestriction")?.let { restriction ->
+                RegionRestriction(
+                    allowed = restriction.optJSONArray("allowed")?.strings(),
+                    blocked = restriction.optJSONArray("blocked")?.strings().orEmpty(),
+                )
+            },
         )
     }
+
+    private fun JSONArray.strings(): Set<String> = (0 until length()).map { getString(it) }.toSet()
 
     private fun JSONObject.optStringOrNull(key: String): String? = if (has(key) && !isNull(key)) getString(key) else null
 
@@ -133,6 +201,9 @@ class HttpYouTubeGateway(
 
     companion object {
         private const val API_ROOT = "https://www.googleapis.com/youtube/v3/"
+
+        /** What a video's details are read from: title and channel, length and live status, privacy. */
+        private const val VIDEO_PARTS = "snippet,contentDetails,status"
 
         /** The API's most ids per call and items per page. */
         private const val BATCH_SIZE = 50
