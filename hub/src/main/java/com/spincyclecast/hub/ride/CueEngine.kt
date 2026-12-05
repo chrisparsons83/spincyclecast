@@ -3,7 +3,6 @@ package com.spincyclecast.hub.ride
 import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.storage.Sample
 import com.spincyclecast.hub.storage.WorkoutFamily
-import com.spincyclecast.hub.workout.CadenceBand
 import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WorkoutStep
 import kotlin.math.abs
@@ -12,8 +11,6 @@ import kotlin.math.roundToInt
 /** The step readout and what to change, from the ride's Samples and live numbers. */
 data class StepCue(
     val readout: StepReadout,
-    /** The cadence this step asks for; cadence is cued before resistance. */
-    val cadence: CadenceBand,
     /** The knob that holds this step's band at its cadence; null until the Samples support one. */
     val knobHint: KnobHint?,
     /** Seconds of this step so far whose 3-s smoothed watts were in band. */
@@ -39,7 +36,8 @@ sealed interface Change {
     data class HeartRate(override val direction: Direction, val wattsDelta: Int, val knobSteps: Int?) : Change
 }
 
-enum class Direction { Up, Down }
+/** Which way to change; [sign] is +1 for more, -1 for less. */
+enum class Direction(val sign: Int) { Up(1), Down(-1) }
 
 /**
  * The Cue engine: works out the step readout and the one cue to show from the
@@ -48,8 +46,10 @@ enum class Direction { Up, Down }
  * Cadence comes first, then the knob, so the rider fixes the easier thing
  * first. On an Endurance ride the HR band wins: once the rider is past the
  * warm-up and three minutes more, a smoothed HR outside the band's own cue
- * band asks for an HR-sized change, and while HR is out no watt-band cue is
- * shown, so the app never cues up against drift.
+ * band asks for an HR-sized change, and from then on, while the HR Strap
+ * gives a smoothed HR, no knob cue is shown either way, so the app never cues
+ * up against drift. Cadence is the family's feel, not its intensity, so it is
+ * still cued.
  */
 class CueEngine(
     private val steps: List<WorkoutStep>,
@@ -68,7 +68,6 @@ class CueEngine(
         val knobHint = knobHints.hint(step.watts, step.cadence)
         return StepCue(
             readout = StepReadout(step.kind, step.watts, step.endSecond - secondsRidden),
-            cadence = step.cadence,
             knobHint = knobHint,
             secondsInBand = secondsInBand(step, samples),
             change = change(samples, live, step, secondsRidden, knobHint),
@@ -77,14 +76,12 @@ class CueEngine(
 
     private fun change(samples: List<Sample>, live: LiveNumbers, step: WorkoutStep, secondsRidden: Int, knobHint: KnobHint?): Change? {
         heartRateChange(samples, step, secondsRidden)?.let { return it }
-        val smoothed = if (hrCueWindow(step, secondsRidden)) smoothedHr(samples, secondsRidden - 1) else null
-        // While HR is out of its cue band it owns the target: no watt-band cue
-        // may tell the rider to push, however far under the band the watts are.
-        if (smoothed?.let(::hrDirection) != null) return null
         val change = stepChange(live, step, knobHint)
-        // Once HR drives the block, the watt band never asks for more: after an
-        // HR cue eased the rider off, a knob-up would cue them back up against drift.
-        return change.takeUnless { smoothed != null && it is Change.Knob && it.direction == Direction.Up }
+        // Once smoothed HR drives the block it wins over the watt band: no knob
+        // cue either way, so a rider eased off by an HR cue is never cued back
+        // up against drift. Cadence is still cued.
+        val hrDrives = hrCueWindow(step, secondsRidden) && smoothedHr(samples, secondsRidden - 1) != null
+        return if (hrDrives) change as? Change.Cadence else change
     }
 
     /** The cadence cue first; once cadence is in band, the knob cue when the watts are out of band. */
@@ -142,7 +139,7 @@ class CueEngine(
         // Ask for the knob the target watts needs at this cadence, relative to
         // the knob the rider's own watts need: a table of their own, not a guess.
         val knobSteps = if (watts != null && cadence != null) {
-            val target = if (direction == Direction.Up) watts + HR_CUE_WATTS else watts - HR_CUE_WATTS
+            val target = watts + direction.sign * HR_CUE_WATTS
             val from = knobHints.knobFor(watts.toDouble(), cadence)
             val to = knobHints.knobFor(target.toDouble(), cadence)
             if (from != null && to != null && from != to) abs(to - from) else null
@@ -171,9 +168,10 @@ class CueEngine(
         return if (window.size >= HR_SMOOTHING_MIN_SAMPLES) window.average().roundToInt() else null
     }
 
-    /** The band the cue holds to: just inside the rider's Endurance HR band, 121–129 for the default. */
-    private val cueLowBpm = if (hrBand.highBpm - hrBand.lowBpm >= 2) hrBand.lowBpm + 1 else hrBand.lowBpm
-    private val cueHighBpm = if (hrBand.highBpm - hrBand.lowBpm >= 2) hrBand.highBpm - 1 else hrBand.highBpm
+    /** The band the cue holds to: one bpm inside each edge of the rider's Endurance HR band, 121–129 for the default. */
+    private val cueInsetBpm = if (hrBand.highBpm - hrBand.lowBpm >= 2) 1 else 0
+    private val cueLowBpm = hrBand.lowBpm + cueInsetBpm
+    private val cueHighBpm = hrBand.highBpm - cueInsetBpm
 }
 
 /** HR is averaged over about 10 s before it cues, so a single Sample never triggers one. */

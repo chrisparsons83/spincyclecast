@@ -36,7 +36,7 @@ class RideInProgress private constructor(
     /** The Workout's frozen steps; none for a Free Ride. */
     val steps: List<WorkoutStep>,
     /** The Cue engine for a Workout; null for a Free Ride, which has no targets. */
-    private val cues: CueEngine?,
+    private val cueEngine: CueEngine?,
     initialSamples: List<Sample>,
     private val rides: RideDao,
     private val wallClock: Clock,
@@ -45,7 +45,7 @@ class RideInProgress private constructor(
     /** The Samples recorded so far, so the live cue can smooth HR and count time in band. */
     private val recorded = initialSamples.toMutableList()
 
-    private val _cue = MutableStateFlow(cues?.cue(recorded, recorder.live.value, recorder.secondsRidden.value))
+    private val _cue = MutableStateFlow(cueEngine?.cue(recorded, recorder.live.value, recorder.secondsRidden.value))
 
     /** The current step's readout and cue: the phone's fallback when the TV isn't there. */
     val cue: StateFlow<StepCue?> = _cue.asStateFlow()
@@ -63,7 +63,7 @@ class RideInProgress private constructor(
             write = { sample ->
                 rides.insert(sample)
                 recorded += sample
-                _cue.value = cues?.cue(recorded, recorder.live.value, sample.secondOffset + 1)
+                _cue.value = cueEngine?.cue(recorded, recorder.live.value, sample.secondOffset + 1)
             },
         )
     }
@@ -126,7 +126,7 @@ class RideInProgress private constructor(
                 rideId = rideId,
                 recorder = recorder,
                 steps = emptyList(),
-                cues = null,
+                cueEngine = null,
                 initialSamples = emptyList(),
                 rides = rides,
                 wallClock = wallClock,
@@ -172,7 +172,7 @@ class RideInProgress private constructor(
                 rideId = rideId,
                 recorder = recorder,
                 steps = steps,
-                cues = CueEngine(steps, plan.family, hrBand, knobHints),
+                cueEngine = CueEngine(steps, plan.family, hrBand, knobHints),
                 initialSamples = emptyList(),
                 rides = rides,
                 wallClock = wallClock,
@@ -210,7 +210,7 @@ class RideInProgress private constructor(
             }
             val recorder = RideRecorder(source, clock, alerter, startingSecond = secondsRidden)
             val steps = rides.workoutSteps(rideId)
-            val cues = if (steps.isEmpty()) {
+            val cueEngine = if (steps.isEmpty()) {
                 null
             } else {
                 val band = HrBand(ride.hrBandLowBpm ?: HrBand.Default.lowBpm, ride.hrBandHighBpm ?: HrBand.Default.highBpm)
@@ -220,7 +220,7 @@ class RideInProgress private constructor(
                 rideId = rideId,
                 recorder = recorder,
                 steps = steps,
-                cues = cues,
+                cueEngine = cueEngine,
                 initialSamples = samples,
                 rides = rides,
                 wallClock = wallClock,

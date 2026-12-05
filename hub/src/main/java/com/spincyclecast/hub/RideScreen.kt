@@ -297,7 +297,6 @@ private fun RideScreenPreview() {
             steps = listOf(WorkoutStep(0, 3600, StepKind.EnduranceBlock, WattBand(133, 147), CadenceBand(80, 95))),
             cue = StepCue(
                 StepReadout(StepKind.EnduranceBlock, WattBand(133, 147), secondsLeft = 1200),
-                CadenceBand(80, 95),
                 KnobHint(knob = 38, cadenceRpm = 85),
                 secondsInBand = 240,
                 change = Change.Knob(Direction.Up, 38),

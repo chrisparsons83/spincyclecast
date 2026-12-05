@@ -20,7 +20,7 @@ data class KnobHint(val knob: Int, val cadenceRpm: Int)
  * only inverted between learned watts, never extrapolated. Until then there is
  * no hint and steps show watts only.
  */
-class KnobHintTable private constructor(private val rows: Map<Int, List<KnobCell>>) {
+class KnobHintTable private constructor(private val rows: Map<Int, List<LearnedKnob>>) {
 
     /**
      * The knob that holds [watts]'s middle at a cadence inside [cadence]:
@@ -35,9 +35,9 @@ class KnobHintTable private constructor(private val rows: Map<Int, List<KnobCell
 
     /** The knob for a single wattage at about [cadenceRpm], for translating an HR cue's watts. */
     fun knobFor(watts: Double, cadenceRpm: Double): Int? {
-        val bin = (cadenceRpm / CADENCE_BIN_RPM).roundToInt() * CADENCE_BIN_RPM
-        val near = listOf(bin) + (1..MAX_CADENCE_GAP_BINS).flatMap { listOf(bin - it * CADENCE_BIN_RPM, bin + it * CADENCE_BIN_RPM) }
-        return near.firstNotNullOfOrNull { rows[it]?.knobFor(watts) }
+        // The rider's own cadence row, else one row either side: any further and it is no longer the same cadence.
+        val bin = cadenceBin(cadenceRpm)
+        return listOf(bin, bin - CADENCE_BIN_RPM, bin + CADENCE_BIN_RPM).firstNotNullOfOrNull { rows[it]?.knobFor(watts) }
     }
 
     companion object {
@@ -46,27 +46,27 @@ class KnobHintTable private constructor(private val rows: Map<Int, List<KnobCell
 
         /** Learns the table from the rider's recorded Samples; Samples with an empty field are ignored. */
         fun learnedFrom(samples: List<Sample>): KnobHintTable {
-            val cells = mutableMapOf<Int, MutableMap<Int, Cell>>()
+            val tallies = mutableMapOf<Int, MutableMap<Int, WattsTally>>()
             for (sample in samples) {
                 val watts = sample.watts ?: continue
                 val cadenceRpm = sample.cadenceRpm ?: continue
                 val resistance = sample.resistance ?: continue
                 if (cadenceRpm <= 0 || resistance <= 0) continue
-                val bin = (cadenceRpm / CADENCE_BIN_RPM).roundToInt() * CADENCE_BIN_RPM
-                cells.getOrPut(bin) { mutableMapOf() }
-                    .getOrPut(resistance) { Cell() }
+                tallies.getOrPut(cadenceBin(cadenceRpm)) { mutableMapOf() }
+                    .getOrPut(resistance) { WattsTally() }
                     .add(watts)
             }
-            val rows = cells.mapValues { (_, byResistance) ->
+            val rows = tallies.mapValues { (_, byResistance) ->
                 byResistance.entries
                     .filter { it.value.count >= MIN_SAMPLES_PER_RESISTANCE }
-                    .map { KnobCell(it.key, it.value.mean()) }
+                    .map { LearnedKnob(it.key, it.value.mean()) }
                     .sortedBy { it.resistance }
             }.filterValues { it.size >= MIN_RESISTANCE_LEVELS }
             return KnobHintTable(rows)
         }
 
-        private class Cell {
+        /** The running mean watts of one resistance in one cadence row, while learning. */
+        private class WattsTally {
             private var sum = 0L
             var count = 0
                 private set
@@ -81,7 +81,11 @@ class KnobHintTable private constructor(private val rows: Map<Int, List<KnobCell
     }
 }
 
-private data class KnobCell(val resistance: Int, val watts: Double)
+/** One learned resistance in a cadence row and the mean watts it gave. */
+private data class LearnedKnob(val resistance: Int, val watts: Double)
+
+/** The cadence row [cadenceRpm] falls in. */
+private fun cadenceBin(cadenceRpm: Double): Int = (cadenceRpm / CADENCE_BIN_RPM).roundToInt() * CADENCE_BIN_RPM
 
 /** The cadence bins in [cadence], nearest its middle first, so the hint reads @ 85 rpm for 80–95. */
 private fun cadenceBins(cadence: CadenceBand): List<Int> {
@@ -94,7 +98,7 @@ private fun cadenceBins(cadence: CadenceBand): List<Int> {
 }
 
 /** The knob interpolated between the learned resistances for [target]; null outside the learned watts. */
-private fun List<KnobCell>.knobFor(target: Double): Int? {
+private fun List<LearnedKnob>.knobFor(target: Double): Int? {
     if (target < first().watts || target > last().watts) return null
     return zipWithNext().firstNotNullOfOrNull { (lower, upper) ->
         if (target < lower.watts || target > upper.watts) return@firstNotNullOfOrNull null
@@ -106,9 +110,6 @@ private fun List<KnobCell>.knobFor(target: Double): Int? {
 
 /** The cadence row spacing: the rider's 80–95 rpm band covers four rows. */
 private const val CADENCE_BIN_RPM = 5
-
-/** How far from the asked-for cadence a row may be before it is no longer the same cadence. */
-private const val MAX_CADENCE_GAP_BINS = 1
 
 /** One knob's worth of Samples before its mean watts is trusted. */
 private const val MIN_SAMPLES_PER_RESISTANCE = 10

@@ -184,6 +184,28 @@ class CueEngineTest {
     }
 
     @Test
+    fun `while HR drives the block, the watt band never cues the knob down either`() {
+        val change = engine(enduranceSteps).cue(
+            samples(seconds = 661, idealWatts = 230, heartRateBpm = 125),
+            LiveNumbers(watts = 230, cadenceRpm = 85.0, resistance = 45),
+            secondsRidden = 661,
+        )?.change
+
+        assertNull(change, "HR is in band, so HR wins over watts above the band")
+    }
+
+    @Test
+    fun `cadence is still cued while HR is out of band between HR cues`() {
+        val change = engine(enduranceSteps).cue(
+            samples(seconds = 600, idealWatts = 200, heartRateBpm = 150),
+            LiveNumbers(watts = 200, cadenceRpm = 70.0, resistance = 40),
+            secondsRidden = 600,
+        )?.change
+
+        assertEquals(Change.Cadence(Direction.Up, 80), change, "the HR cue has gone; cadence is still the family's feel")
+    }
+
+    @Test
     fun `HR low cues a push with knob steps, and HR in band leaves the step cues alone`() {
         val low = engine(enduranceSteps).cue(
             samples(seconds = 541, idealWatts = 170, heartRateBpm = 110),
