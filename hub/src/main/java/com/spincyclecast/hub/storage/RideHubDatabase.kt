@@ -17,7 +17,7 @@ import kotlin.coroutines.CoroutineContext
  * destructive fallback; every schema version is exported to `hub/schemas`.
  */
 @Database(
-    entities = [Ride::class, Sample::class, Pause::class, RideStep::class, SteadyWattsChange::class],
+    entities = [Ride::class, Sample::class, Pause::class, RideStep::class, SteadyWattsChange::class, RideQueueEntry::class],
     version = RideHubDatabase.VERSION,
 )
 @TypeConverters(StorageConverters::class)
@@ -28,7 +28,7 @@ abstract class RideHubDatabase : RoomDatabase() {
 
     companion object {
         /** Bump with a migration in [MIGRATIONS]; the build exports the new schema. */
-        const val VERSION = 5
+        const val VERSION = 6
 
         /** Rides became pausable: each pause is a start/end pair on its own row. */
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -109,8 +109,30 @@ abstract class RideHubDatabase : RoomDatabase() {
             }
         }
 
+        /** Ride Queues arrived: the videos each ride started with, in order. */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ride_queue_entry` (
+                        `rideId` INTEGER NOT NULL,
+                        `position` INTEGER NOT NULL,
+                        `videoId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `channelTitle` TEXT NOT NULL,
+                        `durationSeconds` INTEGER NOT NULL,
+                        `live` INTEGER NOT NULL,
+                        `fallbackChannel` INTEGER NOT NULL,
+                        PRIMARY KEY(`rideId`, `position`),
+                        FOREIGN KEY(`rideId`) REFERENCES `ride`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         /** Migrations between schema versions, oldest first. */
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
         const val REAL_FILE = "ride-hub.db"
         const val SANDBOX_FILE = "ride-hub-sandbox.db"

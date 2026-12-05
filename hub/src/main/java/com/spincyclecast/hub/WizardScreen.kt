@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +38,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.hub.queue.CoverageMeter
+import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.storage.WorkoutFamily
@@ -53,15 +56,18 @@ import com.spincyclecast.hub.workout.shortestLengthMinutes
 import com.spincyclecast.hub.workout.NUDGE_STEP_WATTS
 import com.spincyclecast.hub.workout.WORKOUT_LENGTHS_MINUTES
 import com.spincyclecast.hub.workout.generateWorkout
+import com.spincyclecast.shared.OverlaySide
 import java.time.format.TextStyle
 
 /**
  * The pre-ride wizard (portrait). Step 1 picks Free Ride or a Workout Family,
  * with the family that balances the week's 2 Endurance + 2 intensity plan
  * preselected and badged; step 2 picks one of the family's Workout Shapes, the
- * next in [shapeRotation] preselected; step 3 sets the length and nudge. Free
- * Ride and Endurance skip the shape step, and Free Ride, which has no length
- * either, starts at once. Step 4 (videos) arrives with a later ticket.
+ * next in [shapeRotation] preselected; step 3 sets the length and nudge; step
+ * 4 shows the Ride Queue against the ride's length and starts the ride. Free
+ * Ride and Endurance skip the shape step, and Free Ride, which has no length,
+ * goes straight to step 4. "Add or change videos" shows [queueBuilder] in
+ * place of the wizard, which keeps its place until the builder is done.
  */
 @Composable
 fun WizardScreen(
@@ -69,9 +75,12 @@ fun WizardScreen(
     defaultLengths: DefaultLengths,
     shapeRotation: ShapeRotation,
     weeklyPlan: WeeklyPlan,
+    queue: List<QueuedVideo>,
+    overlaySide: OverlaySide,
     onStartRide: (RidePlan) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDebugSettings: () -> Unit,
+    queueBuilder: @Composable (rideLengthSeconds: Int?, onDone: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ScreenOrientation(Orientation.Portrait)
@@ -83,10 +92,31 @@ fun WizardScreen(
     // Null until the rider changes it: the family's default length.
     var lengthMinutes by rememberSaveable { mutableStateOf<Int?>(null) }
     var nudgeWatts by rememberSaveable { mutableIntStateOf(0) }
+    var buildingQueue by rememberSaveable { mutableStateOf(false) }
+    val chosen = family
+    // A shape too long for short rides keeps the length where it fits.
+    val wantedLength = chosen?.let { lengthMinutes ?: defaultLengths.minutesFor(it) }
+    val nextShape = if (chosen != null && wantedLength != null) shapeRotation.next(chosen, wantedLength) else null
+    val shape = wantedLength?.let { length -> chosenShape?.takeIf { it.fitsIn(length) } } ?: nextShape
+    val length = wantedLength?.coerceIn(shape?.shortestLengthMinutes ?: WORKOUT_LENGTHS_MINUTES.first, WORKOUT_LENGTHS_MINUTES.last)
+    val plan = if (chosen == null || length == null) RidePlan.FreeRide else RidePlan.Workout(chosen, length, nudgeWatts, shape)
+    val rideLengthSeconds = length?.let { it * 60 }
+    if (buildingQueue) {
+        queueBuilder(rideLengthSeconds) { buildingQueue = false }
+        return
+    }
     Surface(modifier.fillMaxSize()) {
-        val chosen = family
-        if (chosen == null || step == WizardStep.Family) {
-            FamilyStep(
+        when {
+            step == WizardStep.Videos -> VideosStep(
+                title = if (chosen == null) stringResource(R.string.free_ride) else workoutName(chosen, shape),
+                queue = queue,
+                rideLengthSeconds = rideLengthSeconds,
+                overlaySide = overlaySide,
+                onChangeVideos = { buildingQueue = true },
+                onBack = { step = if (chosen == null) WizardStep.Family else WizardStep.LengthAndNudge },
+                onStart = { onStartRide(plan) },
+            )
+            chosen == null || length == null || step == WizardStep.Family -> FamilyStep(
                 selected = chosen,
                 weeklyPlan = weeklyPlan,
                 steadyWatts = steadyWatts,
@@ -100,48 +130,41 @@ fun WizardScreen(
                     family = it
                 },
                 onNext = {
-                    when {
-                        chosen == null -> onStartRide(RidePlan.FreeRide)
-                        WorkoutShape.of(chosen).isEmpty() -> step = WizardStep.LengthAndNudge
-                        else -> step = WizardStep.Shape
+                    step = when {
+                        chosen == null -> WizardStep.Videos
+                        WorkoutShape.of(chosen).isEmpty() -> WizardStep.LengthAndNudge
+                        else -> WizardStep.Shape
                     }
                 },
                 onOpenSettings = onOpenSettings,
                 onOpenDebugSettings = onOpenDebugSettings,
             )
-        } else {
-            val length = lengthMinutes ?: defaultLengths.minutesFor(chosen)
-            val nextShape = shapeRotation.next(chosen, length)
-            val shape = chosenShape?.takeIf { it.fitsIn(length) } ?: nextShape
-            if (step == WizardStep.Shape && shape != null) {
-                ShapeStep(
-                    family = chosen,
-                    selected = shape,
-                    nextInRotation = nextShape,
-                    steadyWatts = steadyWatts,
-                    lengthMinutes = length,
-                    onSelect = { chosenShape = it },
-                    onBack = { step = WizardStep.Family },
-                    onNext = { step = WizardStep.LengthAndNudge },
-                )
-            } else {
-                LengthAndNudgeStep(
-                    family = chosen,
-                    shape = shape,
-                    steadyWatts = steadyWatts,
-                    lengthMinutes = length,
-                    nudgeWatts = nudgeWatts,
-                    onLengthChange = { lengthMinutes = it },
-                    onNudgeChange = { nudgeWatts = it },
-                    onBack = { step = if (shape == null) WizardStep.Family else WizardStep.Shape },
-                    onStart = { minutes -> onStartRide(RidePlan.Workout(chosen, minutes, nudgeWatts, shape)) },
-                )
-            }
+            step == WizardStep.Shape && shape != null -> ShapeStep(
+                family = chosen,
+                selected = shape,
+                nextInRotation = nextShape,
+                steadyWatts = steadyWatts,
+                lengthMinutes = wantedLength ?: length,
+                onSelect = { chosenShape = it },
+                onBack = { step = WizardStep.Family },
+                onNext = { step = WizardStep.LengthAndNudge },
+            )
+            else -> LengthAndNudgeStep(
+                family = chosen,
+                shape = shape,
+                steadyWatts = steadyWatts,
+                lengthMinutes = length,
+                nudgeWatts = nudgeWatts,
+                onLengthChange = { lengthMinutes = it },
+                onNudgeChange = { nudgeWatts = it },
+                onBack = { step = if (shape == null) WizardStep.Family else WizardStep.Shape },
+                onNext = { step = WizardStep.Videos },
+            )
         }
     }
 }
 
-private enum class WizardStep { Family, Shape, LengthAndNudge }
+private enum class WizardStep { Family, Shape, LengthAndNudge, Videos }
 
 /**
  * Step 1: the week's Start Prompt, then Free Ride and the Workout Families,
@@ -200,10 +223,7 @@ private fun FamilyStep(
             }
         }
         Button(onClick = onNext, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-            Text(
-                stringResource(if (selected == null) R.string.start_ride else R.string.next),
-                style = MaterialTheme.typography.titleLarge,
-            )
+            Text(stringResource(R.string.next), style = MaterialTheme.typography.titleLarge)
         }
         TextButton(onClick = onOpenDebugSettings, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text(stringResource(R.string.debug_settings))
@@ -377,13 +397,11 @@ private fun LengthAndNudgeStep(
     onLengthChange: (Int) -> Unit,
     onNudgeChange: (Int) -> Unit,
     onBack: () -> Unit,
-    onStart: (lengthMinutes: Int) -> Unit,
+    onNext: () -> Unit,
 ) {
-    // A shape too long for short rides keeps the length where it fits.
     val shortest = shape?.shortestLengthMinutes ?: WORKOUT_LENGTHS_MINUTES.first
-    val length = lengthMinutes.coerceIn(shortest, WORKOUT_LENGTHS_MINUTES.last)
     val nudgedSteadyWatts = steadyWatts + nudgeWatts
-    val steps = generateWorkout(family, shape, length, steadyWatts, nudgeWatts)
+    val steps = generateWorkout(family, shape, lengthMinutes, steadyWatts, nudgeWatts)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -412,11 +430,11 @@ private fun LengthAndNudgeStep(
         }
         Stepper(
             label = stringResource(R.string.length),
-            value = stringResource(R.string.minutes, length),
-            onDecrease = { onLengthChange(length - WORKOUT_LENGTHS_MINUTES.step) },
-            onIncrease = { onLengthChange(length + WORKOUT_LENGTHS_MINUTES.step) },
-            canDecrease = length > shortest,
-            canIncrease = length < WORKOUT_LENGTHS_MINUTES.last,
+            value = stringResource(R.string.minutes, lengthMinutes),
+            onDecrease = { onLengthChange(lengthMinutes - WORKOUT_LENGTHS_MINUTES.step) },
+            onIncrease = { onLengthChange(lengthMinutes + WORKOUT_LENGTHS_MINUTES.step) },
+            canDecrease = lengthMinutes > shortest,
+            canIncrease = lengthMinutes < WORKOUT_LENGTHS_MINUTES.last,
         )
         Stepper(
             label = stringResource(R.string.nudge),
@@ -443,11 +461,83 @@ private fun LengthAndNudgeStep(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Button(onClick = { onStart(length) }, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+        Button(onClick = onNext, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+            Text(stringResource(R.string.next), style = MaterialTheme.typography.titleLarge)
+        }
+    }
+}
+
+/**
+ * Step 4: the coverage meter, the queued videos, the TV status and the side
+ * the Telemetry Overlay starts on, then Start ride last. A short queue warns
+ * but never blocks the start.
+ */
+@Composable
+private fun VideosStep(
+    title: String,
+    queue: List<QueuedVideo>,
+    rideLengthSeconds: Int?,
+    overlaySide: OverlaySide,
+    onChangeVideos: () -> Unit,
+    onBack: () -> Unit,
+    onStart: () -> Unit,
+) {
+    val meter = CoverageMeter(queue, rideLengthSeconds)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.headlineLarge)
+                Text(stringResource(R.string.videos), style = MaterialTheme.typography.titleMedium)
+            }
+            TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+        }
+        CoverageMeterView(meter)
+        if (meter.shortBySeconds > 0) {
+            Text(
+                stringResource(R.string.queue_short, formatDuration(meter.shortBySeconds)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (queue.isEmpty()) {
+            Text(
+                stringResource(R.string.queue_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        for ((index, video) in queue.withIndex()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${index + 1}", Modifier.width(32.dp), style = MaterialTheme.typography.bodyLarge)
+                VideoText(video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f))
+            }
+        }
+        OutlinedButton(onClick = onChangeVideos, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            Text(stringResource(R.string.add_or_change_videos))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The TV link arrives with the TV Companion; until then the TV is never connected.
+            AssistChip(onClick = {}, label = { Text(stringResource(R.string.tv_not_connected)) })
+            AssistChip(onClick = {}, label = { Text(stringResource(R.string.overlay_starts_on, overlaySideName(overlaySide))) })
+        }
+        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(64.dp)) {
             Text(stringResource(R.string.start_ride), style = MaterialTheme.typography.titleLarge)
         }
     }
 }
+
+@Composable
+private fun overlaySideName(side: OverlaySide): String = stringResource(
+    when (side) {
+        OverlaySide.Left -> R.string.overlay_side_left
+        OverlaySide.Right -> R.string.overlay_side_right
+        OverlaySide.Top -> R.string.overlay_side_top
+        OverlaySide.Bottom -> R.string.overlay_side_bottom
+    },
+)
 
 @Preview(widthDp = 360, heightDp = 720)
 @Composable
@@ -464,9 +554,12 @@ private fun WizardScreenPreview() {
                 daysLeft = 7,
                 possibleRides = 7,
             ),
+            queue = emptyList(),
+            overlaySide = OverlaySide.Right,
             onStartRide = {},
             onOpenSettings = {},
             onOpenDebugSettings = {},
+            queueBuilder = { _, _ -> },
         )
     }
 }

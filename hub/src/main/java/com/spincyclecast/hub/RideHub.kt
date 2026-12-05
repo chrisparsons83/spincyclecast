@@ -1,5 +1,6 @@
 package com.spincyclecast.hub
 
+import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.KnobHintTable
 import com.spincyclecast.hub.ride.NoRideAlerter
 import com.spincyclecast.hub.ride.ResumableRide
@@ -105,21 +106,28 @@ class RideHub(
     }
 
     /**
-     * Starts [plan] recording in [recordingScope], unless a ride is already
-     * under way. A Workout is scaled from the current Steady Watts, so it
-     * cannot start until the rider has entered one.
+     * Starts [plan] recording in [recordingScope] with the Ride Queue
+     * [queue], unless a ride is already under way. A Workout is scaled from
+     * the current Steady Watts, so it cannot start until the rider has
+     * entered one.
      */
-    suspend fun startRide(plan: RidePlan, recordingScope: CoroutineScope) = changing.withLock {
+    suspend fun startRide(
+        plan: RidePlan,
+        recordingScope: CoroutineScope,
+        queue: List<QueuedVideo> = emptyList(),
+    ) = changing.withLock {
         if (_state.value != RideHubState.Start) return@withLock
         if (offerInterruptedRide()) return@withLock
         val ride = when (plan) {
             RidePlan.FreeRide ->
-                RideInProgress.startFreeRide(newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter)
+                RideInProgress.startFreeRide(
+                    newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter, queue,
+                )
             is RidePlan.Workout -> {
                 val watts = steadyWatts() ?: return@withLock
                 RideInProgress.startWorkout(
                     plan, watts, hrBand(), newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter,
-                    knobHints(),
+                    knobHints(), queue,
                 )
             }
         }

@@ -95,7 +95,7 @@ class CrashRecoveryTest {
         val rideHub = newRideHub(reopened)
         val viewModel = RideHubViewModel(
             MutableStateFlow(rideHub),
-            startRideService = {},
+            startRideService = { _, _ -> },
             resumeRideService = { id -> reopened.launch { rideHub.resumeRide(id, reopened) } },
         )
         runCurrent()

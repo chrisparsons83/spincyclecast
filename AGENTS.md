@@ -6,11 +6,15 @@ Navigation for agents working in this repo.
   SDK and creates the gitignored `local.properties` a fresh worktree lacks.
 - Domain terms: `GLOSSARY.md` — use them exactly.
 - Trade-offs: `docs/adr/`.
-- Product spec: GitHub issue #26, linked from every ticket.
+- Product spec: GitHub issue #26, linked from every ticket; it runs to ~46 KB,
+  so save it to a file and search it by section (`## Implementation
+  Decisions`, `## Testing Decisions`, the data model).
 - Ride Hub: `hub/src/main/java/com/spincyclecast/hub/ride/` owns the ride
   lifecycle and recording, `workout/` the Workout generator, the Steady Watts
   change log and the Steady Watts advisor, `settings/` the rider's settings,
   `storage/` the Room schema, `telemetry/` the Telemetry Sources, `debug/` the
   Telemetry Source choice and the switch between real history and the Sandbox,
-  and the screens sit at the package root. Tests mirror the source tree.
+  `youtube/` the YouTube gateway (the only door to the Data API, faked in
+  tests) and the rider's sign-in, `queue/` the Ride Queue builder and coverage
+  meter, and the screens sit at the package root. Tests mirror the source tree.
 - Review rules that are easy to miss: `CODING_STANDARDS.md`.

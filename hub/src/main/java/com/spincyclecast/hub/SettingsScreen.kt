@@ -36,7 +36,7 @@ import java.util.Locale
 
 /**
  * Settings (portrait): Steady Watts with its change log and a manual edit, the
- * Endurance HR band, and the default ride lengths.
+ * Endurance HR band, the default ride lengths, and the YouTube sign-in.
  */
 @Composable
 fun SettingsScreen(
@@ -46,6 +46,9 @@ fun SettingsScreen(
     onEditSteadyWatts: (Int) -> Unit,
     onHrBandChange: (HrBand) -> Unit,
     onDefaultLengthsChange: (DefaultLengths) -> Unit,
+    /** Null until checked. */
+    youTubeSignedIn: Boolean?,
+    onSignInToYouTube: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -123,6 +126,23 @@ fun SettingsScreen(
                 canDecrease = defaultLengths.otherMinutes > lengths.first,
                 canIncrease = defaultLengths.otherMinutes < lengths.last,
             )
+
+            HorizontalDivider()
+            Text(stringResource(R.string.youtube), style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when (youTubeSignedIn) {
+                        true -> stringResource(R.string.youtube_signed_in)
+                        false -> stringResource(R.string.youtube_signed_out)
+                        null -> NO_VALUE
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                if (youTubeSignedIn == false) {
+                    Button(onClick = onSignInToYouTube) { Text(stringResource(R.string.youtube_sign_in)) }
+                }
+            }
         }
     }
 }
@@ -164,6 +184,8 @@ private fun SettingsScreenPreview() {
             onEditSteadyWatts = {},
             onHrBandChange = {},
             onDefaultLengthsChange = {},
+            youTubeSignedIn = true,
+            onSignInToYouTube = {},
             onBack = {},
         )
     }

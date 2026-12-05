@@ -8,6 +8,7 @@ import com.spincyclecast.hub.settings.RiderSettings
 import com.spincyclecast.hub.storage.SteadyWattsChange
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.workout.SteadyWattsLog
+import com.spincyclecast.shared.OverlaySide
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,10 @@ class RiderSettingsViewModel(
 
     val defaultLengths: StateFlow<DefaultLengths> =
         settings.defaultLengths.stateIn(viewModelScope, SharingStarted.Eagerly, DefaultLengths())
+
+    /** The side the Telemetry Overlay starts each ride on: the last side used. */
+    val lastOverlaySide: StateFlow<OverlaySide> =
+        settings.lastOverlaySide.stateIn(viewModelScope, SharingStarted.Eagerly, OverlaySide.Right)
 
     /** The rider's first Steady Watts. */
     fun enterSteadyWatts(watts: Int) = changeSteadyWatts(watts, SteadyWattsChangeReason.Initial)

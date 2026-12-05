@@ -59,12 +59,16 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.androidx.activity.compose)
     debugImplementation(libs.compose.ui.tooling)
+    // The empty activity Compose UI tests host screens in, under Robolectric.
+    debugImplementation(libs.compose.ui.test.manifest)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.service)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.room.runtime)
+    // Google AuthorizationClient: the rider signs in once for the `youtube` scope.
+    implementation(libs.play.services.auth)
     ksp(libs.room.compiler)
 
     testImplementation(libs.kotlin.test)
@@ -72,4 +76,6 @@ dependencies {
     testImplementation(libs.room.testing)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
 }
