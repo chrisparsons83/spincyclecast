@@ -122,7 +122,7 @@ class RideInProgress private constructor(
             scope: CoroutineScope,
             alerter: RideAlerter = NoRideAlerter,
         ): RideInProgress {
-            val steps = generateWorkout(plan.family, plan.lengthMinutes, steadyWatts, plan.nudgeWatts)
+            val steps = generateWorkout(plan.family, plan.shape, plan.lengthMinutes, steadyWatts, plan.nudgeWatts)
             val rideId = rides.insertWorkout(
                 Ride(
                     startedAt = wallClock.instant(),
@@ -130,6 +130,7 @@ class RideInProgress private constructor(
                     mode = RideMode.Workout,
                     plannedLengthSeconds = plan.lengthMinutes * 60,
                     workoutFamily = plan.family,
+                    workoutShape = plan.shape,
                     steadyWatts = steadyWatts,
                     nudgeWatts = plan.nudgeWatts,
                     hrBandLowBpm = hrBand.lowBpm,

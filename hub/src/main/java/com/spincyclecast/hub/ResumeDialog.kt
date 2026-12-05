@@ -69,9 +69,7 @@ fun ResumeDialog(
 @Composable
 private fun rideName(ride: ResumableRide): String = when (ride.mode) {
     RideMode.FreeRide -> stringResource(R.string.free_ride)
-    RideMode.Workout -> listOfNotNull(ride.workoutFamily?.name, ride.workoutShape)
-        .joinToString(" · ")
-        .ifEmpty { stringResource(R.string.workout) }
+    RideMode.Workout -> ride.workoutFamily?.let { workoutName(it, ride.workoutShape) } ?: stringResource(R.string.workout)
 }
 
 /** Where the ride stopped, with its date, since the app may not be opened for days. */

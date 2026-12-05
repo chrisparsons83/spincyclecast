@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.hub.workout.WorkoutStep
 
 @Dao
@@ -26,6 +27,16 @@ interface RideDao {
     /** Rides with [status], most recently started first. */
     @Query("SELECT * FROM ride WHERE status = :status ORDER BY startedAt DESC")
     suspend fun ridesWithStatus(status: RideStatus): List<Ride>
+
+    /**
+     * The shape of the last saved Workout in [family], however it ended; null
+     * when the family has never been ridden.
+     */
+    @Query(
+        "SELECT workoutShape FROM ride WHERE workoutFamily = :family AND status = :status " +
+            "AND workoutShape IS NOT NULL ORDER BY startedAt DESC LIMIT 1",
+    )
+    suspend fun lastShape(family: WorkoutFamily, status: RideStatus = RideStatus.Complete): WorkoutShape?
 
     /** Deletes a ride along with its Samples, pauses and steps. */
     @Query("DELETE FROM ride WHERE id = :id")

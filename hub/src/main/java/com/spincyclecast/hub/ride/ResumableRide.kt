@@ -4,6 +4,7 @@ import com.spincyclecast.hub.storage.Pause
 import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideMode
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.hub.workout.WorkoutShape
 import java.time.Duration
 import java.time.Instant
 
@@ -16,7 +17,7 @@ data class ResumableRide(
     val rideId: Long,
     val mode: RideMode,
     val workoutFamily: WorkoutFamily?,
-    val workoutShape: String?,
+    val workoutShape: WorkoutShape?,
     /** The rider's time zone when the ride started, as an IANA id. */
     val timeZone: String,
     /** The last moment the ride recorded; the missing time since becomes a Pause. */

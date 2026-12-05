@@ -28,6 +28,7 @@ import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.workout.CadenceBand
 import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WattBand
+import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.hub.workout.WorkoutStep
 import kotlin.math.roundToInt
 
@@ -41,6 +42,7 @@ fun SummaryScreen(
     summary: RideSummary,
     offersDiscard: Boolean,
     workoutFamily: WorkoutFamily?,
+    workoutShape: WorkoutShape?,
     steps: List<WorkoutStep>,
     nudgedSteadyWatts: Int?,
     onDone: () -> Unit,
@@ -57,7 +59,7 @@ fun SummaryScreen(
         ) {
             Text(stringResource(R.string.ride_summary), style = MaterialTheme.typography.headlineLarge)
             Text(
-                stringResource(if (workoutFamily == WorkoutFamily.Endurance) R.string.family_endurance else R.string.free_ride),
+                if (workoutFamily == null) stringResource(R.string.free_ride) else workoutName(workoutFamily, workoutShape),
                 style = MaterialTheme.typography.titleLarge,
             )
             Stat(stringResource(R.string.time), formatDuration(summary.secondsRidden))
@@ -148,6 +150,7 @@ private fun SummaryScreenPreview() {
             ),
             offersDiscard = false,
             workoutFamily = WorkoutFamily.Endurance,
+            workoutShape = null,
             steps = listOf(
                 WorkoutStep(0, 480, StepKind.WarmUp, WattBand(77, 91), CadenceBand(80, 95)),
                 WorkoutStep(480, 3300, StepKind.EnduranceBlock, WattBand(133, 147), CadenceBand(80, 95)),

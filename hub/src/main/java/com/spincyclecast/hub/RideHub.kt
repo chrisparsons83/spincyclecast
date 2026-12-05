@@ -15,6 +15,8 @@ import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.storage.workoutSteps
 import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.TelemetrySource
+import com.spincyclecast.hub.workout.ShapeRotation
+import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.hub.workout.WorkoutStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +43,8 @@ sealed interface RideHubState {
         val offersDiscard: Boolean = summary.secondsRidden < SHORT_RIDE_SECONDS,
         /** Null for a Free Ride. */
         val workoutFamily: WorkoutFamily? = null,
+        /** Null for a Free Ride and for Endurance. */
+        val workoutShape: WorkoutShape? = null,
         /** The Workout's frozen steps, for the step profile; none for a Free Ride. */
         val steps: List<WorkoutStep> = emptyList(),
         /** The Steady Watts the steps were scaled from, nudge included; null for a Free Ride. */
@@ -113,6 +117,11 @@ class RideHub(
         _state.value = RideHubState.Riding(resumed)
     }
 
+    /** Where each Workout Family's shape rotation stands, from the Workouts saved in history. */
+    suspend fun shapeRotation(): ShapeRotation = ShapeRotation(
+        WorkoutFamily.entries.mapNotNull { family -> rides.lastShape(family)?.let { family to it } }.toMap(),
+    )
+
     /** Stops the ride clock and the Samples; a no-op unless a ride is under way. */
     fun pause() = withRide { it.pause() }
 
@@ -166,6 +175,7 @@ class RideHub(
             rideId = rideId,
             summary = summary,
             workoutFamily = ride?.workoutFamily,
+            workoutShape = ride?.workoutShape,
             steps = rides.workoutSteps(rideId),
             nudgedSteadyWatts = ride?.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
         )

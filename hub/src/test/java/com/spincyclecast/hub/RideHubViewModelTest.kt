@@ -4,10 +4,12 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.storage.RideHubDatabase
+import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
 import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.telemetry.simulatedRide
+import com.spincyclecast.hub.workout.WorkoutShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -157,6 +159,36 @@ class RideHubViewModelTest {
             assertEquals(RideHubState.Start, viewModel.state.value)
             assertNull(database.rides().ride(rideId))
             assertEquals(emptyList(), database.rides().samples(rideId))
+        }
+    }
+
+    @Test
+    fun `the wizard's shape rotation is worked out from history again each time the Ride Hub is back at the start`() {
+        Dispatchers.setMain(dispatcher)
+        runTest(dispatcher) {
+            val clock = TestClock(testScheduler)
+            val script = simulatedRide { segment(60.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
+            val rideHub = RideHub(
+                { SimulatedTelemetrySource(script, clock) }, clock, TestWallClock(testScheduler), database.rides(), backgroundScope,
+                steadyWatts = { 150 },
+            )
+            val viewModel = RideHubViewModel(
+                MutableStateFlow(rideHub),
+                startRideService = { plan -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope) } },
+                resumeRideService = {},
+            )
+            runCurrent()
+            assertEquals(WorkoutShape.ShortIntervals, viewModel.shapeRotation.value?.next(WorkoutFamily.Intervals, 45))
+
+            viewModel.startRide(RidePlan.Workout(WorkoutFamily.Intervals, 45, nudgeWatts = 0, shape = WorkoutShape.ShortIntervals))
+            runCurrent()
+            advanceTimeBy(45.minutes)
+            viewModel.endRide()
+            runCurrent()
+            viewModel.done()
+            runCurrent()
+
+            assertEquals(WorkoutShape.ClassicIntervals, viewModel.shapeRotation.value?.next(WorkoutFamily.Intervals, 45))
         }
     }
 }
