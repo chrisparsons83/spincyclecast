@@ -15,10 +15,10 @@ import com.spincyclecast.hub.workout.WorkoutStep
 /**
  * A Workout's steps as blocks, each as wide as it is long and as tall as its
  * target, coloured by intensity from blue (easy) to orange and red (hard)
- * relative to the Steady Watts the ride was scaled from, [targetWatts].
+ * relative to the Steady Watts the ride was scaled from, [nudgedSteadyWatts].
  */
 @Composable
-fun StepProfile(steps: List<WorkoutStep>, targetWatts: Int, modifier: Modifier = Modifier) {
+fun StepProfile(steps: List<WorkoutStep>, nudgedSteadyWatts: Int, modifier: Modifier = Modifier) {
     val total = steps.lastOrNull()?.endSecond ?: return
     val tallest = steps.maxOf { it.watts.middle }
     Canvas(modifier) {
@@ -28,7 +28,7 @@ fun StepProfile(steps: List<WorkoutStep>, targetWatts: Int, modifier: Modifier =
             val width = size.width * step.lengthSeconds / total
             val height = size.height * (step.watts.middle / tallest).toFloat()
             drawRect(
-                color = intensityColor(step.watts.middle / targetWatts),
+                color = intensityColor(step.watts.middle / nudgedSteadyWatts),
                 topLeft = Offset(left, size.height - height),
                 size = Size((width - gap).coerceAtLeast(1f), height),
             )

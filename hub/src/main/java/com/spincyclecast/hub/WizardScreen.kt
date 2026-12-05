@@ -126,7 +126,7 @@ private fun FamilyStep(
             val length = defaultLengths.minutesFor(WorkoutFamily.Endurance)
             StepProfile(
                 generateWorkout(WorkoutFamily.Endurance, length, steadyWatts, nudgeWatts = 0),
-                targetWatts = steadyWatts,
+                nudgedSteadyWatts = steadyWatts,
                 modifier = Modifier.fillMaxWidth().height(40.dp),
             )
         }
@@ -179,7 +179,7 @@ private fun LengthAndNudgeStep(
     onStart: (lengthMinutes: Int) -> Unit,
 ) {
     val length = lengthMinutes.coerceIn(WORKOUT_LENGTHS_MINUTES.first, WORKOUT_LENGTHS_MINUTES.last)
-    val target = steadyWatts + nudgeWatts
+    val nudgedSteadyWatts = steadyWatts + nudgeWatts
     val steps = generateWorkout(family, length, steadyWatts, nudgeWatts)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -193,7 +193,7 @@ private fun LengthAndNudgeStep(
             )
             TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
         }
-        StepProfile(steps, targetWatts = target, modifier = Modifier.fillMaxWidth().height(160.dp))
+        StepProfile(steps, nudgedSteadyWatts = nudgedSteadyWatts, modifier = Modifier.fillMaxWidth().height(160.dp))
         for (step in steps) {
             Row(Modifier.fillMaxWidth()) {
                 Text(stepName(step.kind), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -229,7 +229,7 @@ private fun LengthAndNudgeStep(
             if (nudgeWatts == 0) {
                 stringResource(R.string.steady_watts_value, steadyWatts)
             } else {
-                stringResource(R.string.steady_watts_nudged, steadyWatts, target)
+                stringResource(R.string.steady_watts_nudged, steadyWatts, nudgedSteadyWatts)
             },
             style = MaterialTheme.typography.bodyLarge,
         )

@@ -42,7 +42,7 @@ fun SummaryScreen(
     offersDiscard: Boolean,
     workoutFamily: WorkoutFamily?,
     steps: List<WorkoutStep>,
-    targetWatts: Int?,
+    nudgedSteadyWatts: Int?,
     onDone: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -81,8 +81,8 @@ fun SummaryScreen(
                 "${summary.averageHeartRateBpm.rounded()} · ${summary.maxHeartRateBpm ?: NO_VALUE} bpm",
             )
             Stat(stringResource(R.string.cadence_avg), "${summary.averageCadenceRpm.rounded()} rpm")
-            if (steps.isNotEmpty() && targetWatts != null) {
-                StepProfile(steps, targetWatts, Modifier.fillMaxWidth().height(96.dp))
+            if (steps.isNotEmpty() && nudgedSteadyWatts != null) {
+                StepProfile(steps, nudgedSteadyWatts, Modifier.fillMaxWidth().height(96.dp))
                 Text(stringResource(R.string.time_in_band), style = MaterialTheme.typography.titleMedium)
                 steps.forEachIndexed { index, step ->
                     val inBand = summary.stepSecondsInBand.getOrNull(index) ?: 0
@@ -153,7 +153,7 @@ private fun SummaryScreenPreview() {
                 WorkoutStep(480, 3300, StepKind.EnduranceBlock, WattBand(133, 147), CadenceBand(80, 95)),
                 WorkoutStep(3300, 3600, StepKind.CoolDown, WattBand(77, 91), CadenceBand(80, 95)),
             ),
-            targetWatts = 140,
+            nudgedSteadyWatts = 140,
             onDone = {},
             onDelete = {},
         )

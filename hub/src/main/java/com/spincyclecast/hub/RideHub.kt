@@ -43,7 +43,7 @@ sealed interface RideHubState {
         /** The Workout's frozen steps, for the step profile; none for a Free Ride. */
         val steps: List<WorkoutStep> = emptyList(),
         /** The Steady Watts the steps were scaled from, nudge included; null for a Free Ride. */
-        val targetWatts: Int? = null,
+        val nudgedSteadyWatts: Int? = null,
     ) : RideHubState
 }
 
@@ -166,7 +166,7 @@ class RideHub(
             summary = summary,
             workoutFamily = ride?.workoutFamily,
             steps = rides.steps(rideId).map { it.toWorkoutStep() },
-            targetWatts = ride?.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
+            nudgedSteadyWatts = ride?.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
         )
     }
 

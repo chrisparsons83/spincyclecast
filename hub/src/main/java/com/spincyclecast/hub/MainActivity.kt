@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
                             offersDiscard = current.offersDiscard,
                             workoutFamily = current.workoutFamily,
                             steps = current.steps,
-                            targetWatts = current.targetWatts,
+                            nudgedSteadyWatts = current.nudgedSteadyWatts,
                             onDone = viewModel::done,
                             onDelete = { viewModel.deleteRide(current.rideId) },
                         )
