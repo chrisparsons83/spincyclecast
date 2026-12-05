@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -35,20 +36,28 @@ import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.workout.MAX_NUDGE_WATTS
+import com.spincyclecast.hub.workout.ShapeRotation
+import com.spincyclecast.hub.workout.StepKind
+import com.spincyclecast.hub.workout.WorkoutShape
+import com.spincyclecast.hub.workout.WorkoutStep
+import com.spincyclecast.hub.workout.fitsIn
+import com.spincyclecast.hub.workout.shortestLengthMinutes
 import com.spincyclecast.hub.workout.NUDGE_STEP_WATTS
 import com.spincyclecast.hub.workout.WORKOUT_LENGTHS_MINUTES
 import com.spincyclecast.hub.workout.generateWorkout
 
 /**
  * The pre-ride wizard (portrait). Step 1 picks Free Ride or a Workout Family;
- * Free Ride and Endurance skip the shape step, so Endurance goes on to step 3
- * (length and nudge) and Free Ride, which has neither, starts at once. Other
- * families and step 4 (videos) arrive with later tickets.
+ * step 2 picks one of the family's Workout Shapes, the next in [shapeRotation]
+ * preselected; step 3 sets the length and nudge. Free Ride and Endurance skip
+ * the shape step, and Free Ride, which has no length either, starts at once.
+ * Step 4 (videos) arrives with a later ticket.
  */
 @Composable
 fun WizardScreen(
     steadyWatts: Int,
     defaultLengths: DefaultLengths,
+    shapeRotation: ShapeRotation,
     onStartRide: (RidePlan) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDebugSettings: () -> Unit,
@@ -57,43 +66,82 @@ fun WizardScreen(
     ScreenOrientation(Orientation.Portrait)
     // Null is Free Ride.
     var family by rememberSaveable { mutableStateOf<WorkoutFamily?>(WorkoutFamily.Endurance) }
-    var onLengthStep by rememberSaveable { mutableStateOf(false) }
+    var step by rememberSaveable { mutableStateOf(WizardStep.Family) }
+    // Null until the rider swaps: the next shape in the family's rotation.
+    var chosenShape by rememberSaveable { mutableStateOf<WorkoutShape?>(null) }
     // Null until the rider changes it: the family's default length.
     var lengthMinutes by rememberSaveable { mutableStateOf<Int?>(null) }
     var nudgeWatts by rememberSaveable { mutableIntStateOf(0) }
     Surface(modifier.fillMaxSize()) {
         val chosen = family
-        if (onLengthStep && chosen != null) {
-            LengthAndNudgeStep(
-                family = chosen,
-                steadyWatts = steadyWatts,
-                lengthMinutes = lengthMinutes ?: defaultLengths.minutesFor(chosen),
-                nudgeWatts = nudgeWatts,
-                onLengthChange = { lengthMinutes = it },
-                onNudgeChange = { nudgeWatts = it },
-                onBack = { onLengthStep = false },
-                onStart = { length -> onStartRide(RidePlan.Workout(chosen, length, nudgeWatts)) },
-            )
-        } else {
+        if (chosen == null || step == WizardStep.Family) {
             FamilyStep(
                 selected = chosen,
                 steadyWatts = steadyWatts,
                 defaultLengths = defaultLengths,
-                onSelect = { family = it },
-                onNext = { if (chosen == null) onStartRide(RidePlan.FreeRide) else onLengthStep = true },
+                shapeRotation = shapeRotation,
+                onSelect = {
+                    if (it != family) {
+                        chosenShape = null
+                        lengthMinutes = null
+                    }
+                    family = it
+                },
+                onNext = {
+                    when {
+                        chosen == null -> onStartRide(RidePlan.FreeRide)
+                        WorkoutShape.of(chosen).isEmpty() -> step = WizardStep.LengthAndNudge
+                        else -> step = WizardStep.Shape
+                    }
+                },
                 onOpenSettings = onOpenSettings,
                 onOpenDebugSettings = onOpenDebugSettings,
             )
+        } else {
+            val length = lengthMinutes ?: defaultLengths.minutesFor(chosen)
+            val nextShape = if (WorkoutShape.of(chosen).isEmpty()) null else shapeRotation.next(chosen, length)
+            val shape = chosenShape?.takeIf { it.fitsIn(length) } ?: nextShape
+            if (step == WizardStep.Shape && shape != null) {
+                ShapeStep(
+                    family = chosen,
+                    selected = shape,
+                    nextInRotation = nextShape,
+                    steadyWatts = steadyWatts,
+                    lengthMinutes = length,
+                    onSelect = { chosenShape = it },
+                    onBack = { step = WizardStep.Family },
+                    onNext = { step = WizardStep.LengthAndNudge },
+                )
+            } else {
+                LengthAndNudgeStep(
+                    family = chosen,
+                    shape = shape,
+                    steadyWatts = steadyWatts,
+                    lengthMinutes = length,
+                    nudgeWatts = nudgeWatts,
+                    onLengthChange = { lengthMinutes = it },
+                    onNudgeChange = { nudgeWatts = it },
+                    onBack = { step = if (shape == null) WizardStep.Family else WizardStep.Shape },
+                    onStart = { minutes -> onStartRide(RidePlan.Workout(chosen, minutes, nudgeWatts, shape)) },
+                )
+            }
         }
     }
 }
 
-/** Step 1: Free Ride and the Workout Families on offer, each with a small step profile. */
+private enum class WizardStep { Family, Shape, LengthAndNudge }
+
+/**
+ * Step 1: Free Ride and the Workout Families, each with a small step profile:
+ * a family with shapes shows the next one in its rotation, at the family's
+ * default length.
+ */
 @Composable
 private fun FamilyStep(
     selected: WorkoutFamily?,
     steadyWatts: Int,
     defaultLengths: DefaultLengths,
+    shapeRotation: ShapeRotation,
     onSelect: (WorkoutFamily?) -> Unit,
     onNext: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -111,24 +159,27 @@ private fun FamilyStep(
             )
             TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings)) }
         }
-        FamilyCard(
+        ChoiceCard(
             title = stringResource(R.string.free_ride),
             description = stringResource(R.string.free_ride_description),
             selected = selected == null,
             onClick = { onSelect(null) },
         )
-        FamilyCard(
-            title = stringResource(R.string.family_endurance),
-            description = stringResource(R.string.endurance_description),
-            selected = selected == WorkoutFamily.Endurance,
-            onClick = { onSelect(WorkoutFamily.Endurance) },
-        ) {
-            val length = defaultLengths.minutesFor(WorkoutFamily.Endurance)
-            StepProfile(
-                generateWorkout(WorkoutFamily.Endurance, length, steadyWatts, nudgeWatts = 0),
-                nudgedSteadyWatts = steadyWatts,
-                modifier = Modifier.fillMaxWidth().height(40.dp),
-            )
+        for (family in WorkoutFamily.entries) {
+            val length = defaultLengths.minutesFor(family)
+            val shape = if (WorkoutShape.of(family).isEmpty()) null else shapeRotation.next(family, length)
+            ChoiceCard(
+                title = familyName(family),
+                description = stringResource(familyDescription(family)),
+                selected = selected == family,
+                onClick = { onSelect(family) },
+            ) {
+                StepProfile(
+                    generateWorkout(family, shape, length, steadyWatts, nudgeWatts = 0),
+                    nudgedSteadyWatts = steadyWatts,
+                    modifier = Modifier.fillMaxWidth().height(40.dp),
+                )
+            }
         }
         Button(onClick = onNext, modifier = Modifier.fillMaxWidth().height(64.dp)) {
             Text(
@@ -142,26 +193,109 @@ private fun FamilyStep(
     }
 }
 
+private fun familyDescription(family: WorkoutFamily) = when (family) {
+    WorkoutFamily.Endurance -> R.string.endurance_description
+    WorkoutFamily.Intervals -> R.string.intervals_description
+    WorkoutFamily.Hills -> R.string.hills_description
+    WorkoutFamily.Variance -> R.string.variance_description
+}
+
+/**
+ * Step 2: the family's three shapes as profile cards at the ride's length,
+ * coloured by intensity. The next in rotation is badged; a shape too long for
+ * the ride is greyed out with the reason and can't be picked.
+ */
 @Composable
-private fun FamilyCard(
+private fun ShapeStep(
+    family: WorkoutFamily,
+    selected: WorkoutShape,
+    nextInRotation: WorkoutShape?,
+    steadyWatts: Int,
+    lengthMinutes: Int,
+    onSelect: (WorkoutShape) -> Unit,
+    onBack: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(familyName(family), style = MaterialTheme.typography.headlineLarge)
+                Text(stringResource(R.string.choose_a_shape), style = MaterialTheme.typography.titleMedium)
+            }
+            TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+        }
+        for (shape in WorkoutShape.of(family)) {
+            val fits = shape.fitsIn(lengthMinutes)
+            if (fits) {
+                val steps = generateWorkout(family, shape, lengthMinutes, steadyWatts, nudgeWatts = 0)
+                ChoiceCard(
+                    title = shapeName(shape),
+                    description = repsDescription(steps),
+                    selected = shape == selected,
+                    onClick = { onSelect(shape) },
+                    badge = if (shape == nextInRotation) stringResource(R.string.next_in_rotation) else null,
+                ) {
+                    StepProfile(steps, nudgedSteadyWatts = steadyWatts, modifier = Modifier.fillMaxWidth().height(56.dp))
+                }
+            } else {
+                ChoiceCard(
+                    title = shapeName(shape),
+                    description = stringResource(R.string.shape_too_long, shape.shortestLengthMinutes),
+                    selected = false,
+                    onClick = null,
+                )
+            }
+        }
+        Button(onClick = onNext, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+            Text(stringResource(R.string.next), style = MaterialTheme.typography.titleLarge)
+        }
+    }
+}
+
+/** A shape's main set as the rider reads it, such as "8 × 1:00 · 2:00 recovery", from its generated [steps]. */
+@Composable
+private fun repsDescription(steps: List<WorkoutStep>): String {
+    val reps = steps.filter { it.kind == StepKind.Recovery }
+    val firstRep = steps.dropWhile { it.kind == StepKind.WarmUp }.takeWhile { it.kind != StepKind.Recovery }
+    return stringResource(
+        R.string.shape_reps,
+        reps.size,
+        formatDuration(firstRep.sumOf { it.lengthSeconds }),
+        formatDuration(reps.first().lengthSeconds),
+    )
+}
+
+/** A choice card; with no [onClick] it is greyed out and can't be picked. */
+@Composable
+private fun ChoiceCard(
     title: String,
     description: String,
     selected: Boolean,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
+    badge: String? = null,
     profile: @Composable () -> Unit = {},
 ) {
     OutlinedCard(
-        onClick = onClick,
+        onClick = onClick ?: {},
+        enabled = onClick != null,
         border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().alpha(if (onClick == null) DISABLED_ALPHA else 1f),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                if (badge != null) AssistChip(onClick = {}, label = { Text(badge) })
+            }
             Text(description, style = MaterialTheme.typography.bodyMedium)
             profile()
         }
     }
 }
+
+private const val DISABLED_ALPHA = 0.38f
 
 /**
  * Step 3: a large preview of the Workout, its length and the Steady Watts
@@ -170,6 +304,7 @@ private fun FamilyCard(
 @Composable
 private fun LengthAndNudgeStep(
     family: WorkoutFamily,
+    shape: WorkoutShape?,
     steadyWatts: Int,
     lengthMinutes: Int,
     nudgeWatts: Int,
@@ -178,16 +313,18 @@ private fun LengthAndNudgeStep(
     onBack: () -> Unit,
     onStart: (lengthMinutes: Int) -> Unit,
 ) {
-    val length = lengthMinutes.coerceIn(WORKOUT_LENGTHS_MINUTES.first, WORKOUT_LENGTHS_MINUTES.last)
+    // A shape too long for short rides keeps the length where it fits.
+    val shortest = shape?.shortestLengthMinutes ?: WORKOUT_LENGTHS_MINUTES.first
+    val length = lengthMinutes.coerceIn(shortest, WORKOUT_LENGTHS_MINUTES.last)
     val nudgedSteadyWatts = steadyWatts + nudgeWatts
-    val steps = generateWorkout(family, length, steadyWatts, nudgeWatts)
+    val steps = generateWorkout(family, shape, length, steadyWatts, nudgeWatts)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(R.string.family_endurance),
+                workoutName(family, shape),
                 style = MaterialTheme.typography.headlineLarge,
                 modifier = Modifier.weight(1f),
             )
@@ -212,7 +349,7 @@ private fun LengthAndNudgeStep(
             value = stringResource(R.string.minutes, length),
             onDecrease = { onLengthChange(length - WORKOUT_LENGTHS_MINUTES.step) },
             onIncrease = { onLengthChange(length + WORKOUT_LENGTHS_MINUTES.step) },
-            canDecrease = length > WORKOUT_LENGTHS_MINUTES.first,
+            canDecrease = length > shortest,
             canIncrease = length < WORKOUT_LENGTHS_MINUTES.last,
         )
         Stepper(
@@ -253,6 +390,7 @@ private fun WizardScreenPreview() {
         WizardScreen(
             steadyWatts = 140,
             defaultLengths = DefaultLengths(),
+            shapeRotation = ShapeRotation(emptyMap()),
             onStartRide = {},
             onOpenSettings = {},
             onOpenDebugSettings = {},

@@ -1,7 +1,10 @@
 package com.spincyclecast.hub.workout
 
 import com.spincyclecast.hub.storage.WorkoutFamily
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /** A step's power target, in whole watts; the rider aims to hold between [low] and [high]. */
 data class WattBand(val low: Int, val high: Int) {
@@ -11,7 +14,7 @@ data class WattBand(val low: Int, val high: Int) {
 data class CadenceBand(val lowRpm: Int, val highRpm: Int)
 
 /** What a step is for, which also names it on the Ride Screen. */
-enum class StepKind { WarmUp, EnduranceBlock, CoolDown }
+enum class StepKind { WarmUp, EnduranceBlock, Interval, Climb, Under, Over, Recovery, SteadyBlock, CoolDown }
 
 /**
  * One timed step of a Workout, frozen when the ride starts so later tuning of
@@ -39,30 +42,141 @@ const val NUDGE_STEP_WATTS = 5
 /**
  * Generates a Workout's steps from Steady Watts: a pure function, so the same
  * plan always gives the same steps. Every target scales from the nudged Steady
- * Watts; the nudge is this ride's only.
+ * Watts; the nudge is this ride's only. Endurance has no [shape]; every other
+ * family needs one of its own, and it must fit the length (see [fitsIn]).
  *
  * Each step's watt band is its percentage of the nudged Steady Watts ± 5
- * points (the Endurance block is 95–105%). Endurance is a warm-up of 8 minutes
- * at 60/70/85% (3/3/2 min; 2/2/2 for rides of 35 minutes or less), one steady
- * block, and a 5-minute cool-down at 60%, so minutes 10–25 always fall inside
- * the block at every length from 30 to 60 minutes.
+ * points. Every Workout warms up for 8 minutes at 60/70/85% (3/3/2 min; 2/2/2
+ * for rides of 35 minutes or less) and cools down for 5 minutes at 60%.
+ *
+ * Endurance holds one block at 95–105% between them, so minutes 10–25 always
+ * fall inside the block at every length from 30 to 60 minutes.
+ *
+ * A shape's main set is its reps, each followed by a recovery at 70%, scaled
+ * from the 45-minute ride it is written for: total work time scales with the
+ * main set's time, the rep count rounds to the nearest whole number (at least
+ * 2), then each rep stretches or shrinks by up to 25% in 15-second steps
+ * (whole minutes for Variance) towards that work time, never past the main
+ * set. Watts never change with length. Whole minutes left over become a
+ * steady block at 100% before the cool-down; the seconds left over lengthen
+ * the last recovery.
  */
-fun generateWorkout(family: WorkoutFamily, lengthMinutes: Int, steadyWatts: Int, nudgeWatts: Int): List<WorkoutStep> {
-    require(family == WorkoutFamily.Endurance) { "$family Workouts are not generated yet" }
+fun generateWorkout(
+    family: WorkoutFamily,
+    shape: WorkoutShape?,
+    lengthMinutes: Int,
+    steadyWatts: Int,
+    nudgeWatts: Int,
+): List<WorkoutStep> {
     require(lengthMinutes in WORKOUT_LENGTHS_MINUTES) { "a Workout is 30–60 minutes in 5-minute steps, not $lengthMinutes" }
-    val watts = steadyWatts + nudgeWatts
-    val cadence = ENDURANCE_CADENCE
-    val warmUpMinutes = if (lengthMinutes <= SHORT_RIDE_MINUTES) listOf(2, 2, 2) else listOf(3, 3, 2)
-
-    val steps = mutableListOf<WorkoutStep>()
-    fun add(minutes: Int, kind: StepKind, percent: Int) {
-        val start = steps.lastOrNull()?.endSecond ?: 0
-        steps += WorkoutStep(start, start + minutes * 60, kind, band(watts, percent), cadence)
+    if (family == WorkoutFamily.Endurance) {
+        require(shape == null) { "Endurance has no Workout Shapes, not $shape" }
+    } else {
+        require(shape?.family == family) { "a $family Workout needs one of its own shapes, not $shape" }
     }
-    warmUpMinutes.zip(WARM_UP_PERCENTS).forEach { (minutes, percent) -> add(minutes, StepKind.WarmUp, percent) }
-    add(lengthMinutes - warmUpMinutes.sum() - COOL_DOWN_MINUTES, StepKind.EnduranceBlock, 100)
-    add(COOL_DOWN_MINUTES, StepKind.CoolDown, COOL_DOWN_PERCENT)
-    return steps
+    val steps = StepsBuilder(steadyWatts + nudgeWatts)
+    val warmUpMinutes = if (lengthMinutes <= SHORT_RIDE_MINUTES) listOf(2, 2, 2) else listOf(3, 3, 2)
+    warmUpMinutes.zip(WARM_UP_PERCENTS).forEach { (minutes, percent) -> steps.add(minutes * 60, StepKind.WarmUp, percent) }
+    val mainSeconds = lengthMinutes * 60 - steps.endSecond - COOL_DOWN_MINUTES * 60
+    if (shape == null) {
+        steps.add(mainSeconds, StepKind.EnduranceBlock, 100)
+    } else {
+        val reps = requireNotNull(scaledReps(shape, mainSeconds)) { "$shape doesn't fit a $lengthMinutes-minute ride" }
+        steps.mainSet(shape, reps, mainSeconds)
+    }
+    steps.add(COOL_DOWN_MINUTES * 60, StepKind.CoolDown, COOL_DOWN_PERCENT)
+    return steps.steps
+}
+
+/**
+ * Whether this shape fits a ride of [lengthMinutes]: its reps, at their
+ * shortest, and their recoveries must fit the main set. Long Climbs and Long
+ * Swings don't fit rides of 35 minutes or less.
+ */
+fun WorkoutShape.fitsIn(lengthMinutes: Int): Boolean =
+    scaledReps(this, lengthMinutes * 60 - warmUpSeconds(lengthMinutes) - COOL_DOWN_MINUTES * 60) != null
+
+/** The shortest Workout length this shape fits. */
+val WorkoutShape.shortestLengthMinutes: Int get() = WORKOUT_LENGTHS_MINUTES.first { fitsIn(it) }
+
+private fun warmUpSeconds(lengthMinutes: Int) = if (lengthMinutes <= SHORT_RIDE_MINUTES) 6 * 60 else 8 * 60
+
+/** How many reps a main set of [mainSeconds] has, and how long each is. */
+private data class Reps(val count: Int, val seconds: Int)
+
+/** [shape]'s reps scaled to a main set of [mainSeconds]; null when they can't fit. */
+private fun scaledReps(shape: WorkoutShape, mainSeconds: Int): Reps? {
+    val scale = mainSeconds.toDouble() / MAIN_SET_SECONDS_AT_45
+    val count = maxOf(MIN_REPS, (shape.reps * scale).roundToInt())
+    val quantum = if (shape.family == WorkoutFamily.Variance) 60 else 15
+    val shortest = ceil(shape.repSeconds * (1 - MAX_REP_CHANGE) / quantum).toInt() * quantum
+    val longest = floor(shape.repSeconds * (1 + MAX_REP_CHANGE) / quantum).toInt() * quantum
+    val wanted = (shape.reps * shape.repSeconds * scale / count / quantum).roundToInt() * quantum
+    val fitting = Math.floorDiv(mainSeconds / count - shape.recoverySeconds, quantum) * quantum
+    val seconds = minOf(wanted, longest, fitting)
+    return if (seconds < shortest) null else Reps(count, seconds)
+}
+
+private class StepsBuilder(private val watts: Int) {
+    val steps = mutableListOf<WorkoutStep>()
+    val endSecond: Int get() = steps.lastOrNull()?.endSecond ?: 0
+
+    fun add(seconds: Int, kind: StepKind, percent: Int, cadence: CadenceBand = EASY_CADENCE) {
+        steps += WorkoutStep(endSecond, endSecond + seconds, kind, band(watts, percent), cadence)
+    }
+
+    fun mainSet(shape: WorkoutShape, reps: Reps, mainSeconds: Int) {
+        val leftover = mainSeconds - reps.count * (reps.seconds + shape.recoverySeconds)
+        repeat(reps.count) { rep ->
+            addRep(shape, reps.seconds)
+            val lastRep = rep == reps.count - 1
+            add(shape.recoverySeconds + if (lastRep) leftover % 60 else 0, StepKind.Recovery, RECOVERY_PERCENT)
+        }
+        if (leftover >= 60) add(leftover / 60 * 60, StepKind.SteadyBlock, 100)
+    }
+
+    private fun addRep(shape: WorkoutShape, seconds: Int) {
+        when (shape.family) {
+            WorkoutFamily.Intervals -> add(seconds, StepKind.Interval, intervalPercent(shape), INTERVALS_CADENCE)
+            // Three equal rising stairs; a rep is a whole number of 15-second steps, so they share it exactly.
+            WorkoutFamily.Hills -> CLIMB_PERCENTS.forEach { add(seconds / CLIMB_PERCENTS.size, StepKind.Climb, it, HILLS_CADENCE) }
+            WorkoutFamily.Variance -> swings(shape, seconds).forEach { (under, overMinutes) ->
+                add(under * 60, StepKind.Under, UNDER_PERCENT)
+                add(overMinutes * 60, StepKind.Over, OVER_PERCENT)
+            }
+            WorkoutFamily.Endurance -> error("Endurance has no reps")
+        }
+    }
+}
+
+/**
+ * A Variance rep of [seconds] as its swings, each as minutes under then over.
+ * The 45-minute rep's swings repeat its pattern; a rep stretched or shrunk
+ * gains or loses whole minutes under, one swing at a time from the first, so
+ * every swing still ends over.
+ */
+private fun swings(shape: WorkoutShape, seconds: Int): List<Pair<Int, Int>> {
+    val (under, over) = when (shape) {
+        WorkoutShape.Surges -> 4 to 1
+        else -> 2 to 1
+    }
+    val count = shape.repSeconds / 60 / (under + over)
+    val unders = MutableList(count) { under }
+    var change = seconds / 60 - shape.repSeconds / 60
+    var swing = 0
+    while (change != 0) {
+        val step = change.sign
+        unders[swing % count] += step
+        change -= step
+        swing++
+    }
+    return unders.map { it to over }
+}
+
+private fun intervalPercent(shape: WorkoutShape) = when (shape) {
+    WorkoutShape.ShortIntervals -> 150
+    WorkoutShape.ClassicIntervals -> 145
+    else -> 140
 }
 
 /** [percent] of [watts] ± 5 points, rounded to whole watts. */
@@ -74,6 +188,17 @@ private fun band(watts: Int, percent: Int) = WattBand(
 private const val SHORT_RIDE_MINUTES = 35
 private const val COOL_DOWN_MINUTES = 5
 private const val COOL_DOWN_PERCENT = 60
+private const val RECOVERY_PERCENT = 70
+private const val UNDER_PERCENT = 110
+private const val OVER_PERCENT = 135
 private const val BAND_HALF_WIDTH_PERCENT = 5
+private const val MIN_REPS = 2
+private const val MAX_REP_CHANGE = 0.25
+
+/** The main set of the 45-minute ride every shape is written for: 45 minutes less the warm-up and cool-down. */
+private const val MAIN_SET_SECONDS_AT_45 = (45 - 8 - COOL_DOWN_MINUTES) * 60
 private val WARM_UP_PERCENTS = listOf(60, 70, 85)
-private val ENDURANCE_CADENCE = CadenceBand(80, 95)
+private val EASY_CADENCE = CadenceBand(80, 95)
+private val INTERVALS_CADENCE = CadenceBand(90, 105)
+private val HILLS_CADENCE = CadenceBand(60, 75)
+private val CLIMB_PERCENTS = listOf(120, 125, 130)

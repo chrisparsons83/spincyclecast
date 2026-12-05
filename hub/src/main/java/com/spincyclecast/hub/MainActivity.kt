@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
             val steadyWattsChanges by riderViewModel.steadyWattsChanges.collectAsStateWithLifecycle()
             val hrBand by riderViewModel.hrBand.collectAsStateWithLifecycle()
             val defaultLengths by riderViewModel.defaultLengths.collectAsStateWithLifecycle()
+            val shapeRotation by viewModel.shapeRotation.collectAsStateWithLifecycle()
             var showDebugSettings by rememberSaveable { mutableStateOf(false) }
             var showSettings by rememberSaveable { mutableStateOf(false) }
             // The plan waiting on the notification permission answer.
@@ -102,13 +103,15 @@ class MainActivity : ComponentActivity() {
                         null -> Loading()
                         RideHubState.Start -> {
                             val steadyWatts = steadyWattsChanges?.firstOrNull()?.newWatts
+                            val rotation = shapeRotation
                             when {
-                                steadyWattsChanges == null -> Loading()
+                                steadyWattsChanges == null || rotation == null -> Loading()
                                 // First use: Workouts scale from Steady Watts, so it comes first.
                                 steadyWatts == null -> SteadyWattsEntryScreen(onSave = riderViewModel::enterSteadyWatts)
                                 else -> WizardScreen(
                                     steadyWatts = steadyWatts,
                                     defaultLengths = defaultLengths,
+                                    shapeRotation = rotation,
                                     onStartRide = startRide,
                                     onOpenSettings = { showSettings = true },
                                     onOpenDebugSettings = { showDebugSettings = true },
@@ -136,6 +139,7 @@ class MainActivity : ComponentActivity() {
                             summary = current.summary,
                             offersDiscard = current.offersDiscard,
                             workoutFamily = current.workoutFamily,
+                            workoutShape = current.workoutShape,
                             steps = current.steps,
                             nudgedSteadyWatts = current.nudgedSteadyWatts,
                             onDone = viewModel::done,

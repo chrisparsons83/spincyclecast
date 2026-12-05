@@ -12,6 +12,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.hub.workout.WorkoutShape
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -69,6 +70,7 @@ class RideService : LifecycleService() {
         private const val EXTRA_FAMILY = "family"
         private const val EXTRA_LENGTH_MINUTES = "lengthMinutes"
         private const val EXTRA_NUDGE_WATTS = "nudgeWatts"
+        private const val EXTRA_SHAPE = "shape"
 
         /** Starts [plan] in the service. */
         fun start(context: Context, plan: RidePlan) {
@@ -77,6 +79,7 @@ class RideService : LifecycleService() {
                 intent.putExtra(EXTRA_FAMILY, plan.family.name)
                     .putExtra(EXTRA_LENGTH_MINUTES, plan.lengthMinutes)
                     .putExtra(EXTRA_NUDGE_WATTS, plan.nudgeWatts)
+                    .putExtra(EXTRA_SHAPE, plan.shape?.name)
             }
             context.startForegroundService(intent)
         }
@@ -84,7 +87,12 @@ class RideService : LifecycleService() {
         /** The plan [start] put on the intent; a Free Ride when it names no Workout Family. */
         private fun Intent?.ridePlan(): RidePlan {
             val family = this?.getStringExtra(EXTRA_FAMILY)?.let(WorkoutFamily::valueOf) ?: return RidePlan.FreeRide
-            return RidePlan.Workout(family, getIntExtra(EXTRA_LENGTH_MINUTES, 0), getIntExtra(EXTRA_NUDGE_WATTS, 0))
+            return RidePlan.Workout(
+                family,
+                getIntExtra(EXTRA_LENGTH_MINUTES, 0),
+                getIntExtra(EXTRA_NUDGE_WATTS, 0),
+                getStringExtra(EXTRA_SHAPE)?.let(WorkoutShape::valueOf),
+            )
         }
 
         /** Picks up the interrupted ride [rideId] in the service, so it outlives the screens again. */

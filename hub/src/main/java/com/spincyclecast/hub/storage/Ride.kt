@@ -4,6 +4,7 @@ import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.spincyclecast.hub.ride.RideSummary
+import com.spincyclecast.hub.workout.WorkoutShape
 import java.time.Instant
 
 /**
@@ -26,7 +27,8 @@ data class Ride(
     /** Seconds ridden; null until the ride ends. */
     val actualLengthSeconds: Int? = null,
     val workoutFamily: WorkoutFamily? = null,
-    val workoutShape: String? = null,
+    /** Null for a Free Ride and for Endurance, which has no shapes. */
+    val workoutShape: WorkoutShape? = null,
     /** Steady Watts when the ride started; null for a Free Ride. */
     val steadyWatts: Int? = null,
     /** The ride's Steady Watts nudge (this ride only, never moves Steady Watts); null for a Free Ride. */

@@ -3,10 +3,13 @@ package com.spincyclecast.hub
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spincyclecast.hub.ride.RidePlan
+import com.spincyclecast.hub.workout.ShapeRotation
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 
 /**
@@ -27,6 +30,17 @@ class RideHubViewModel(
     val state: StateFlow<RideHubState?> = rideHub
         .flatMapLatest { current -> current?.state ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, rideHub.value?.state?.value)
+
+    /**
+     * Where each family's shape rotation stands, for the wizard: worked out
+     * from history again whenever the Ride Hub is back at the start, so a ride
+     * just saved moves it on. Null until first worked out.
+     */
+    val shapeRotation: StateFlow<ShapeRotation?> = rideHub
+        .flatMapLatest { current ->
+            current?.state?.filter { it == RideHubState.Start }?.mapLatest { current.shapeRotation() } ?: flowOf(null)
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Starts [plan] in the foreground service, so recording survives app switches. */
     fun startRide(plan: RidePlan) = startRideService(plan)
