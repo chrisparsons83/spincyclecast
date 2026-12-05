@@ -12,5 +12,7 @@ Navigation for agents working in this repo.
   change log and the Steady Watts advisor, `settings/` the rider's settings,
   `storage/` the Room schema, `telemetry/` the Telemetry Sources, `debug/` the
   Telemetry Source choice and the switch between real history and the Sandbox,
-  and the screens sit at the package root. Tests mirror the source tree.
+  `youtube/` the YouTube gateway (the only door to the Data API, faked in
+  tests) and the rider's sign-in, `queue/` the Ride Queue builder and coverage
+  meter, and the screens sit at the package root. Tests mirror the source tree.
 - Review rules that are easy to miss: `CODING_STANDARDS.md`.

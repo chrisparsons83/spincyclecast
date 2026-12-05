@@ -7,6 +7,9 @@ import com.spincyclecast.hub.settings.DataStoreRiderSettings
 import com.spincyclecast.hub.settings.RiderSettings
 import com.spincyclecast.hub.storage.RideDatabases
 import com.spincyclecast.hub.telemetry.SystemMonotonicClock
+import com.spincyclecast.hub.youtube.YouTubeAccount
+import com.spincyclecast.hub.youtube.YouTubeGateway
+import com.spincyclecast.hub.youtube.gateway
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import java.time.Clock
@@ -17,6 +20,12 @@ class RideHubApplication : Application() {
 
     /** The rider's settings: Endurance HR band and default ride lengths. */
     val riderSettings: RiderSettings by lazy { DataStoreRiderSettings.forContext(this) }
+
+    /** The rider's YouTube sign-in, which the real YouTube gateway calls the Data API with. */
+    val youTubeAccount: YouTubeAccount by lazy { YouTubeAccount(this) }
+
+    /** The Ride Hub's only door to the YouTube Data API. */
+    val youTube: YouTubeGateway by lazy { youTubeAccount.gateway() }
 
     /**
      * The Telemetry Source and database the app is using (ADR 0003): the real

@@ -1,0 +1,376 @@
+package com.spincyclecast.hub
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.spincyclecast.hub.queue.CoverageMeter
+import com.spincyclecast.hub.queue.Feed
+import com.spincyclecast.hub.queue.FeedFilter
+import com.spincyclecast.hub.queue.FeedStatus
+import com.spincyclecast.hub.queue.FeedVideo
+import com.spincyclecast.hub.queue.LengthFilter
+import com.spincyclecast.hub.queue.QueuedVideo
+
+/**
+ * The Ride Queue builder, full screen: the coverage meter, the queue (drag the
+ * handle to reorder, swipe to remove) and the subscriptions feed with its
+ * channel and length filters. Done returns to wizard step 4.
+ */
+@Composable
+fun RideQueueBuilderScreen(
+    feed: Feed,
+    filter: FeedFilter,
+    queue: List<QueuedVideo>,
+    /** Null for a Free Ride, which has no length to cover. */
+    rideLengthSeconds: Int?,
+    onFilterChange: (FeedFilter) -> Unit,
+    onAdd: (FeedVideo) -> Unit,
+    onRemove: (videoId: String) -> Unit,
+    onMove: (from: Int, to: Int) -> Unit,
+    onSignIn: () -> Unit,
+    onRetry: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ScreenOrientation(Orientation.Portrait)
+    val queuedIds = queue.map { it.videoId }.toSet()
+    val shown = feed.videos.filter(filter::matches)
+    Surface(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.ride_queue),
+                    style = MaterialTheme.typography.headlineLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(onClick = onDone) { Text(stringResource(R.string.done)) }
+            }
+            Spacer(Modifier.height(12.dp))
+            CoverageMeterView(CoverageMeter(queue, rideLengthSeconds))
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                item(key = "queue-header") {
+                    SectionHeader(stringResource(R.string.queued_count, queue.size))
+                }
+                if (queue.isEmpty()) {
+                    item(key = "queue-empty") {
+                        Text(
+                            stringResource(R.string.queue_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                items(queue, key = { "queued-${it.videoId}" }) { video ->
+                    QueueRow(video, queue, onRemove = { onRemove(video.videoId) }, onMove = onMove)
+                }
+                item(key = "feed-header") {
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    SectionHeader(stringResource(R.string.subscriptions_feed))
+                    FeedFilters(feed, filter, onFilterChange)
+                }
+                item(key = "feed-status") { FeedStatusRow(feed, shown.isEmpty(), onSignIn, onRetry) }
+                items(shown, key = { "feed-${it.videoId}" }) { video ->
+                    val queued = video.videoId in queuedIds
+                    FeedRow(video, queued, onClick = { if (queued) onRemove(video.videoId) else onAdd(video) })
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The coverage meter: one segment per queued video at its full length, against
+ * the ride's length, with what is queued and any shortfall in words.
+ */
+@Composable
+fun CoverageMeterView(meter: CoverageMeter, modifier: Modifier = Modifier) {
+    val segment = MaterialTheme.colorScheme.primary
+    val alternate = MaterialTheme.colorScheme.tertiary
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val rideEnd = MaterialTheme.colorScheme.onSurface
+    val gap = with(LocalDensity.current) { SEGMENT_GAP.toPx() }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(20.dp)) {
+            val total = maxOf(meter.rideLengthSeconds ?: 0, meter.queuedSeconds, 1).toFloat()
+            drawRect(track, size = size)
+            var x = 0f
+            for ((index, seconds) in meter.segmentSeconds.withIndex()) {
+                val width = size.width * seconds / total
+                drawRect(
+                    if (index % 2 == 0) segment else alternate,
+                    topLeft = Offset(x, 0f),
+                    size = Size((width - gap).coerceAtLeast(1f), size.height),
+                )
+                x += width
+            }
+            meter.rideLengthSeconds?.let { ride ->
+                val end = size.width * ride / total
+                drawRect(rideEnd, topLeft = Offset(end - gap / 2, 0f), size = Size(gap, size.height))
+            }
+        }
+        val queued = formatDuration(meter.queuedSeconds)
+        Text(
+            meter.rideLengthSeconds?.let { stringResource(R.string.queued_of_ride, queued, formatDuration(it)) }
+                ?: stringResource(R.string.queued_free_ride, queued),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+private val SEGMENT_GAP = 2.dp
+
+@Composable
+private fun SectionHeader(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 4.dp))
+}
+
+/**
+ * A queued video: drag the handle up or down to move it, swipe it away to
+ * remove it. Every queue row is the same height, so a drag past half a row
+ * moves the video one place.
+ */
+@Composable
+private fun QueueRow(
+    video: QueuedVideo,
+    queue: List<QueuedVideo>,
+    onRemove: () -> Unit,
+    onMove: (from: Int, to: Int) -> Unit,
+) {
+    val currentQueue by rememberUpdatedState(queue)
+    val currentOnMove by rememberUpdatedState(onMove)
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val rowHeight = with(LocalDensity.current) { QUEUE_ROW_HEIGHT.toPx() }
+    val dismissState = rememberSwipeToDismissBoxState()
+    SwipeToDismissBox(
+        state = dismissState,
+        onDismiss = { onRemove() },
+        backgroundContent = {
+            Box(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.onErrorContainer)
+            }
+        },
+        modifier = Modifier
+            .zIndex(if (dragging) 1f else 0f)
+            .graphicsLayer { translationY = if (dragging) dragOffset else 0f },
+    ) {
+        Surface(tonalElevation = if (dragging) 6.dp else 1.dp) {
+            Row(
+                Modifier.fillMaxWidth().height(QUEUE_ROW_HEIGHT).padding(end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .pointerInput(video.videoId) {
+                            detectDragGestures(
+                                onDragStart = { dragging = true },
+                                onDragEnd = { dragging = false; dragOffset = 0f },
+                                onDragCancel = { dragging = false; dragOffset = 0f },
+                            ) { change, amount ->
+                                change.consume()
+                                dragOffset += amount.y
+                                val index = currentQueue.indexOfFirst { it.videoId == video.videoId }
+                                if (dragOffset > rowHeight / 2 && index < currentQueue.lastIndex) {
+                                    currentOnMove(index, index + 1)
+                                    dragOffset -= rowHeight
+                                } else if (dragOffset < -rowHeight / 2 && index > 0) {
+                                    currentOnMove(index, index - 1)
+                                    dragOffset += rowHeight
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(DRAG_HANDLE, style = MaterialTheme.typography.titleLarge)
+                }
+                VideoText(video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+private val QUEUE_ROW_HEIGHT = 64.dp
+private const val DRAG_HANDLE = "≡"
+
+@Composable
+private fun VideoText(title: String, channel: String, durationSeconds: Int, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            "$channel · ${formatDuration(durationSeconds)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** The channel filter as a menu, and the three length filters as chips; tapping a chosen chip clears it. */
+@Composable
+private fun FeedFilters(feed: Feed, filter: FeedFilter, onFilterChange: (FeedFilter) -> Unit) {
+    var channelMenuOpen by remember { mutableStateOf(false) }
+    val channelTitle = feed.channels.find { it.id == filter.channelId }?.title
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box {
+            FilterChip(
+                selected = filter.channelId != null,
+                onClick = { channelMenuOpen = true },
+                label = { Text(channelTitle ?: stringResource(R.string.all_channels)) },
+            )
+            DropdownMenu(expanded = channelMenuOpen, onDismissRequest = { channelMenuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.all_channels)) },
+                    onClick = {
+                        onFilterChange(filter.copy(channelId = null))
+                        channelMenuOpen = false
+                    },
+                )
+                for (channel in feed.channels) {
+                    DropdownMenuItem(
+                        text = { Text(channel.title) },
+                        onClick = {
+                            onFilterChange(filter.copy(channelId = channel.id))
+                            channelMenuOpen = false
+                        },
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (length in LengthFilter.entries) {
+                FilterChip(
+                    selected = filter.length == length,
+                    onClick = { onFilterChange(filter.copy(length = length.takeIf { it != filter.length })) },
+                    label = { Text(stringResource(lengthFilterLabel(length))) },
+                )
+            }
+        }
+    }
+}
+
+private fun lengthFilterLabel(length: LengthFilter) = when (length) {
+    LengthFilter.Under20 -> R.string.length_under_20
+    LengthFilter.From20To60 -> R.string.length_20_to_60
+    LengthFilter.Over60 -> R.string.length_over_60
+}
+
+/** Where the feed's refresh stands, shown above the feed: loading, sign in, retry, or nothing to show. */
+@Composable
+private fun FeedStatusRow(feed: Feed, nothingShown: Boolean, onSignIn: () -> Unit, onRetry: () -> Unit) {
+    when {
+        feed.status == FeedStatus.NeedsSignIn -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.youtube_sign_in_needed), style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onSignIn) { Text(stringResource(R.string.youtube_sign_in)) }
+        }
+        feed.status == FeedStatus.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.feed_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+        }
+        feed.status == FeedStatus.Refreshing || feed.status == FeedStatus.NotLoaded -> Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Text(stringResource(R.string.feed_refreshing), style = MaterialTheme.typography.bodySmall)
+        }
+        nothingShown -> Text(
+            stringResource(R.string.feed_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** A feed video; tapping it queues it, or takes it back out once queued. */
+@Composable
+private fun FeedRow(video: FeedVideo, queued: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        VideoText(video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        if (queued) {
+            Button(onClick = onClick) { Text(stringResource(R.string.queued)) }
+        } else {
+            OutlinedButton(onClick = onClick) { Text(stringResource(R.string.add)) }
+        }
+    }
+}
+
+@Preview(widthDp = 360, heightDp = 720)
+@Composable
+private fun RideQueueBuilderScreenPreview() {
+    val videos = listOf(
+        FeedVideo("a", "Rook endgames you must know", "chess", "Chess Club", 25 * 60, live = false),
+        FeedVideo("b", "World Cup sprint, full race", "biathlon", "Biathlon World", 72 * 60, live = false),
+        FeedVideo("c", "Opening traps", "chess", "Chess Club", 12 * 60, live = false),
+    )
+    MaterialTheme {
+        RideQueueBuilderScreen(
+            feed = Feed(videos, FeedStatus.Fresh),
+            filter = FeedFilter(),
+            queue = listOf(QueuedVideo("a", "Rook endgames you must know", "Chess Club", 25 * 60, live = false, fallbackChannel = false)),
+            rideLengthSeconds = 45 * 60,
+            onFilterChange = {},
+            onAdd = {},
+            onRemove = {},
+            onMove = { _, _ -> },
+            onSignIn = {},
+            onRetry = {},
+            onDone = {},
+        )
+    }
+}

@@ -173,4 +173,37 @@
     <string name="summaries_rebuilt">%1$d ride summaries rebuilt</string>
     <string name="debug_settings_failed">Could not change settings: %1$s</string>
     <string name="back">Back</string>
+
+    <string name="videos">Videos</string>
+    <string name="ride_queue">Ride Queue</string>
+    <string name="add_or_change_videos">Add or change videos</string>
+    <string name="queue_empty">No videos queued yet.</string>
+    <string name="queue_short">The queue is %1$s shorter than the ride; the TV will stop before you do.</string>
+    <string name="queued_of_ride">%1$s queued of a %2$s ride</string>
+    <string name="queued_free_ride">%1$s queued</string>
+    <string name="queued_count">Queued (%1$d)</string>
+    <string name="subscriptions_feed">Subscriptions · last 14 days</string>
+    <string name="all_channels">All channels</string>
+    <string name="length_under_20">&lt; 20 min</string>
+    <string name="length_20_to_60">20–60 min</string>
+    <string name="length_over_60">&gt; 60 min</string>
+    <string name="feed_refreshing">Refreshing your subscriptions…</string>
+    <string name="feed_failed">Couldn\'t reach YouTube.</string>
+    <string name="feed_empty">No uploads to show.</string>
+    <string name="retry">Retry</string>
+    <string name="add">Add</string>
+    <string name="queued">Queued</string>
+    <string name="remove">Remove</string>
+    <string name="youtube">YouTube</string>
+    <string name="youtube_sign_in">Sign in to YouTube</string>
+    <string name="youtube_sign_in_needed">Sign in to YouTube to see your subscriptions.</string>
+    <string name="youtube_sign_in_failed">Couldn\'t open Google sign-in.</string>
+    <string name="youtube_signed_in">Signed in</string>
+    <string name="youtube_signed_out">Not signed in</string>
+    <string name="tv_not_connected">TV not connected</string>
+    <string name="overlay_starts_on">Overlay starts %1$s</string>
+    <string name="overlay_side_left">on the left</string>
+    <string name="overlay_side_right">on the right</string>
+    <string name="overlay_side_top">at the top</string>
+    <string name="overlay_side_bottom">at the bottom</string>
 </resources>

@@ -55,7 +55,7 @@ class RideHubViewModelTest {
             // The ride service starts the ride in its own scope.
             val viewModel = RideHubViewModel(
                 MutableStateFlow(rideHub),
-                startRideService = { plan -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope) } },
+                startRideService = { plan, queue -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope, queue) } },
                 resumeRideService = {},
             )
             assertEquals(RideHubState.Start, viewModel.state.value)
@@ -90,7 +90,7 @@ class RideHubViewModelTest {
             )
             val viewModel = RideHubViewModel(
                 MutableStateFlow(rideHub),
-                startRideService = { plan -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope) } },
+                startRideService = { plan, queue -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope, queue) } },
                 resumeRideService = {},
             )
 
@@ -139,7 +139,7 @@ class RideHubViewModelTest {
             )
             val viewModel = RideHubViewModel(
                 MutableStateFlow(rideHub),
-                startRideService = { plan -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope) } },
+                startRideService = { plan, queue -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope, queue) } },
                 resumeRideService = {},
             )
 
@@ -174,7 +174,7 @@ class RideHubViewModelTest {
             )
             val viewModel = RideHubViewModel(
                 MutableStateFlow(rideHub),
-                startRideService = { plan -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope) } },
+                startRideService = { plan, queue -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope, queue) } },
                 resumeRideService = {},
             )
             runCurrent()
@@ -204,7 +204,7 @@ class RideHubViewModelTest {
             )
             val viewModel = RideHubViewModel(
                 MutableStateFlow(rideHub),
-                startRideService = { plan -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope) } },
+                startRideService = { plan, queue -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope, queue) } },
                 resumeRideService = {},
             )
             runCurrent()

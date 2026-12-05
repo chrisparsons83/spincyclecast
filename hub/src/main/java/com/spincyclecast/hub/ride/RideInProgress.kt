@@ -1,5 +1,6 @@
 package com.spincyclecast.hub.ride
 
+import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.storage.Pause
 import com.spincyclecast.hub.storage.Ride
@@ -109,7 +110,7 @@ class RideInProgress private constructor(
     }
 
     companion object {
-        /** Starts recording a Free Ride from [source] in [scope]. */
+        /** Starts recording a Free Ride from [source] in [scope], saving the Ride Queue it starts with. */
         suspend fun startFreeRide(
             source: TelemetrySource,
             clock: MonotonicClock,
@@ -117,9 +118,12 @@ class RideInProgress private constructor(
             rides: RideDao,
             scope: CoroutineScope,
             alerter: RideAlerter = NoRideAlerter,
+            queue: List<QueuedVideo> = emptyList(),
         ): RideInProgress {
-            val rideId = rides.insert(
+            val rideId = rides.insertRide(
                 Ride(startedAt = wallClock.instant(), timeZone = wallClock.zone.id, mode = RideMode.FreeRide),
+                steps = emptyList(),
+                queue = queue,
             )
             val recorder = RideRecorder(source, clock, alerter)
             return RideInProgress(
@@ -137,7 +141,8 @@ class RideInProgress private constructor(
         /**
          * Starts recording [plan] from [source] in [scope]: generates its steps
          * from [steadyWatts] and the plan's nudge, and saves them on the ride
-         * with the plan, the Steady Watts and [hrBand] in force.
+         * with the plan, the Steady Watts and [hrBand] in force, and the Ride
+         * Queue it starts with.
          */
         suspend fun startWorkout(
             plan: RidePlan.Workout,
@@ -150,9 +155,10 @@ class RideInProgress private constructor(
             scope: CoroutineScope,
             alerter: RideAlerter = NoRideAlerter,
             knobHints: KnobHintTable = KnobHintTable.Empty,
+            queue: List<QueuedVideo> = emptyList(),
         ): RideInProgress {
             val steps = generateWorkout(plan.family, plan.shape, plan.lengthMinutes, steadyWatts, plan.nudgeWatts)
-            val rideId = rides.insertWorkout(
+            val rideId = rides.insertRide(
                 Ride(
                     startedAt = wallClock.instant(),
                     timeZone = wallClock.zone.id,
@@ -166,6 +172,7 @@ class RideInProgress private constructor(
                     hrBandHighBpm = hrBand.highBpm,
                 ),
                 steps,
+                queue,
             )
             val recorder = RideRecorder(source, clock, alerter)
             return RideInProgress(

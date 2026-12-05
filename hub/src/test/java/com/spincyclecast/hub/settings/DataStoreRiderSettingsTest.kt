@@ -2,6 +2,7 @@ package com.spincyclecast.hub.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.shared.OverlaySide
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -25,7 +26,7 @@ class DataStoreRiderSettingsTest {
     }
 
     @Test
-    fun `until changed, the Endurance HR band is 120 to 130 bpm and rides default to 60 minutes for Endurance and 45 for the rest`() = runTest {
+    fun `until changed, the Endurance HR band is 120 to 130 bpm rides default to 60 minutes for Endurance and 45 for the rest, and the overlay starts on the right`() = runTest {
         val settings = DataStoreRiderSettings(PreferenceDataStoreFactory.create(scope = backgroundScope) { file })
 
         assertEquals(HrBand(120, 130), settings.enduranceHrBand.first())
@@ -34,16 +35,19 @@ class DataStoreRiderSettingsTest {
         assertEquals(45, lengths.minutesFor(WorkoutFamily.Intervals))
         assertEquals(45, lengths.minutesFor(WorkoutFamily.Hills))
         assertEquals(45, lengths.minutesFor(WorkoutFamily.Variance))
+        assertEquals(OverlaySide.Right, settings.lastOverlaySide.first())
     }
 
     @Test
-    fun `the HR band and default lengths are written to and read from DataStore`() = runTest {
+    fun `the HR band, default lengths and last overlay side are written to and read from DataStore`() = runTest {
         val settings = DataStoreRiderSettings(PreferenceDataStoreFactory.create(scope = backgroundScope) { file })
 
         settings.setEnduranceHrBand(HrBand(115, 125))
         settings.setDefaultLengths(DefaultLengths(enduranceMinutes = 50, otherMinutes = 40))
+        settings.setLastOverlaySide(OverlaySide.Top)
 
         assertEquals(HrBand(115, 125), settings.enduranceHrBand.first())
         assertEquals(DefaultLengths(enduranceMinutes = 50, otherMinutes = 40), settings.defaultLengths.first())
+        assertEquals(OverlaySide.Top, settings.lastOverlaySide.first())
     }
 }

@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import androidx.core.app.ServiceCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.workout.WorkoutShape
@@ -36,7 +37,7 @@ class RideService : LifecycleService() {
             if (intent?.action == ACTION_RESUME) {
                 rideHub.resumeRide(intent.getLongExtra(EXTRA_RIDE_ID, -1), recordingScope = lifecycleScope)
             } else {
-                rideHub.startRide(intent.ridePlan(), recordingScope = lifecycleScope)
+                rideHub.startRide(intent.ridePlan(), recordingScope = lifecycleScope, queue = intent.rideQueue())
             }
             rideHub.state.first { it !is RideHubState.Riding }
             ServiceCompat.stopForeground(this@RideService, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -71,10 +72,22 @@ class RideService : LifecycleService() {
         private const val EXTRA_LENGTH_MINUTES = "lengthMinutes"
         private const val EXTRA_NUDGE_WATTS = "nudgeWatts"
         private const val EXTRA_SHAPE = "shape"
+        private const val EXTRA_QUEUE_IDS = "queueVideoIds"
+        private const val EXTRA_QUEUE_TITLES = "queueTitles"
+        private const val EXTRA_QUEUE_CHANNELS = "queueChannels"
+        private const val EXTRA_QUEUE_DURATIONS = "queueDurations"
+        private const val EXTRA_QUEUE_LIVE = "queueLive"
+        private const val EXTRA_QUEUE_FALLBACK = "queueFallbackChannel"
 
-        /** Starts [plan] in the service. */
-        fun start(context: Context, plan: RidePlan) {
+        /** Starts [plan] with the Ride Queue [queue] in the service. */
+        fun start(context: Context, plan: RidePlan, queue: List<QueuedVideo>) {
             val intent = Intent(context, RideService::class.java)
+                .putExtra(EXTRA_QUEUE_IDS, queue.map { it.videoId }.toTypedArray())
+                .putExtra(EXTRA_QUEUE_TITLES, queue.map { it.title }.toTypedArray())
+                .putExtra(EXTRA_QUEUE_CHANNELS, queue.map { it.channelTitle }.toTypedArray())
+                .putExtra(EXTRA_QUEUE_DURATIONS, queue.map { it.durationSeconds }.toIntArray())
+                .putExtra(EXTRA_QUEUE_LIVE, queue.map { it.live }.toBooleanArray())
+                .putExtra(EXTRA_QUEUE_FALLBACK, queue.map { it.fallbackChannel }.toBooleanArray())
             if (plan is RidePlan.Workout) {
                 intent.putExtra(EXTRA_FAMILY, plan.family.name)
                     .putExtra(EXTRA_LENGTH_MINUTES, plan.lengthMinutes)
@@ -93,6 +106,17 @@ class RideService : LifecycleService() {
                 getIntExtra(EXTRA_NUDGE_WATTS, 0),
                 getStringExtra(EXTRA_SHAPE)?.let(WorkoutShape::valueOf),
             )
+        }
+
+        /** The Ride Queue [start] put on the intent, in order; empty when none was built. */
+        private fun Intent?.rideQueue(): List<QueuedVideo> {
+            val ids = this?.getStringArrayExtra(EXTRA_QUEUE_IDS) ?: return emptyList()
+            val titles = getStringArrayExtra(EXTRA_QUEUE_TITLES) ?: return emptyList()
+            val channels = getStringArrayExtra(EXTRA_QUEUE_CHANNELS) ?: return emptyList()
+            val durations = getIntArrayExtra(EXTRA_QUEUE_DURATIONS) ?: return emptyList()
+            val live = getBooleanArrayExtra(EXTRA_QUEUE_LIVE) ?: return emptyList()
+            val fallback = getBooleanArrayExtra(EXTRA_QUEUE_FALLBACK) ?: return emptyList()
+            return ids.indices.map { i -> QueuedVideo(ids[i], titles[i], channels[i], durations[i], live[i], fallback[i]) }
         }
 
         /** Picks up the interrupted ride [rideId] in the service, so it outlives the screens again. */

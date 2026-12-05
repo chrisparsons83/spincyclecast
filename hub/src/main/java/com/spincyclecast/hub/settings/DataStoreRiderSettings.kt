@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.spincyclecast.shared.OverlaySide
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -35,6 +37,10 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
         )
     }
 
+    override val lastOverlaySide: Flow<OverlaySide> = preferences.map { preferences ->
+        preferences[LAST_OVERLAY_SIDE]?.let { name -> OverlaySide.entries.find { it.name == name } } ?: OverlaySide.Right
+    }
+
     override suspend fun setEnduranceHrBand(band: HrBand) {
         dataStore.edit {
             it[HR_BAND_LOW] = band.lowBpm
@@ -49,6 +55,10 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
         }
     }
 
+    override suspend fun setLastOverlaySide(side: OverlaySide) {
+        dataStore.edit { it[LAST_OVERLAY_SIDE] = side.name }
+    }
+
     companion object {
         fun forContext(context: Context): DataStoreRiderSettings =
             DataStoreRiderSettings(context.applicationContext.riderDataStore)
@@ -57,5 +67,6 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
         private val HR_BAND_HIGH = intPreferencesKey("endurance_hr_band_high")
         private val ENDURANCE_MINUTES = intPreferencesKey("default_length_endurance")
         private val OTHER_MINUTES = intPreferencesKey("default_length_other")
+        private val LAST_OVERLAY_SIDE = stringPreferencesKey("last_overlay_side")
     }
 }

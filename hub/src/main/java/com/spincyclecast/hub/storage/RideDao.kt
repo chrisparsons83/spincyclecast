@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.hub.workout.WorkoutStep
 
@@ -38,7 +39,7 @@ interface RideDao {
     )
     suspend fun lastShape(family: WorkoutFamily, status: RideStatus = RideStatus.Complete): WorkoutShape?
 
-    /** Deletes a ride along with its Samples, pauses and steps. */
+    /** Deletes a ride along with its Samples, pauses, steps and Ride Queue. */
     @Query("DELETE FROM ride WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -76,16 +77,25 @@ interface RideDao {
     @Insert
     suspend fun insert(steps: List<RideStep>)
 
+    @Insert
+    suspend fun insertQueue(entries: List<RideQueueEntry>)
+
     /**
-     * Writes a Workout ride with its steps in one transaction, so a ride is
-     * never stored without them; returns the new ride's id.
+     * Writes a ride with its Workout steps (none for a Free Ride) and its Ride
+     * Queue in one transaction, so a ride is never stored without them;
+     * returns the new ride's id.
      */
     @Transaction
-    suspend fun insertWorkout(ride: Ride, steps: List<WorkoutStep>): Long {
+    suspend fun insertRide(ride: Ride, steps: List<WorkoutStep>, queue: List<QueuedVideo>): Long {
         val rideId = insert(ride)
         insert(steps.mapIndexed { position, step -> step.toRideStep(rideId, position) })
+        insertQueue(queue.mapIndexed { position, video -> video.toRideQueueEntry(rideId, position) })
         return rideId
     }
+
+    /** A ride's Ride Queue entries in play order. */
+    @Query("SELECT * FROM ride_queue_entry WHERE rideId = :rideId ORDER BY position")
+    suspend fun queueEntries(rideId: Long): List<RideQueueEntry>
 
     /** A Workout ride's frozen steps in order; none for a Free Ride. */
     @Query("SELECT * FROM ride_step WHERE rideId = :rideId ORDER BY position")

@@ -65,6 +65,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.room.runtime)
+    // Google AuthorizationClient: the rider signs in once for the `youtube` scope.
+    implementation(libs.play.services.auth)
     ksp(libs.room.compiler)
 
     testImplementation(libs.kotlin.test)
