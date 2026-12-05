@@ -94,6 +94,20 @@ class QueueBuilderTest {
     }
 
     @Test
+    fun `with the rider's country unknown, only videos blocked everywhere are hidden`() = runTest {
+        val chess = gateway.addChannel("chess")
+        gateway.upload(chess, "blocked-somewhere", daysAgo(1), regions = RegionRestriction(blocked = setOf("US")))
+        gateway.upload(chess, "allowed-somewhere", daysAgo(1), regions = RegionRestriction(allowed = setOf("DE")))
+        gateway.upload(chess, "allowed-nowhere", daysAgo(1), regions = RegionRestriction(allowed = emptySet()))
+        val builder = QueueBuilder(gateway, clock, region = null, scope = backgroundScope)
+
+        builder.refreshFeed()
+        runCurrent()
+
+        assertEquals(setOf("blocked-somewhere", "allowed-somewhere"), builder.feed.value.videos.map { it.videoId }.toSet())
+    }
+
+    @Test
     fun `a rider who isn't signed in is asked to sign in, and the feed loads once they have`() = runTest {
         val chess = gateway.addChannel("chess")
         gateway.upload(chess, "chess-new", daysAgo(1))

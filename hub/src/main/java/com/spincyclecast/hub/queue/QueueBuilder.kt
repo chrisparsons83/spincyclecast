@@ -172,15 +172,16 @@ class QueueBuilder(
 
 /**
  * False for what the TV couldn't play or the rider wouldn't want queued:
- * upcoming streams, Shorts, private videos and videos blocked in [region].
- * Deleted videos have no details, so never get this far. YouTube's
+ * upcoming streams, Shorts, private videos and videos blocked in [region],
+ * or blocked everywhere when the region is unknown. Deleted videos have no
+ * details, so never get this far. YouTube's
  * `embeddable` flag is ignored: the TV plays in YouTube's own app.
  */
 internal fun VideoDetails.playableIn(region: String?): Boolean =
     broadcast != Broadcast.Upcoming &&
         !(broadcast == Broadcast.None && durationSeconds <= SHORT_MAX_SECONDS) &&
         privacy != Privacy.Private &&
-        (region == null || regionRestriction?.blocks(region) != true)
+        regionRestriction?.blocks(region) != true
 
 /** The longest a Short can be. */
 private const val SHORT_MAX_SECONDS = 60

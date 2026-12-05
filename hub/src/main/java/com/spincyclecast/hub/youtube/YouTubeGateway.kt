@@ -84,10 +84,15 @@ enum class Privacy { Public, Unlisted, Private }
 
 /**
  * The countries a video is limited to, by ISO 3166-1 alpha-2 code: only
- * [allowed] ones when that is set, and never [blocked] ones.
+ * [allowed] ones when that is set, so none when it is empty, and never
+ * [blocked] ones.
  */
 data class RegionRestriction(val allowed: Set<String>? = null, val blocked: Set<String> = emptySet()) {
-    fun blocks(region: String): Boolean = region in blocked || (allowed != null && region !in allowed)
+    /** Whether the video can't play in [region]; with the region unknown, only a video allowed nowhere is blocked. */
+    fun blocks(region: String?): Boolean = when (region) {
+        null -> allowed?.isEmpty() == true
+        else -> region in blocked || (allowed != null && region !in allowed)
+    }
 }
 
 /** The day's 100 searches are used up; YouTube's other calls still work. */
