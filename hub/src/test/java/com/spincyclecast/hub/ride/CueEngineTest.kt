@@ -169,6 +169,21 @@ class CueEngineTest {
     }
 
     @Test
+    fun `once HR is back in band after easing off, the watt band never cues the knob back up`() {
+        // HR drifted high and the rider eased off under the band; HR has settled back inside.
+        val samples = List(541) { sample(it, watts = 200, heartRateBpm = 150) } +
+            List(120) { sample(541 + it, watts = 170, resistance = 35, heartRateBpm = 125) }
+
+        val change = engine(enduranceSteps).cue(
+            samples,
+            LiveNumbers(watts = 170, cadenceRpm = 85.0, resistance = 35),
+            secondsRidden = 661,
+        )?.change
+
+        assertNull(change, "the watt band would say knob up, but that is cueing up against drift")
+    }
+
+    @Test
     fun `HR low cues a push with knob steps, and HR in band leaves the step cues alone`() {
         val low = engine(enduranceSteps).cue(
             samples(seconds = 541, idealWatts = 170, heartRateBpm = 110),

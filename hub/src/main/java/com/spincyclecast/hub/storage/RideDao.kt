@@ -49,7 +49,7 @@ interface RideDao {
     suspend fun samples(rideId: Long): List<Sample>
 
     /**
-     * The most recent Samples that carry all of a bike reading, newest first,
+     * The most recent Samples that carry watts, cadence and resistance, newest first,
      * for learning the knob hint table. Bounded so a long history never slows
      * the start of a ride.
      */

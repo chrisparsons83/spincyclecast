@@ -77,10 +77,14 @@ class CueEngine(
 
     private fun change(samples: List<Sample>, live: LiveNumbers, step: WorkoutStep, secondsRidden: Int, knobHint: KnobHint?): Change? {
         heartRateChange(samples, step, secondsRidden)?.let { return it }
+        val smoothed = if (hrCueWindow(step, secondsRidden)) smoothedHr(samples, secondsRidden - 1) else null
         // While HR is out of its cue band it owns the target: no watt-band cue
         // may tell the rider to push, however far under the band the watts are.
-        if (hrCueWindow(step, secondsRidden) && smoothedHr(samples, secondsRidden - 1)?.let(::hrDirection) != null) return null
-        return stepChange(live, step, knobHint)
+        if (smoothed?.let(::hrDirection) != null) return null
+        val change = stepChange(live, step, knobHint)
+        // Once HR drives the block, the watt band never asks for more: after an
+        // HR cue eased the rider off, a knob-up would cue them back up against drift.
+        return change.takeUnless { smoothed != null && it is Change.Knob && it.direction == Direction.Up }
     }
 
     /** The cadence cue first; once cadence is in band, the knob cue when the watts are out of band. */
@@ -172,7 +176,7 @@ class CueEngine(
     private val cueHighBpm = if (hrBand.highBpm - hrBand.lowBpm >= 2) hrBand.highBpm - 1 else hrBand.highBpm
 }
 
-/** HR is averaged over about 10 s before it cues, so a single reading never triggers one. */
+/** HR is averaged over about 10 s before it cues, so a single Sample never triggers one. */
 private const val HR_SMOOTHING_SECONDS = 10
 private const val HR_SMOOTHING_MIN_SAMPLES = 5
 
