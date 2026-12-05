@@ -50,3 +50,7 @@ fun WorkoutStep.toRideStep(rideId: Long, position: Int) = RideStep(
     cadenceLowRpm = cadence.lowRpm,
     cadenceHighRpm = cadence.highRpm,
 )
+
+/** A Workout ride's frozen steps in the generator's form; none for a Free Ride. */
+suspend fun RideDao.workoutSteps(rideId: Long): List<WorkoutStep> =
+    steps(rideId).map { it.toWorkoutStep() }

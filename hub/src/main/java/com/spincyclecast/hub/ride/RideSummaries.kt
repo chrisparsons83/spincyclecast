@@ -2,6 +2,7 @@ package com.spincyclecast.hub.ride
 
 import com.spincyclecast.hub.storage.RideDao
 import com.spincyclecast.hub.storage.RideStatus
+import com.spincyclecast.hub.storage.workoutSteps
 
 /**
  * Rebuilds every finished ride's summary from its Samples and steps, as the
@@ -13,7 +14,7 @@ import com.spincyclecast.hub.storage.RideStatus
 suspend fun recomputeSummaries(rides: RideDao): Int {
     val finished = rides.ridesWithStatus(RideStatus.Complete)
     for (ride in finished) {
-        val summary = rideSummary(rides.samples(ride.id), rides.steps(ride.id).map { it.toWorkoutStep() })
+        val summary = rideSummary(rides.samples(ride.id), rides.workoutSteps(ride.id))
         rides.update(ride.copy(actualLengthSeconds = summary.secondsRidden, summary = summary))
     }
     return finished.size

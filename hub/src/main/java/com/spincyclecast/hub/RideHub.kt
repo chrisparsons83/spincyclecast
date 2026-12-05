@@ -12,6 +12,7 @@ import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDao
 import com.spincyclecast.hub.storage.RideStatus
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.hub.storage.workoutSteps
 import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.TelemetrySource
 import com.spincyclecast.hub.workout.WorkoutStep
@@ -119,7 +120,7 @@ class RideHub(
     fun resume() = withRide { it.resume() }
 
     fun endRide() = withRide { ride ->
-        _state.value = ended(ride.rideId, ride.end())
+        _state.value = endedState(ride.rideId, ride.end())
     }
 
     /**
@@ -128,7 +129,7 @@ class RideHub(
      */
     fun endIncompleteRide(rideId: Long) = locked {
         val ride = incompleteRide(rideId) ?: return@locked
-        _state.value = ended(rideId, RideInProgress.endInterrupted(ride, rides)).copy(offersDiscard = false)
+        _state.value = endedState(rideId, RideInProgress.endInterrupted(ride, rides)).copy(offersDiscard = false)
     }
 
     /** Deletes a ride along with its Samples and pauses, returning to the start if it was the ride shown. */
@@ -159,13 +160,13 @@ class RideHub(
     }
 
     /** The summary screen's view of the ride [rideId], which has just been summarised. */
-    private suspend fun ended(rideId: Long, summary: RideSummary): RideHubState.Ended {
+    private suspend fun endedState(rideId: Long, summary: RideSummary): RideHubState.Ended {
         val ride = rides.ride(rideId)
         return RideHubState.Ended(
             rideId = rideId,
             summary = summary,
             workoutFamily = ride?.workoutFamily,
-            steps = rides.steps(rideId).map { it.toWorkoutStep() },
+            steps = rides.workoutSteps(rideId),
             nudgedSteadyWatts = ride?.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
         )
     }

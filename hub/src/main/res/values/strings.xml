@@ -21,6 +21,7 @@
     <string name="minutes">%1$d min</string>
     <string name="nudge">Nudge</string>
     <string name="nudge_watts">%1$+d W</string>
+    <string name="nudge_none">0 W</string>
     <string name="nudge_this_ride_only">this ride only, won\'t count toward a change</string>
 
     <string name="step_warm_up">Warm-up</string>

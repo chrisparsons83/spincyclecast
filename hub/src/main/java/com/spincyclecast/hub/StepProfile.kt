@@ -7,8 +7,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.res.stringResource
-import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WattBand
 import com.spincyclecast.hub.workout.WorkoutStep
 
@@ -58,16 +56,3 @@ private val INTENSITY_STOPS = listOf(
 )
 
 private val WattBand.middle: Double get() = (low + high) / 2.0
-
-/** A step's name, as the rider sees it. */
-@Composable
-fun stepName(kind: StepKind): String = stringResource(
-    when (kind) {
-        StepKind.WarmUp -> R.string.step_warm_up
-        StepKind.EnduranceBlock -> R.string.step_endurance
-        StepKind.CoolDown -> R.string.step_cool_down
-    },
-)
-
-/** A watt band as the rider reads it: watts, never percentages. */
-fun formatWattBand(band: WattBand): String = "${band.low}–${band.high} W"

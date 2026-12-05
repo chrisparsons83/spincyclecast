@@ -217,7 +217,7 @@ private fun LengthAndNudgeStep(
         )
         Stepper(
             label = stringResource(R.string.nudge),
-            value = stringResource(R.string.nudge_watts, nudgeWatts),
+            value = if (nudgeWatts == 0) stringResource(R.string.nudge_none) else stringResource(R.string.nudge_watts, nudgeWatts),
             onDecrease = { onNudgeChange(nudgeWatts - NUDGE_STEP_WATTS) },
             onIncrease = { onNudgeChange(nudgeWatts + NUDGE_STEP_WATTS) },
             canDecrease = nudgeWatts > -MAX_NUDGE_WATTS,

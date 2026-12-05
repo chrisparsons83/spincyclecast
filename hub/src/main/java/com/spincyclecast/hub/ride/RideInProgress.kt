@@ -6,6 +6,7 @@ import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDao
 import com.spincyclecast.hub.storage.RideMode
 import com.spincyclecast.hub.storage.RideStatus
+import com.spincyclecast.hub.storage.workoutSteps
 import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.TelemetrySource
 import com.spincyclecast.hub.workout.WorkoutStep
@@ -47,9 +48,6 @@ class RideInProgress private constructor(
             write = { rides.insert(it) },
         )
     }
-
-    /** The step readout for the second being ridden; null for a Free Ride or once the steps are done. */
-    fun stepReadout(): StepReadout? = stepReadout(steps, recorder.secondsRidden.value)
 
     /**
      * Stores the start of a pause, then stops the ride clock; the pause is
@@ -170,7 +168,7 @@ class RideInProgress private constructor(
                 if (now > stoppedAt) rides.insert(Pause(rideId = rideId, startedAt = stoppedAt, endedAt = now))
             }
             val recorder = RideRecorder(source, clock, alerter, startingSecond = secondsRidden)
-            val steps = rides.steps(rideId).map { it.toWorkoutStep() }
+            val steps = rides.workoutSteps(rideId)
             return RideInProgress(rideId, recorder, steps, rides, wallClock, scope)
         }
 
@@ -187,7 +185,7 @@ class RideInProgress private constructor(
 
         /** Works out [ride]'s summary from its stored Samples and steps and saves it, completing the ride. */
         private suspend fun saveSummary(ride: Ride, rides: RideDao): RideSummary {
-            val summary = rideSummary(rides.samples(ride.id), rides.steps(ride.id).map { it.toWorkoutStep() })
+            val summary = rideSummary(rides.samples(ride.id), rides.workoutSteps(ride.id))
             rides.update(
                 ride.copy(status = RideStatus.Complete, actualLengthSeconds = summary.secondsRidden, summary = summary),
             )

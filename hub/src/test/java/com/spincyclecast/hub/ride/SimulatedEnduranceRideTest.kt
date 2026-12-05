@@ -10,6 +10,7 @@ import com.spincyclecast.hub.storage.RideMode
 import com.spincyclecast.hub.storage.RideStatus
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.hub.storage.workoutSteps
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
 import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
@@ -74,15 +75,24 @@ class SimulatedEnduranceRideTest {
 
         advanceTimeBy(61.seconds)
         runCurrent()
-        assertEquals(StepReadout(StepKind.WarmUp, WattBand(99, 117), secondsLeft = 59), riding.ride.stepReadout())
+        assertEquals(
+            StepReadout(StepKind.WarmUp, WattBand(99, 117), secondsLeft = 59),
+            stepReadout(riding.ride.steps, riding.ride.recorder.secondsRidden.value),
+        )
 
         advanceTimeBy(25.minutes - 61.seconds)
         runCurrent()
-        assertEquals(StepReadout(StepKind.CoolDown, WattBand(99, 117), secondsLeft = 300), riding.ride.stepReadout())
+        assertEquals(
+            StepReadout(StepKind.CoolDown, WattBand(99, 117), secondsLeft = 300),
+            stepReadout(riding.ride.steps, riding.ride.recorder.secondsRidden.value),
+        )
 
         advanceTimeBy(5.minutes)
         runCurrent()
-        assertNull(riding.ride.stepReadout(), "the Workout is over; the rider rides on or ends")
+        assertNull(
+            stepReadout(riding.ride.steps, riding.ride.recorder.secondsRidden.value),
+            "the Workout is over; the rider rides on or ends",
+        )
 
         rideHub.endRide()
         runCurrent()
@@ -97,7 +107,7 @@ class SimulatedEnduranceRideTest {
             WorkoutStep(1500, 1800, StepKind.CoolDown, WattBand(99, 117), cadence),
         )
         assertEquals(steps, ended.steps)
-        assertEquals(steps, database.rides().steps(ended.rideId).map { it.toWorkoutStep() }, "the steps are frozen on the ride")
+        assertEquals(steps, database.rides().workoutSteps(ended.rideId), "the steps are frozen on the ride")
         // Each change of target takes a second of smoothing to come into band,
         // and the hard minute leaves the block after its first second.
         assertEquals(listOf(120, 119, 119, 1080, 298), ended.summary.stepSecondsInBand)
