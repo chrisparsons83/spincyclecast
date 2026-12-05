@@ -39,6 +39,6 @@ class RideQueueViewModel(gateway: YouTubeGateway, wallClock: Clock) : ViewModel(
 
     fun move(from: Int, to: Int) = builder.move(from, to)
 
-    /** Hands the queue to the ride starting now; the next ride starts with an empty one. */
-    fun takeQueue(): List<QueuedVideo> = builder.takeQueue()
+    /** Empties the queue once a ride has started with it; the next ride starts with an empty one. */
+    fun clearQueue() = builder.clear()
 }

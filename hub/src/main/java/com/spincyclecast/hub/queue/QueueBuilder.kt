@@ -8,7 +8,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -43,8 +42,10 @@ class QueueBuilder(
         queue.toMutableList().apply { add(to, removeAt(from)) }
     }
 
-    /** Hands the queue to the ride starting now, leaving an empty one for the next ride. */
-    fun takeQueue(): List<QueuedVideo> = _queue.getAndUpdate { emptyList() }
+    /** Empties the queue once a ride has started with it, so the next ride starts with an empty one. */
+    fun clear() {
+        _queue.value = emptyList()
+    }
 
     /**
      * Fetches the feed again in the background, keeping the last one showing

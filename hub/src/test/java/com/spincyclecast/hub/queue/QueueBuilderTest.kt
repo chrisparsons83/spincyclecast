@@ -165,8 +165,7 @@ class QueueBuilderTest {
         builder.remove("c")
         assertEquals(listOf("d", "b", "a"), queued())
 
-        assertEquals(listOf("d", "b", "a"), builder.takeQueue().map { it.videoId })
+        builder.clear()
         assertEquals(emptyList(), builder.queue.value)
-        assertEquals(emptyList(), builder.takeQueue())
     }
 }

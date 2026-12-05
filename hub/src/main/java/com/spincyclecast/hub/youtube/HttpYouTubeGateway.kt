@@ -51,10 +51,15 @@ class HttpYouTubeGateway(
     }
 
     override suspend fun playlistItems(playlistId: String, pageToken: String?): PlaylistPage {
-        val page = get(
-            "playlistItems", "part" to "contentDetails", "playlistId" to playlistId, "maxResults" to "50",
-            "pageToken" to pageToken,
-        )
+        val page = try {
+            get(
+                "playlistItems", "part" to "contentDetails", "playlistId" to playlistId, "maxResults" to "50",
+                "pageToken" to pageToken,
+            )
+        } catch (_: NotFound) {
+            // The API answers playlistNotFound for the uploads of a channel that never uploaded.
+            return PlaylistPage(emptyList(), nextPageToken = null)
+        }
         val items = page.items().mapNotNull { item ->
             val details = item.getJSONObject("contentDetails")
             // A private or deleted video has no publish time; it can't be played anyway.
@@ -86,6 +91,7 @@ class HttpYouTubeGateway(
                 onTokenRefused(token)
                 throw YouTubeSignInNeeded()
             }
+            HttpURLConnection.HTTP_NOT_FOUND -> throw NotFound(resource)
             else -> throw IOException("YouTube $resource answered ${response.code}")
         }
         return try {
@@ -170,3 +176,6 @@ private object UrlConnectionTransport : YouTubeTransport {
 
     private const val TIMEOUT_MILLIS = 15_000
 }
+
+/** The API couldn't find what was asked for. */
+private class NotFound(resource: String) : IOException("YouTube $resource answered 404")

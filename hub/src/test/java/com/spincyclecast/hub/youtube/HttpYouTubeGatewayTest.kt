@@ -107,5 +107,13 @@ class HttpYouTubeGatewayTest {
         assertFailsWith<IOException> { gateway { YouTubeResponse(403, """{"error":{}}""") }.subscriptions() }
     }
 
+    @Test
+    fun `an uploads playlist the API can't find, as for a channel that never uploaded, reads as empty`() = runTest(dispatcher) {
+        val notFound = """{"error":{"code":404,"errors":[{"reason":"playlistNotFound"}]}}"""
+        val page = gateway { YouTubeResponse(404, notFound) }.playlistItems("UUempty")
+
+        assertEquals(PlaylistPage(emptyList(), nextPageToken = null), page)
+    }
+
     private fun ok(body: String) = YouTubeResponse(200, body)
 }

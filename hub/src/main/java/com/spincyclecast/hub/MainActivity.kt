@@ -51,7 +51,8 @@ class MainActivity : ComponentActivity() {
                             rideHub = environment.rideHub,
                             startRideService = { plan, queue -> RideService.start(applicationContext, plan, queue) },
                             resumeRideService = { rideId -> RideService.resume(applicationContext, rideId) },
-                            takeQueue = queueViewModel::takeQueue,
+                            queue = { queueViewModel.queue.value },
+                            clearQueue = queueViewModel::clearQueue,
                         )
                     }
                 },

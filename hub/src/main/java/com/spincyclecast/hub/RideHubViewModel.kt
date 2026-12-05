@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * The screens' view of the [RideHub]. Starting a ride goes through
@@ -26,14 +27,37 @@ class RideHubViewModel(
     private val rideHub: StateFlow<RideHub?>,
     private val startRideService: (RidePlan, List<QueuedVideo>) -> Unit,
     private val resumeRideService: (Long) -> Unit,
-    /** Hands over the Ride Queue built for the next ride, leaving an empty one behind. */
-    private val takeQueue: () -> List<QueuedVideo> = { emptyList() },
+    /** The Ride Queue built for the next ride. */
+    private val queue: () -> List<QueuedVideo> = { emptyList() },
+    /** Empties the Ride Queue, once the ride it was built for has started. */
+    private val clearQueue: () -> Unit = {},
 ) : ViewModel() {
+
+    /**
+     * Whether a ride was asked to start with the Ride Queue. The service may
+     * refuse it (a resume offer, no Steady Watts), so the queue is only emptied
+     * once the ride is under way and kept when it never begins.
+     */
+    private var queueHandedOver = false
 
     /** Null while the chosen Telemetry Source and database are still being opened. */
     val state: StateFlow<RideHubState?> = rideHub
         .flatMapLatest { current -> current?.state ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, rideHub.value?.state?.value)
+
+    init {
+        viewModelScope.launch {
+            state.collect { current ->
+                when (current) {
+                    is RideHubState.Riding -> if (queueHandedOver) clearQueue()
+                    // A resumed ride never takes the queue.
+                    is RideHubState.ResumeOffer -> Unit
+                    else -> return@collect
+                }
+                queueHandedOver = false
+            }
+        }
+    }
 
     /** Where each family's shape rotation stands, for the wizard; see [workedOutAtStart]. */
     val shapeRotation: StateFlow<ShapeRotation?> = workedOutAtStart(RideHub::shapeRotation)
@@ -49,7 +73,10 @@ class RideHubViewModel(
      * switches, with the Ride Queue built for it; every ride starts the next
      * one's queue empty.
      */
-    fun startRide(plan: RidePlan) = startRideService(plan, takeQueue())
+    fun startRide(plan: RidePlan) {
+        queueHandedOver = true
+        startRideService(plan, queue())
+    }
 
     /** Picks the interrupted ride back up in the foreground service, so recording survives app switches. */
     fun resumeRide(rideId: Long) = resumeRideService(rideId)

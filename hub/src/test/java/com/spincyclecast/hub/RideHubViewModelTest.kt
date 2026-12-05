@@ -230,7 +230,7 @@ class RideHubViewModelTest {
     }
 
     @Test
-    fun `each ride takes the Ride Queue built for it, so the next ride starts with an empty one`() {
+    fun `each ride takes the Ride Queue built for it, so the next ride starts with an empty one, and a ride that never begins leaves it`() {
         Dispatchers.setMain(dispatcher)
         runTest(dispatcher) {
             val clock = TestClock(testScheduler)
@@ -245,11 +245,18 @@ class RideHubViewModelTest {
                 MutableStateFlow(rideHub),
                 startRideService = { plan, queue -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope, queue) } },
                 resumeRideService = {},
-                takeQueue = builder::takeQueue,
+                queue = { builder.queue.value },
+                clearQueue = builder::clear,
             )
             builder.refreshFeed()
             runCurrent()
             builder.add(builder.feed.value.videos.single())
+
+            // A ride that never begins (a Workout before any Steady Watts) keeps the queue.
+            viewModel.startRide(RidePlan.Workout(WorkoutFamily.Endurance, 30, 0, null))
+            runCurrent()
+            assertEquals(RideHubState.Start, viewModel.state.value)
+            assertEquals(listOf("endgames"), builder.queue.value.map { it.videoId })
 
             viewModel.startRide(RidePlan.FreeRide)
             runCurrent()

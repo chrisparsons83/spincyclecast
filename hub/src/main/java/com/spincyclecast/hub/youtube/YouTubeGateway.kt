@@ -14,7 +14,11 @@ interface YouTubeGateway {
     /** Every channel the rider subscribes to, with its uploads playlist. */
     suspend fun subscriptions(): List<Channel>
 
-    /** One page of [playlistId]'s items, newest first for a channel's uploads playlist. */
+    /**
+     * One page of [playlistId]'s items, newest first for a channel's uploads
+     * playlist; a playlist the API can't find, as for a channel that never
+     * uploaded, reads as empty.
+     */
     suspend fun playlistItems(playlistId: String, pageToken: String? = null): PlaylistPage
 
     /** Details of each video in [videoIds] the API still knows; any number of ids, fetched 50 at a time. */
