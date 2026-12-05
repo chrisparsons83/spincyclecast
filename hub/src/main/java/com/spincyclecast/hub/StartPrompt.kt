@@ -11,19 +11,24 @@ data class StartPrompt(val headline: String, val advice: String)
  * The Start Prompt's wording for [plan], in the five wordings: on pace,
  * behind, last day, done, and back after a gap.
  */
-fun startPrompt(context: Context, plan: WeeklyPlan): StartPrompt = when (plan.status) {
+fun startPrompt(context: Context, plan: WeeklyPlan): StartPrompt = when (val status = plan.status) {
     WeekStatus.OnPace -> StartPrompt(
         headline = progress(context, plan),
         advice = context.getString(R.string.week_advice_on_pace, context.getString(familyNameRes(plan.suggestedFamily))),
     )
     WeekStatus.Behind -> StartPrompt(
         headline = progress(context, plan),
-        advice = context.getString(R.string.week_advice_behind, plan.daysLeft, plan.possibleRides),
+        advice = context.getString(
+            R.string.week_advice_behind,
+            plan.daysLeft,
+            plan.possibleRides,
+            context.getString(familyNameRes(plan.suggestedFamily)),
+        ),
     )
-    WeekStatus.LastDay -> StartPrompt(
+    is WeekStatus.LastDay -> StartPrompt(
         headline = context.getString(R.string.week_status_last_day, plan.ridesThisWeek.size),
-        advice = if (plan.runWeeks > 0) {
-            context.getString(R.string.week_advice_last_day_run, plan.runWeeks)
+        advice = if (status.weeksInARow > 0) {
+            context.getString(R.string.week_advice_last_day_run, status.weeksInARow)
         } else {
             context.getString(R.string.week_advice_last_day)
         },
@@ -32,8 +37,8 @@ fun startPrompt(context: Context, plan: WeeklyPlan): StartPrompt = when (plan.st
         headline = context.getString(R.string.week_status_done),
         advice = context.getString(R.string.week_advice_done),
     )
-    WeekStatus.AfterGap -> StartPrompt(
-        headline = context.getString(R.string.week_status_gap, checkNotNull(plan.daysSinceLastRide)),
+    is WeekStatus.AfterGap -> StartPrompt(
+        headline = context.getString(R.string.week_status_gap, status.daysSinceLastRide),
         advice = context.getString(R.string.week_advice_after_gap),
     )
 }

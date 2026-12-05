@@ -463,8 +463,6 @@ private fun WizardScreenPreview() {
                 ridesThisWeek = emptyList(),
                 daysLeft = 7,
                 possibleRides = 7,
-                runWeeks = 0,
-                daysSinceLastRide = null,
             ),
             onStartRide = {},
             onOpenSettings = {},

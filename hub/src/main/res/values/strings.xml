@@ -22,11 +22,11 @@
         <item quantity="other">%1$d days left</item>
     </plurals>
     <string name="week_advice_on_pace">On pace. %1$s is next: 2 Endurance + 2 intensity.</string>
-    <string name="week_advice_behind">4 is out of reach this week; %1$d more makes %2$d. Endurance today keeps the habit.</string>
+    <string name="week_advice_behind">4 is out of reach this week; %1$d more makes %2$d. %3$s today keeps the habit.</string>
     <string name="week_advice_last_day">Ride today to make 4 and finish the week.</string>
     <string name="week_advice_last_day_run">Ride today to make 4 and keep the %1$d-week run going.</string>
     <string name="week_advice_done">Week hit. Extra rides still count; an easy Endurance ride is a good bonus.</string>
-    <string name="week_advice_after_gap">Welcome back. Start with Endurance; the first intensity ride after a gap starts gently.</string>
+    <string name="week_advice_after_gap">Welcome back. Start with Endurance to ease back in.</string>
     <string name="settings">Settings</string>
     <string name="free_ride_description">No targets: ride as you like, and it is recorded.</string>
     <string name="family_endurance">Endurance</string>

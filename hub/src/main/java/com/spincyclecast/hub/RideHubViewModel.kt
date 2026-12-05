@@ -8,7 +8,6 @@ import com.spincyclecast.hub.workout.SteadyWattsOfferAnswer
 import com.spincyclecast.hub.workout.WeeklyPlan
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapLatest
@@ -33,30 +32,14 @@ class RideHubViewModel(
         .flatMapLatest { current -> current?.state ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, rideHub.value?.state?.value)
 
-    /**
-     * Where each family's shape rotation stands, for the wizard: worked out
-     * from history again whenever the Ride Hub is back at the start, so a ride
-     * just saved moves it on. Null until first worked out.
-     */
-    val shapeRotation: StateFlow<ShapeRotation?> = rideHub
-        .flatMapLatest { current ->
-            current?.state?.filter { it == RideHubState.Start }?.mapLatest { current.shapeRotation() } ?: flowOf(null)
-        }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** Where each family's shape rotation stands, for the wizard; see [workedOutAtStart]. */
+    val shapeRotation: StateFlow<ShapeRotation?> = workedOutAtStart(RideHub::shapeRotation)
 
     /**
      * The rider's week against the Weekly Plan, for the wizard's suggested
-     * family and Start Prompt; worked out from history whenever the Ride Hub is
-     * back at the start, so a ride just saved moves it on. Null until worked
-     * out, and again once the Ride Hub leaves the start: the wizard preselects
-     * the suggested family when it opens, so it must never open on the plan
-     * from before the last ride.
+     * family and Start Prompt; see [workedOutAtStart].
      */
-    val weeklyPlan: StateFlow<WeeklyPlan?> = rideHub
-        .flatMapLatest { current ->
-            current?.state?.mapLatest { if (it == RideHubState.Start) current.weeklyPlan() else null } ?: flowOf(null)
-        }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val weeklyPlan: StateFlow<WeeklyPlan?> = workedOutAtStart(RideHub::weeklyPlan)
 
     /** Starts [plan] in the foreground service, so recording survives app switches. */
     fun startRide(plan: RidePlan) = startRideService(plan)
@@ -83,4 +66,16 @@ class RideHubViewModel(
     fun answerSteadyWattsOffer(answer: SteadyWattsOfferAnswer) = rideHub.value?.answerSteadyWattsOffer(answer)
 
     fun done() = rideHub.value?.done()
+
+    /**
+     * [workOut] from history whenever the current Ride Hub is back at the
+     * start, so a ride just saved moves it on. Null until worked out, and again
+     * once the Ride Hub leaves the start: the wizard reads these when it opens,
+     * so it must never open on a value from before the last ride.
+     */
+    private fun <T : Any> workedOutAtStart(workOut: suspend RideHub.() -> T): StateFlow<T?> = rideHub
+        .flatMapLatest { current ->
+            current?.state?.mapLatest { if (it == RideHubState.Start) current.workOut() else null } ?: flowOf(null)
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 }
