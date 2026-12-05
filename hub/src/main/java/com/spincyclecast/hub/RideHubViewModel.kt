@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.workout.ShapeRotation
 import com.spincyclecast.hub.workout.SteadyWattsOfferAnswer
+import com.spincyclecast.hub.workout.WeeklyPlan
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
@@ -40,6 +41,18 @@ class RideHubViewModel(
     val shapeRotation: StateFlow<ShapeRotation?> = rideHub
         .flatMapLatest { current ->
             current?.state?.filter { it == RideHubState.Start }?.mapLatest { current.shapeRotation() } ?: flowOf(null)
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
+     * The rider's week against the weekly plan, for the wizard's suggested
+     * family and start prompt; worked out from history whenever the Ride Hub is
+     * back at the start, so a ride just saved moves it on. Null until first
+     * worked out.
+     */
+    val weeklyPlan: StateFlow<WeeklyPlan?> = rideHub
+        .flatMapLatest { current ->
+            current?.state?.filter { it == RideHubState.Start }?.mapLatest { current.weeklyPlan() } ?: flowOf(null)
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 

@@ -5,16 +5,17 @@ import androidx.compose.ui.res.stringResource
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.workout.WorkoutShape
 
+/** The string resource of a Workout Family's name, for text built outside Compose. */
+fun familyNameRes(family: WorkoutFamily): Int = when (family) {
+    WorkoutFamily.Endurance -> R.string.family_endurance
+    WorkoutFamily.Intervals -> R.string.family_intervals
+    WorkoutFamily.Hills -> R.string.family_hills
+    WorkoutFamily.Variance -> R.string.family_variance
+}
+
 /** A Workout Family's name, as the rider sees it. */
 @Composable
-fun familyName(family: WorkoutFamily): String = stringResource(
-    when (family) {
-        WorkoutFamily.Endurance -> R.string.family_endurance
-        WorkoutFamily.Intervals -> R.string.family_intervals
-        WorkoutFamily.Hills -> R.string.family_hills
-        WorkoutFamily.Variance -> R.string.family_variance
-    },
-)
+fun familyName(family: WorkoutFamily): String = stringResource(familyNameRes(family))
 
 /** A Workout Shape's name, as the rider sees it. */
 @Composable
