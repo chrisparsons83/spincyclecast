@@ -30,9 +30,9 @@ enum class WeekStatus {
 data class WeekRide(val date: LocalDate, val family: WorkoutFamily?)
 
 /**
- * The rider's week against the weekly plan: [suggestedFamily] keeps the week
+ * The rider's week against the Weekly Plan: [suggestedFamily] keeps the week
  * at 2 Endurance + 2 intensity rides, the intensity rides rotating Intervals →
- * Hills → Variance, and [status] with its counts is what the start prompt
+ * Hills → Variance, and [status] with its counts is what the Start Prompt
  * says. Weeks run Monday–Sunday, and a ride belongs to the week of its local
  * start date in the time zone it was ridden in.
  */

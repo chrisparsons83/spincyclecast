@@ -144,7 +144,7 @@ class RideHub(
         WorkoutFamily.entries.mapNotNull { family -> rides.lastShape(family)?.let { family to it } }.toMap(),
     )
 
-    /** The rider's week against the weekly plan, from the finished rides in history. */
+    /** The rider's week against the Weekly Plan, from the finished rides in history. */
     suspend fun weeklyPlan(): WeeklyPlan =
         weeklyPlan(rides.ridesWithStatus(RideStatus.Complete), LocalDate.now(wallClock))
 

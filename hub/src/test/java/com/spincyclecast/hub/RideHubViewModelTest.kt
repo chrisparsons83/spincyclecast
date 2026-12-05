@@ -193,7 +193,7 @@ class RideHubViewModelTest {
     }
 
     @Test
-    fun `the wizard's weekly plan is worked out from history again each time the Ride Hub is back at the start`() {
+    fun `the wizard's Weekly Plan is worked out from history again each time the Ride Hub is back at the start`() {
         Dispatchers.setMain(dispatcher)
         runTest(dispatcher) {
             val clock = TestClock(testScheduler)
@@ -213,9 +213,11 @@ class RideHubViewModelTest {
 
             viewModel.startRide(RidePlan.Workout(WorkoutFamily.Intervals, 45, nudgeWatts = 0, shape = WorkoutShape.ShortIntervals))
             runCurrent()
+            assertNull(viewModel.weeklyPlan.value, "the plan from before the ride is dropped, so the wizard never opens on it")
             advanceTimeBy(60.minutes)
             viewModel.endRide()
             runCurrent()
+            assertNull(viewModel.weeklyPlan.value)
             viewModel.done()
             runCurrent()
 

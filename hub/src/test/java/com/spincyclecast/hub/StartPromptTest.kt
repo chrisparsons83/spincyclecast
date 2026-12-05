@@ -14,7 +14,7 @@ import kotlin.test.assertEquals
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** The five wordings of the start-prompt card on wizard step 1. */
+/** The five wordings of the Start Prompt on wizard step 1. */
 @RunWith(RobolectricTestRunner::class)
 class StartPromptTest {
 

@@ -75,7 +75,7 @@ fun WizardScreen(
     modifier: Modifier = Modifier,
 ) {
     ScreenOrientation(Orientation.Portrait)
-    // Null is Free Ride; the weekly plan's family starts selected.
+    // Null is Free Ride; the Weekly Plan's family starts selected.
     var family by rememberSaveable { mutableStateOf<WorkoutFamily?>(weeklyPlan.suggestedFamily) }
     var step by rememberSaveable { mutableStateOf(WizardStep.Family) }
     // Null until the rider swaps: the next shape in the family's rotation.
@@ -144,9 +144,9 @@ fun WizardScreen(
 private enum class WizardStep { Family, Shape, LengthAndNudge }
 
 /**
- * Step 1: the week's start prompt, then Free Ride and the Workout Families,
+ * Step 1: the week's Start Prompt, then Free Ride and the Workout Families,
  * each with a small step profile: a family with shapes shows the next one in
- * its rotation, at the family's default length, and the weekly plan's family
+ * its rotation, at the family's default length, and the Weekly Plan's family
  * is badged.
  */
 @Composable
@@ -212,7 +212,7 @@ private fun FamilyStep(
 }
 
 /**
- * Step 1's start prompt: the week's status, the rides done this week and one
+ * Step 1's Start Prompt: the week's status, the rides done this week and one
  * line of advice, so the suggested family makes sense at a glance.
  */
 @Composable

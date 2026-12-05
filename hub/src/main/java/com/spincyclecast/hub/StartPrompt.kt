@@ -4,11 +4,11 @@ import android.content.Context
 import com.spincyclecast.hub.workout.WeekStatus
 import com.spincyclecast.hub.workout.WeeklyPlan
 
-/** The start-prompt card's wording: the week's status, then one line of advice. */
+/** The Start Prompt's wording: the week's status, then one line of advice. */
 data class StartPrompt(val headline: String, val advice: String)
 
 /**
- * The start-prompt card's wording for [plan], in the five wordings: on pace,
+ * The Start Prompt's wording for [plan], in the five wordings: on pace,
  * behind, last day, done, and back after a gap.
  */
 fun startPrompt(context: Context, plan: WeeklyPlan): StartPrompt = when (plan.status) {

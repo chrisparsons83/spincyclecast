@@ -45,14 +45,16 @@ class RideHubViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /**
-     * The rider's week against the weekly plan, for the wizard's suggested
-     * family and start prompt; worked out from history whenever the Ride Hub is
-     * back at the start, so a ride just saved moves it on. Null until first
-     * worked out.
+     * The rider's week against the Weekly Plan, for the wizard's suggested
+     * family and Start Prompt; worked out from history whenever the Ride Hub is
+     * back at the start, so a ride just saved moves it on. Null until worked
+     * out, and again once the Ride Hub leaves the start: the wizard preselects
+     * the suggested family when it opens, so it must never open on the plan
+     * from before the last ride.
      */
     val weeklyPlan: StateFlow<WeeklyPlan?> = rideHub
         .flatMapLatest { current ->
-            current?.state?.filter { it == RideHubState.Start }?.mapLatest { current.weeklyPlan() } ?: flowOf(null)
+            current?.state?.mapLatest { if (it == RideHubState.Start) current.weeklyPlan() else null } ?: flowOf(null)
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
