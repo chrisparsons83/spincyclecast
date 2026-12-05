@@ -131,7 +131,7 @@
     <string name="not_evidence_intensity">%1$s rides don\'t change Steady Watts</string>
     <string name="not_evidence_nudged">Nudged rides don\'t count toward a Steady Watts change</string>
     <string name="not_evidence_no_hr_strap">Rides without the HR Strap don\'t count toward a Steady Watts change</string>
-    <string name="not_evidence_no_watts_at_target_hr">HR wasn\'t in your band in minutes 10–25, so this ride doesn\'t count toward a Steady Watts change</string>
+    <string name="not_evidence_no_watts_at_target_hr">No Watts at Target HR on this ride, so it doesn\'t count toward a Steady Watts change</string>
     <string name="done">Done</string>
     <string name="discard_ride_question">Discard this ride?</string>
     <string name="discard">Discard</string>

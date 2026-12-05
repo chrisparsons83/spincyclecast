@@ -222,8 +222,7 @@ class RideHub(
 
     /** Asks the advisor about [ride], just finished, and saves any offer on the ride. */
     private suspend fun advise(ride: Ride): SteadyWattsAdvice {
-        val earlier = rides.ridesWithStatus(RideStatus.Complete).filter { it.id != ride.id }
-        val advice = adviseSteadyWatts(ride, earlier, steadyWatts())
+        val advice = adviseSteadyWatts(ride, rides.ridesWithStatus(RideStatus.Complete), steadyWatts())
         if (advice.offer != null) rides.update(ride.copy(steadyWattsOffer = advice.offer))
         return advice
     }

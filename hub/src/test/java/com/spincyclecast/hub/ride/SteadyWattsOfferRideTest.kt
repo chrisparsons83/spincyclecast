@@ -18,6 +18,7 @@ import com.spincyclecast.hub.workout.SteadyWattsLog
 import com.spincyclecast.hub.workout.SteadyWattsOffer
 import com.spincyclecast.hub.workout.SteadyWattsOfferAnswer
 import com.spincyclecast.hub.workout.SteadyWattsOfferReason
+import com.spincyclecast.hub.workout.WorkoutShape
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -38,7 +39,8 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * Sequences of simulated rides in the Sandbox, checking after each one
+ * Sequences of simulated rides on an in-memory database standing in for the
+ * Sandbox, checking after each one
  * whether its summary offers a change to Steady Watts.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -60,7 +62,7 @@ class SteadyWattsOfferRideTest {
         segment(length, watts = watts, cadenceRpm = 85.0, resistance = 30, heartRateBpm = heartRateBpm)
     }
 
-    /** A Ride Hub on the Sandbox whose next simulated ride is [script], with Steady Watts first set to 125 W. */
+    /** A Ride Hub whose next simulated ride is [script], with Steady Watts first set to 125 W. */
     private inner class Rider(scope: TestScope) {
         var script: SimulatedRide = steady(1.minutes, 100)
         private val wallClock = TestWallClock(scope.testScheduler)
@@ -129,6 +131,10 @@ class SteadyWattsOfferRideTest {
             val freeRide = ride(rider, steady(20.minutes, 150), plan = RidePlan.FreeRide, length = 20.minutes)
             assertNull(freeRide.steadyWattsOffer)
             assertEquals(NotEvidence.FreeRide, freeRide.notEvidence)
+            leave(rider)
+            val intervals = ride(rider, steady(30.minutes, 150), plan = endurance.copy(family = WorkoutFamily.Intervals, shape = WorkoutShape.ShortIntervals))
+            assertNull(intervals.steadyWattsOffer)
+            assertEquals(NotEvidence.IntensityFamily, intervals.notEvidence)
             leave(rider)
 
             val sixth = ride(rider, steady(30.minutes, 133))

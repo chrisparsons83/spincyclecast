@@ -43,13 +43,13 @@ data class SteadyWattsAdvice(val offer: SteadyWattsOffer?, val notEvidence: NotE
 
 /**
  * Decides whether to offer a change to [steadyWatts] after [ride], given the
- * finished rides before it.
+ * finished rides; only those that started before [ride] count.
  *
  * After [GAP_CUT_DAYS] or more days since the ride before (of any kind), it
  * offers [GAP_CUT_SHARE] less, so the rider comes back gently. Otherwise only
  * a ride that is itself evidence can offer a change: the average Watts at
- * Target HR over the last [EVIDENCE_RIDES] evidence rides, rounded to 5 W,
- * when that is 5 W or more from Steady Watts. Most rides offer nothing.
+ * Target HR over the last [EVIDENCE_RIDES] evidence rides, rounded to
+ * [ROUND_TO_WATTS], when that is [MIN_CHANGE_WATTS] or more from Steady Watts. Most rides offer nothing.
  */
 fun adviseSteadyWatts(ride: Ride, earlierRides: List<Ride>, steadyWatts: Int?): SteadyWattsAdvice {
     val notEvidence = ride.notEvidence()
@@ -75,7 +75,7 @@ private fun evidenceOffer(ride: Ride, earlier: List<Ride>, steadyWatts: Int): St
     if (evidence.size < EVIDENCE_RIDES) return null
     val average = evidence.average()
     val rounded = (average / ROUND_TO_WATTS).roundToInt() * ROUND_TO_WATTS
-    if (abs(rounded - steadyWatts) < ROUND_TO_WATTS) return null
+    if (abs(rounded - steadyWatts) < MIN_CHANGE_WATTS) return null
     return SteadyWattsOffer(steadyWatts, rounded, SteadyWattsOfferReason.Evidence, evidenceWatts = average)
 }
 
@@ -84,18 +84,24 @@ private fun Ride.notEvidence(): NotEvidence? = when {
     mode == RideMode.FreeRide || workoutFamily == null -> NotEvidence.FreeRide
     workoutFamily != WorkoutFamily.Endurance -> NotEvidence.IntensityFamily
     (nudgeWatts ?: 0) != 0 -> NotEvidence.Nudged
-    summary?.maxHeartRateBpm == null -> NotEvidence.NoHrStrap
+    !hadHrStrap() -> NotEvidence.NoHrStrap
     summary?.wattsAtTargetHr == null -> NotEvidence.NoWattsAtTargetHr
     else -> null
 }
+
+/** Whether the HR Strap gave any reading during the ride. */
+private fun Ride.hadHrStrap() = summary?.maxHeartRateBpm != null
 
 private fun Ride.localDate() = startedAt.atZone(ZoneId.of(timeZone)).toLocalDate()
 
 /** How many evidence rides the Watts at Target HR average is taken over. */
 const val EVIDENCE_RIDES = 6
 
-/** Offers are rounded to this, and must move Steady Watts by at least this much. */
+/** The evidence average is rounded to this before it is offered. */
 private const val ROUND_TO_WATTS = 5
+
+/** An evidence offer must move Steady Watts by at least this much. */
+private const val MIN_CHANGE_WATTS = 5
 
 private const val GAP_CUT_DAYS = 14
 private const val GAP_CUT_SHARE = 0.05

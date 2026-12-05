@@ -9,7 +9,7 @@ import com.spincyclecast.hub.workout.WorkoutShape
 import java.time.Instant
 
 /**
- * One recorded session on the bike. Written when the ride starts and completed
+ * One recorded ride on the bike. Written when the ride starts and completed
  * with its summary when it ends, and any Steady Watts offer made after it.
  * Its pauses are start/end pairs in the pause table, and a Workout's frozen
  * steps are in the ride_step table.
