@@ -1,7 +1,10 @@
 package com.spincyclecast.hub.ride
 
+import com.spincyclecast.hub.settings.HrBand
+import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDao
 import com.spincyclecast.hub.storage.RideStatus
+import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.storage.workoutSteps
 
 /**
@@ -14,8 +17,18 @@ import com.spincyclecast.hub.storage.workoutSteps
 suspend fun recomputeSummaries(rides: RideDao): Int {
     val finished = rides.ridesWithStatus(RideStatus.Complete)
     for (ride in finished) {
-        val summary = rideSummary(rides.samples(ride.id), rides.workoutSteps(ride.id))
+        val summary = summarise(ride, rides)
         rides.update(ride.copy(actualLengthSeconds = summary.secondsRidden, summary = summary))
     }
     return finished.size
+}
+
+/** Works out [ride]'s summary from its stored Samples and steps, and the HR band it was ridden to. */
+internal suspend fun summarise(ride: Ride, rides: RideDao): RideSummary =
+    rideSummary(rides.samples(ride.id), rides.workoutSteps(ride.id), ride.targetHrBand())
+
+/** The Endurance HR band an Endurance ride was ridden to, for its Watts at Target HR; null for any other ride. */
+private fun Ride.targetHrBand(): HrBand? {
+    if (workoutFamily != WorkoutFamily.Endurance) return null
+    return HrBand(hrBandLowBpm ?: return null, hrBandHighBpm ?: return null)
 }

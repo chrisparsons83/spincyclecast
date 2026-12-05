@@ -4,16 +4,15 @@ import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.spincyclecast.hub.ride.RideSummary
+import com.spincyclecast.hub.workout.SteadyWattsOffer
 import com.spincyclecast.hub.workout.WorkoutShape
 import java.time.Instant
 
 /**
  * One recorded session on the bike. Written when the ride starts and completed
- * with its summary when it ends. Its pauses are start/end pairs in the pause
- * table.
- *
- * Steps and the Steady Watts offer arrive with the tickets that record them,
- * each through a migration.
+ * with its summary when it ends, and any Steady Watts offer made after it.
+ * Its pauses are start/end pairs in the pause table, and a Workout's frozen
+ * steps are in the ride_step table.
  */
 @Entity(tableName = "ride")
 data class Ride(
@@ -37,6 +36,8 @@ data class Ride(
     val hrBandHighBpm: Int? = null,
     val status: RideStatus = RideStatus.Incomplete,
     @Embedded(prefix = "summary_") val summary: RideSummary? = null,
+    /** The change to Steady Watts offered after the ride, with the rider's answer; null when none was offered. */
+    @Embedded(prefix = "offer_") val steadyWattsOffer: SteadyWattsOffer? = null,
 )
 
 enum class RideMode { FreeRide, Workout }

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.workout.ShapeRotation
+import com.spincyclecast.hub.workout.SteadyWattsOfferAnswer
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
@@ -62,6 +63,9 @@ class RideHubViewModel(
 
     /** Discards or deletes a ride, along with its Samples and pauses. */
     fun deleteRide(rideId: Long) = rideHub.value?.deleteRide(rideId)
+
+    /** Accepts or declines the Steady Watts offer on the summary showing. */
+    fun answerSteadyWattsOffer(answer: SteadyWattsOfferAnswer) = rideHub.value?.answerSteadyWattsOffer(answer)
 
     fun done() = rideHub.value?.done()
 }

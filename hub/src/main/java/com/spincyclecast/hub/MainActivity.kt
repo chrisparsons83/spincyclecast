@@ -141,6 +141,9 @@ class MainActivity : ComponentActivity() {
                             workoutShape = current.workoutShape,
                             steps = current.steps,
                             nudgedSteadyWatts = current.nudgedSteadyWatts,
+                            steadyWattsOffer = current.steadyWattsOffer,
+                            notEvidence = current.notEvidence,
+                            onAnswerSteadyWattsOffer = viewModel::answerSteadyWattsOffer,
                             onDone = viewModel::done,
                             onDelete = { viewModel.deleteRide(current.rideId) },
                         )

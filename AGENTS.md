@@ -8,9 +8,9 @@ Navigation for agents working in this repo.
 - Trade-offs: `docs/adr/`.
 - Product spec: GitHub issue #26, linked from every ticket.
 - Ride Hub: `hub/src/main/java/com/spincyclecast/hub/ride/` owns the ride
-  lifecycle and recording, `workout/` the Workout generator and the Steady
-  Watts change log, `settings/` the rider's settings, `storage/` the Room
-  schema, `telemetry/` the Telemetry Sources, `debug/` the Telemetry Source
-  choice and the switch between real history and the Sandbox, and the screens
-  sit at the package root. Tests mirror the source tree.
+  lifecycle and recording, `workout/` the Workout generator, the Steady Watts
+  change log and the Steady Watts advisor, `settings/` the rider's settings,
+  `storage/` the Room schema, `telemetry/` the Telemetry Sources, `debug/` the
+  Telemetry Source choice and the switch between real history and the Sandbox,
+  and the screens sit at the package root. Tests mirror the source tree.
 - Review rules that are easy to miss: `CODING_STANDARDS.md`.

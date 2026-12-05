@@ -1,5 +1,6 @@
 package com.spincyclecast.hub.ride
 
+import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.storage.Sample
 import com.spincyclecast.hub.workout.WorkoutStep
 
@@ -21,6 +22,11 @@ data class RideSummary(
     val estimatedSeconds: Int = 0,
     /** For each of a Workout's steps in order, the seconds its 3-s smoothed watts were in band; empty for a Free Ride. */
     val stepSecondsInBand: List<Int> = emptyList(),
+    /**
+     * The mean watts over minutes 10–25 while HR sat in the Endurance HR band;
+     * null for a ride that isn't Endurance, had no HR, or never got there.
+     */
+    val wattsAtTargetHr: Double? = null,
 )
 
 /**
@@ -29,57 +35,90 @@ data class RideSummary(
  * [MAX_ESTIMATED_GAP_SECONDS] with a reading on either side is interpolated,
  * because a brief Signal Lost blip should not skew the work or average.
  *
- * Each of a Workout's [steps] counts the seconds it held its watt band.
+ * Each of a Workout's [steps] counts the seconds it held its watt band. An
+ * Endurance ride passes its [targetHrBand], the Endurance HR band in force, to
+ * measure its Watts at Target HR.
  */
-fun rideSummary(samples: List<Sample>, steps: List<WorkoutStep> = emptyList()): RideSummary {
+fun rideSummary(
+    samples: List<Sample>,
+    steps: List<WorkoutStep> = emptyList(),
+    targetHrBand: HrBand? = null,
+): RideSummary {
     val watts = samples.map { it.watts }
     val heartRates = samples.mapNotNull { it.heartRateBpm }
-    val work = workSeconds(watts)
+    val estimatedWatts = estimateShortGaps(watts)
+    val work = estimatedWatts.filterNotNull()
     // Each second's watts are its joules.
-    val kilojoules = work.sumOf { it.watts } / 1000.0
+    val kilojoules = work.sumOf { it.value } / 1000.0
     return RideSummary(
         secondsRidden = samples.size,
         kilojoules = kilojoules,
         kilocalories = kilojoules / (GROSS_EFFICIENCY * JOULES_PER_CALORIE),
-        averageWatts = work.takeIf { it.isNotEmpty() }?.map { it.watts }?.average(),
+        averageWatts = work.takeIf { it.isNotEmpty() }?.map { it.value }?.average(),
         peakWatts = watts.filterNotNull().maxOrNull(),
         averageHeartRateBpm = heartRates.averageOrNull(),
         maxHeartRateBpm = heartRates.maxOrNull(),
         averageCadenceRpm = samples.mapNotNull { it.cadenceRpm }.averageOrNull(),
         estimatedSeconds = work.count { it.estimated },
         stepSecondsInBand = steps.map { step -> secondsInBand(step, samples) },
+        wattsAtTargetHr = targetHrBand?.let { wattsAtTargetHr(estimatedWatts, samples, it) },
     )
 }
 
-/** One second of the ride's work: a stored watt value, or one interpolated across a short gap. */
-private data class WorkSecond(val watts: Double, val estimated: Boolean)
+/**
+ * The mean watts over minutes 10–25 of the ride while HR sat in [band], or
+ * null when no second in that window was in band. Short gaps in HR are
+ * estimated like watts, so a strap blip doesn't drop in-band seconds.
+ */
+private fun wattsAtTargetHr(estimatedWatts: List<Estimate?>, samples: List<Sample>, band: HrBand): Double? {
+    val estimatedHeartRates = estimateShortGaps(samples.map { it.heartRateBpm })
+    return TARGET_HR_WINDOW_SECONDS
+        .filter { second ->
+            val heartRate = estimatedHeartRates.getOrNull(second)?.value ?: return@filter false
+            heartRate >= band.lowBpm && heartRate <= band.highBpm
+        }
+        .mapNotNull { second -> estimatedWatts.getOrNull(second)?.value }
+        .takeIf { it.isNotEmpty() }
+        ?.average()
+}
 
-private fun workSeconds(watts: List<Int?>): List<WorkSecond> {
-    val work = mutableListOf<WorkSecond>()
+/** One second's value: as stored, or interpolated across a short gap. */
+private data class Estimate(val value: Double, val estimated: Boolean)
+
+/**
+ * Each second's value, with every gap of up to [MAX_ESTIMATED_GAP_SECONDS]
+ * between two readings interpolated; null for a second in a longer gap or
+ * at either end of the ride.
+ */
+private fun estimateShortGaps(values: List<Int?>): List<Estimate?> {
+    val estimates = MutableList<Estimate?>(values.size) { null }
     var previous: Int? = null
     var index = 0
-    while (index < watts.size) {
-        val value = watts[index]
+    while (index < values.size) {
+        val value = values[index]
         if (value != null) {
-            work += WorkSecond(value.toDouble(), estimated = false)
+            estimates[index] = Estimate(value.toDouble(), estimated = false)
             previous = value
             index++
             continue
         }
         var end = index
-        while (end < watts.size && watts[end] == null) end++
-        val next = watts.getOrNull(end)
+        while (end < values.size && values[end] == null) end++
+        val next = values.getOrNull(end)
         val gap = end - index
         if (previous != null && next != null && gap <= MAX_ESTIMATED_GAP_SECONDS) {
             for (offset in 1..gap) {
                 val interpolated = previous + (next - previous) * offset.toDouble() / (gap + 1)
-                work += WorkSecond(interpolated, estimated = true)
+                estimates[index + offset - 1] = Estimate(interpolated, estimated = true)
             }
         }
         index = end
     }
-    return work
+    return estimates
 }
+
+/** Minutes 10–25 of the ride, by second offset: where Watts at Target HR is measured. */
+private val TARGET_HR_WINDOW_SECONDS = 10 * 60 until 25 * 60
 
 /** A missing stretch longer than this is left out of kcal and average watts rather than guessed. */
 private const val MAX_ESTIMATED_GAP_SECONDS = 30

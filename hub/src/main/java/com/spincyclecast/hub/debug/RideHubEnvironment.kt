@@ -135,6 +135,7 @@ class RideHubEnvironment(
         _rideHub.value = RideHub(
             newTelemetrySource(choice), clock, wallClock, database.rides(), scope, alerter,
             steadyWatts = steadyWatts::current,
+            changeSteadyWatts = steadyWatts::change,
             hrBand = { riderSettings.enduranceHrBand.first() },
         )
         _debug.value = DebugState(choice = choice, replayRides = replayRides())
