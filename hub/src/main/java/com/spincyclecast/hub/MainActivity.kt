@@ -39,6 +39,11 @@ class MainActivity : ComponentActivity() {
         val environment = (application as RideHubApplication).environment
         val youTubeAccount = (application as RideHubApplication).youTubeAccount
         setContent {
+            val queueViewModel: RideQueueViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer { RideQueueViewModel((application as RideHubApplication).youTube, Clock.systemDefaultZone()) }
+                },
+            )
             val viewModel: RideHubViewModel = viewModel(
                 factory = viewModelFactory {
                     initializer {
@@ -46,6 +51,7 @@ class MainActivity : ComponentActivity() {
                             rideHub = environment.rideHub,
                             startRideService = { plan, queue -> RideService.start(applicationContext, plan, queue) },
                             resumeRideService = { rideId -> RideService.resume(applicationContext, rideId) },
+                            takeQueue = queueViewModel::takeQueue,
                         )
                     }
                 },
@@ -55,11 +61,6 @@ class MainActivity : ComponentActivity() {
                     initializer {
                         RiderSettingsViewModel(environment.steadyWatts, (application as RideHubApplication).riderSettings)
                     }
-                },
-            )
-            val queueViewModel: RideQueueViewModel = viewModel(
-                factory = viewModelFactory {
-                    initializer { RideQueueViewModel((application as RideHubApplication).youTube, Clock.systemDefaultZone()) }
                 },
             )
             val debugViewModel: DebugSettingsViewModel = viewModel(
@@ -103,11 +104,9 @@ class MainActivity : ComponentActivity() {
             var showSettings by rememberSaveable { mutableStateOf(false) }
             // The plan waiting on the notification permission answer.
             var pendingPlan by remember { mutableStateOf<RidePlan?>(null) }
-            // Every ride takes the queue built for it, so the next one starts empty.
-            val startWithQueue = { plan: RidePlan -> viewModel.startRide(plan, queueViewModel.takeQueue()) }
             // The ride notification needs the permission, but a ride starts with or without it.
             val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-                pendingPlan?.let(startWithQueue)
+                pendingPlan?.let(viewModel::startRide)
                 pendingPlan = null
             }
             val startRide = { plan: RidePlan ->
@@ -115,7 +114,7 @@ class MainActivity : ComponentActivity() {
                     pendingPlan = plan
                     askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
-                    startWithQueue(plan)
+                    viewModel.startRide(plan)
                 }
             }
             MaterialTheme {

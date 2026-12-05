@@ -2,14 +2,17 @@ package com.spincyclecast.hub
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.spincyclecast.hub.queue.QueueBuilder
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.hub.storage.queuedVideos
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
 import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.telemetry.simulatedRide
 import com.spincyclecast.hub.workout.WorkoutShape
+import com.spincyclecast.hub.youtube.FakeYouTubeGateway
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -223,6 +226,48 @@ class RideHubViewModelTest {
 
             assertEquals(1, viewModel.weeklyPlan.value?.ridesThisWeek?.size)
             assertEquals(WorkoutFamily.Endurance, viewModel.weeklyPlan.value?.suggestedFamily)
+        }
+    }
+
+    @Test
+    fun `each ride takes the Ride Queue built for it, so the next ride starts with an empty one`() {
+        Dispatchers.setMain(dispatcher)
+        runTest(dispatcher) {
+            val clock = TestClock(testScheduler)
+            val wallClock = TestWallClock(testScheduler)
+            val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
+            val rideHub = RideHub({ SimulatedTelemetrySource(script, clock) }, clock, wallClock, database.rides(), backgroundScope)
+            val gateway = FakeYouTubeGateway()
+            val chess = gateway.channel("chess", "Chess Club")
+            gateway.upload(chess, "endgames", wallClock.instant(), durationSeconds = 600, title = "Rook endgames")
+            val builder = QueueBuilder(gateway, wallClock, backgroundScope)
+            val viewModel = RideHubViewModel(
+                MutableStateFlow(rideHub),
+                startRideService = { plan, queue -> backgroundScope.launch { rideHub.startRide(plan, backgroundScope, queue) } },
+                resumeRideService = {},
+                takeQueue = builder::takeQueue,
+            )
+            builder.refreshFeed()
+            runCurrent()
+            builder.add(builder.feed.value.videos.single())
+
+            viewModel.startRide(RidePlan.FreeRide)
+            runCurrent()
+            val first = assertIs<RideHubState.Riding>(viewModel.state.value).ride.rideId
+            assertEquals(emptyList(), builder.queue.value)
+            viewModel.endRide()
+            runCurrent()
+            viewModel.done()
+            runCurrent()
+
+            viewModel.startRide(RidePlan.FreeRide)
+            runCurrent()
+            val second = assertIs<RideHubState.Riding>(viewModel.state.value).ride.rideId
+            viewModel.endRide()
+            runCurrent()
+
+            assertEquals(listOf("endgames"), database.rides().queuedVideos(first).map { it.videoId })
+            assertEquals(emptyList(), database.rides().queuedVideos(second))
         }
     }
 }

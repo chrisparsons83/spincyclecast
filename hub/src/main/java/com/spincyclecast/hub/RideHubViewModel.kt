@@ -26,6 +26,8 @@ class RideHubViewModel(
     private val rideHub: StateFlow<RideHub?>,
     private val startRideService: (RidePlan, List<QueuedVideo>) -> Unit,
     private val resumeRideService: (Long) -> Unit,
+    /** Hands over the Ride Queue built for the next ride, leaving an empty one behind. */
+    private val takeQueue: () -> List<QueuedVideo> = { emptyList() },
 ) : ViewModel() {
 
     /** Null while the chosen Telemetry Source and database are still being opened. */
@@ -42,8 +44,12 @@ class RideHubViewModel(
      */
     val weeklyPlan: StateFlow<WeeklyPlan?> = workedOutAtStart(RideHub::weeklyPlan)
 
-    /** Starts [plan] with the Ride Queue [queue] in the foreground service, so recording survives app switches. */
-    fun startRide(plan: RidePlan, queue: List<QueuedVideo> = emptyList()) = startRideService(plan, queue)
+    /**
+     * Starts [plan] in the foreground service, so recording survives app
+     * switches, with the Ride Queue built for it; every ride starts the next
+     * one's queue empty.
+     */
+    fun startRide(plan: RidePlan) = startRideService(plan, takeQueue())
 
     /** Picks the interrupted ride back up in the foreground service, so recording survives app switches. */
     fun resumeRide(rideId: Long) = resumeRideService(rideId)
