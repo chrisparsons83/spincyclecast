@@ -12,11 +12,17 @@ import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDao
 import com.spincyclecast.hub.storage.RideStatus
+import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.storage.workoutSteps
 import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.TelemetrySource
+import com.spincyclecast.hub.workout.NotEvidence
 import com.spincyclecast.hub.workout.ShapeRotation
+import com.spincyclecast.hub.workout.SteadyWattsAdvice
+import com.spincyclecast.hub.workout.SteadyWattsOffer
+import com.spincyclecast.hub.workout.SteadyWattsOfferAnswer
+import com.spincyclecast.hub.workout.adviseSteadyWatts
 import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.hub.workout.WorkoutStep
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +56,10 @@ sealed interface RideHubState {
         val steps: List<WorkoutStep> = emptyList(),
         /** The Steady Watts the steps were scaled from, nudge included; null for a Free Ride. */
         val nudgedSteadyWatts: Int? = null,
+        /** The change to Steady Watts offered after this ride, with the rider's answer once given. */
+        val steadyWattsOffer: SteadyWattsOffer? = null,
+        /** Why this ride can't change Steady Watts, for the summary to say quietly; null when it can. */
+        val notEvidence: NotEvidence? = null,
     ) : RideHubState
 }
 
@@ -75,6 +85,8 @@ class RideHub(
     private val alerter: RideAlerter = NoRideAlerter,
     /** The rider's current Steady Watts; null until first entered, and a Workout needs it. */
     private val steadyWatts: suspend () -> Int? = { null },
+    /** Logs a change to Steady Watts, as accepting an offer does. */
+    private val changeSteadyWatts: suspend (watts: Int, reason: SteadyWattsChangeReason) -> Unit = { _, _ -> },
     /** The Endurance HR band in force, saved on each Workout ride. */
     private val hrBand: suspend () -> HrBand = { HrBand.Default },
 ) {
@@ -158,6 +170,20 @@ class RideHub(
         }
     }
 
+    /**
+     * Saves the rider's [answer] to the offer on the summary showing, and on
+     * Accept logs the change to Steady Watts; a no-op once answered.
+     */
+    fun answerSteadyWattsOffer(answer: SteadyWattsOfferAnswer) = locked {
+        val ended = _state.value as? RideHubState.Ended ?: return@locked
+        val offer = ended.steadyWattsOffer?.takeIf { it.answer == null } ?: return@locked
+        val ride = rides.ride(ended.rideId) ?: return@locked
+        val answered = offer.copy(answer = answer)
+        rides.update(ride.copy(steadyWattsOffer = answered))
+        if (answer == SteadyWattsOfferAnswer.Accepted) changeSteadyWatts(offer.toWatts, offer.reason.changeReason)
+        _state.value = ended.copy(steadyWattsOffer = answered)
+    }
+
     /** Back to the start, ready for the next ride. */
     fun done() {
         _state.value.let { if (it is RideHubState.Ended) _state.compareAndSet(it, RideHubState.Start) }
@@ -175,9 +201,13 @@ class RideHub(
         return true
     }
 
-    /** The summary screen's view of the ride [rideId], which has just been summarised. */
+    /**
+     * The summary screen's view of the ride [rideId], which has just been
+     * summarised, with the advisor's offer saved on the ride.
+     */
     private suspend fun endedState(rideId: Long, summary: RideSummary): RideHubState.Ended {
         val ride = rides.ride(rideId)
+        val advice = ride?.let { advise(it) }
         return RideHubState.Ended(
             rideId = rideId,
             summary = summary,
@@ -185,7 +215,16 @@ class RideHub(
             workoutShape = ride?.workoutShape,
             steps = rides.workoutSteps(rideId),
             nudgedSteadyWatts = ride?.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
+            steadyWattsOffer = advice?.offer,
+            notEvidence = advice?.notEvidence,
         )
+    }
+
+    /** Asks the advisor about [ride], just finished, and saves any offer on the ride. */
+    private suspend fun advise(ride: Ride): SteadyWattsAdvice {
+        val advice = adviseSteadyWatts(ride, rides.ridesWithStatus(RideStatus.Complete), steadyWatts())
+        if (advice.offer != null) rides.update(ride.copy(steadyWattsOffer = advice.offer))
+        return advice
     }
 
     /** The rider's own resistance × cadence → watts table, learned from their recent Samples. */

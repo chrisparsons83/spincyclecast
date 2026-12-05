@@ -241,7 +241,7 @@ class RideInProgress private constructor(
 
         /** Works out [ride]'s summary from its stored Samples and steps and saves it, completing the ride. */
         private suspend fun saveSummary(ride: Ride, rides: RideDao): RideSummary {
-            val summary = rideSummary(rides.samples(ride.id), rides.workoutSteps(ride.id))
+            val summary = summarise(ride, rides)
             rides.update(
                 ride.copy(status = RideStatus.Complete, actualLengthSeconds = summary.secondsRidden, summary = summary),
             )

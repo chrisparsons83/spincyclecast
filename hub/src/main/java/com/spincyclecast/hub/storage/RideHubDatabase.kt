@@ -28,7 +28,7 @@ abstract class RideHubDatabase : RoomDatabase() {
 
     companion object {
         /** Bump with a migration in [MIGRATIONS]; the build exports the new schema. */
-        const val VERSION = 4
+        const val VERSION = 5
 
         /** Rides became pausable: each pause is a start/end pair on its own row. */
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -93,8 +93,24 @@ abstract class RideHubDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Steady Watts offers arrived: each ride's Watts at Target HR in the
+         * summary, and the offer made after the ride with the rider's answer.
+         */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `ride` ADD COLUMN `summary_wattsAtTargetHr` REAL")
+                db.execSQL("ALTER TABLE `ride` ADD COLUMN `offer_fromWatts` INTEGER")
+                db.execSQL("ALTER TABLE `ride` ADD COLUMN `offer_toWatts` INTEGER")
+                db.execSQL("ALTER TABLE `ride` ADD COLUMN `offer_reason` TEXT")
+                db.execSQL("ALTER TABLE `ride` ADD COLUMN `offer_evidenceWatts` REAL")
+                db.execSQL("ALTER TABLE `ride` ADD COLUMN `offer_daysOff` INTEGER")
+                db.execSQL("ALTER TABLE `ride` ADD COLUMN `offer_answer` TEXT")
+            }
+        }
+
         /** Migrations between schema versions, oldest first. */
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         const val REAL_FILE = "ride-hub.db"
         const val SANDBOX_FILE = "ride-hub-sandbox.db"

@@ -1,5 +1,6 @@
 package com.spincyclecast.hub.ride
 
+import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.storage.Sample
 import com.spincyclecast.hub.workout.CadenceBand
 import com.spincyclecast.hub.workout.StepKind
@@ -7,6 +8,7 @@ import com.spincyclecast.hub.workout.WattBand
 import com.spincyclecast.hub.workout.WorkoutStep
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class RideSummaryTest {
 
@@ -146,5 +148,65 @@ class RideSummaryTest {
     @Test
     fun `a Free Ride has no steps to hold`() {
         assertEquals(emptyList(), rideSummary(samples(List(30) { 150 })).stepSecondsInBand)
+    }
+
+    private val band = HrBand(120, 130)
+
+    /** Builds a ride second by second from [watts] and [heartRate] at each second offset. */
+    private fun ride(seconds: Int, watts: (Int) -> Int?, heartRate: (Int) -> Int?): List<Sample> =
+        (0 until seconds).map { sample(it, watts = watts(it), cadenceRpm = 85.0, heartRateBpm = heartRate(it)) }
+
+    @Test
+    fun `Watts at Target HR is the mean watts over minutes 10 to 25 while HR was in the Endurance HR band`() {
+        // Before minute 10 and after minute 25 the HR is in band but the
+        // watts don't count; in the window, the second half is above the band.
+        val samples = ride(
+            1800,
+            watts = { second -> if (second < 1050) 140 else 160 },
+            heartRate = { second -> if (second in 1050 until 1500) 135 else 125 },
+        )
+
+        assertEquals(140.0, rideSummary(samples, targetHrBand = band).wattsAtTargetHr)
+    }
+
+    @Test
+    fun `Watts at Target HR estimates watts and HR across gaps of 30 s or less`() {
+        // A 10 s bike gap between 140 W and 160 W is estimated at 150 W on
+        // average, and a 10 s HR Strap gap between in-band readings is in band.
+        val samples = ride(
+            1800,
+            watts = { second -> if (second in 995 until 1005) null else if (second < 995) 140 else 160 },
+            heartRate = { second -> if (second in 1200 until 1210) null else 125 },
+        )
+
+        // (395 s × 140 W + 10 s × 150 W + 495 s × 160 W) / 900 s
+        assertEquals(151.111, rideSummary(samples, targetHrBand = band).wattsAtTargetHr!!, 0.001)
+    }
+
+    @Test
+    fun `Watts at Target HR leaves out a gap longer than 30 s`() {
+        val samples = ride(
+            1800,
+            watts = { second -> if (second in 1000 until 1040) null else if (second < 1000) 100 else 200 },
+            heartRate = { 125 },
+        )
+
+        // (400 s × 100 W + 460 s × 200 W) / 860 s
+        assertEquals(153.488, rideSummary(samples, targetHrBand = band).wattsAtTargetHr!!, 0.001)
+    }
+
+    @Test
+    fun `Watts at Target HR is empty when the ride is not eligible`() {
+        val endurance = ride(1800, watts = { 140 }, heartRate = { 125 })
+        assertNull(rideSummary(endurance).wattsAtTargetHr, "only an Endurance ride is measured against the band")
+
+        val withoutStrap = ride(1800, watts = { 140 }, heartRate = { null })
+        assertNull(rideSummary(withoutStrap, targetHrBand = band).wattsAtTargetHr, "no HR")
+
+        val neverInBand = ride(1800, watts = { 140 }, heartRate = { 140 })
+        assertNull(rideSummary(neverInBand, targetHrBand = band).wattsAtTargetHr, "HR never in band")
+
+        val endedBeforeMinute10 = ride(599, watts = { 140 }, heartRate = { 125 })
+        assertNull(rideSummary(endedBeforeMinute10, targetHrBand = band).wattsAtTargetHr, "never reached minute 10")
     }
 }
