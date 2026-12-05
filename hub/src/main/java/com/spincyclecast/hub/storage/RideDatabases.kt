@@ -1,7 +1,6 @@
 package com.spincyclecast.hub.storage
 
 import android.content.Context
-import androidx.room.Room
 import java.io.File
 import kotlin.coroutines.CoroutineContext
 
@@ -44,8 +43,10 @@ class RideDatabases(
         sandbox?.close()
         sandbox = null
 
+        // VACUUM INTO refuses an existing target, and stale journals would
+        // otherwise be picked up by the next open; this removes them all.
+        context.deleteDatabase(sandboxFile)
         val target = databaseFile(sandboxFile)
-        deleteDatabaseFiles(sandboxFile)
         target.parentFile?.mkdirs()
 
         // Opening the real database first creates it, empty and current, on a
@@ -64,14 +65,4 @@ class RideDatabases(
     }
 
     private fun databaseFile(name: String): File = context.getDatabasePath(name)
-
-    private fun deleteDatabaseFiles(name: String) {
-        val file = databaseFile(name)
-        // VACUUM INTO refuses an existing target, and stale journals would
-        // otherwise be picked up by the next open.
-        databaseFile(name).delete()
-        File(file.path + "-wal").delete()
-        File(file.path + "-shm").delete()
-        File(file.path + "-journal").delete()
-    }
 }

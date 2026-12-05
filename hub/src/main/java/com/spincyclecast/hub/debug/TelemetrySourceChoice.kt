@@ -5,6 +5,9 @@ package com.spincyclecast.hub.debug
  * real database; simulated and replayed rides run on the Sandbox (ADR 0003).
  */
 sealed interface TelemetrySourceChoice {
+    /** Whether this source records into the Sandbox rather than real history. */
+    val usesSandbox: Boolean get() = this != Real
+
     data object Real : TelemetrySourceChoice
 
     data object Simulated : TelemetrySourceChoice

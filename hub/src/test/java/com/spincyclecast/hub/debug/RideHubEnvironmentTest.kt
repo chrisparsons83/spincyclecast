@@ -6,6 +6,7 @@ import com.spincyclecast.hub.RideHub
 import com.spincyclecast.hub.RideHubState
 import com.spincyclecast.hub.ride.RideSummary
 import com.spincyclecast.hub.ride.rideSummary
+import com.spincyclecast.hub.storage.Pause
 import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDatabases
 import com.spincyclecast.hub.storage.RideMode
@@ -25,7 +26,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.AfterTest
@@ -58,13 +58,7 @@ class RideHubEnvironmentTest {
     fun tearDown() {
         environment?.close()
         databases.close()
-        for (name in listOf(realFile, sandboxFile)) {
-            val path = context.getDatabasePath(name).path
-            File(path).delete()
-            File("$path-wal").delete()
-            File("$path-shm").delete()
-            File("$path-journal").delete()
-        }
+        for (name in listOf(realFile, sandboxFile)) context.deleteDatabase(name)
     }
 
     @Test
@@ -72,6 +66,7 @@ class RideHubEnvironmentTest {
         val sourceRideId = seedRealRide()
         val realRides = databases.real().rides().allRides()
         val realSamples = databases.real().rides().samples(sourceRideId)
+        val realPauses = databases.real().rides().pauses(sourceRideId)
         val environment = ready()
 
         select(environment, TelemetrySourceChoice.Simulated)
@@ -82,6 +77,7 @@ class RideHubEnvironmentTest {
 
         assertEquals(realRides, databases.real().rides().allRides(), "real history is unchanged")
         assertEquals(realSamples, databases.real().rides().samples(sourceRideId), "real Samples are unchanged")
+        assertEquals(realPauses, databases.real().rides().pauses(sourceRideId), "real pauses are unchanged")
 
         val sandboxRides = databases.sandbox().rides().allRides()
         assertEquals(2, sandboxRides.size, "the Sandbox keeps its seed plus the simulated ride")
@@ -94,6 +90,7 @@ class RideHubEnvironmentTest {
         val sourceRideId = seedRealRide()
         val realRides = databases.real().rides().allRides()
         val realSamples = databases.real().rides().samples(sourceRideId)
+        val realPauses = databases.real().rides().pauses(sourceRideId)
         val environment = ready()
 
         select(environment, TelemetrySourceChoice.Replay(sourceRideId))
@@ -104,6 +101,7 @@ class RideHubEnvironmentTest {
 
         assertEquals(realRides, databases.real().rides().allRides(), "real history is unchanged")
         assertEquals(realSamples, databases.real().rides().samples(sourceRideId), "real Samples are unchanged")
+        assertEquals(realPauses, databases.real().rides().pauses(sourceRideId), "real pauses are unchanged")
 
         val replayed = databases.sandbox().rides().allRides().first { it.id != sourceRideId }
         assertEquals(
@@ -198,7 +196,16 @@ class RideHubEnvironmentTest {
                 Sample(rideId, second, watts = 100 + second, cadenceRpm = 80.0, resistance = 20, heartRateBpm = 110),
             )
         }
+        val interrupted = Ride(
+            startedAt = Instant.parse("2026-12-04T18:40:00Z"),
+            timeZone = "America/Los_Angeles",
+            mode = RideMode.FreeRide,
+            status = RideStatus.Incomplete,
+        )
         val environment = ready()
+        // Recorded after the Ride Hub opened, so it is not offered for resume first.
+        val interruptedId = databases.real().rides().insert(interrupted)
+        databases.real().rides().insert(Sample(interruptedId, 0, watts = 100, cadenceRpm = 80.0, resistance = 20, heartRateBpm = 110))
 
         val rebuilt = environment.recomputeAllSummaries()
 
@@ -206,6 +213,22 @@ class RideHubEnvironmentTest {
         val ride = assertNotNull(databases.real().rides().ride(rideId))
         assertEquals(rideSummary(databases.real().rides().samples(rideId)), ride.summary)
         assertEquals(3, ride.actualLengthSeconds)
+        assertEquals(
+            interrupted.copy(id = interruptedId),
+            databases.real().rides().ride(interruptedId),
+            "an interrupted ride keeps no summary until it is resumed or ended",
+        )
+    }
+
+    @Test
+    fun `refreshing lists a real ride recorded since the source was chosen`() = runTest(dispatcher) {
+        val environment = ready()
+        assertEquals(emptyList(), environment.debug.value.replayRides)
+
+        val rideId = seedRealRide()
+        environment.refreshReplayRides()
+
+        assertEquals(listOf(rideId), environment.debug.value.replayRides.map { it.rideId })
     }
 
     @Test
@@ -245,6 +268,13 @@ class RideHubEnvironmentTest {
                 ),
             )
         }
+        rides.insert(
+            Pause(
+                rideId = rideId,
+                startedAt = Instant.parse("2026-12-03T18:40:01Z"),
+                endedAt = Instant.parse("2026-12-03T18:40:30Z"),
+            ),
+        )
         return rideId
     }
 

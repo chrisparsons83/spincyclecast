@@ -32,16 +32,20 @@ class DebugSettingsViewModel(
         combine(environment.debug, message) { debug, message -> DebugUiState(debug, message) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, DebugUiState(environment.debug.value))
 
-    fun choose(choice: TelemetrySourceChoice) = act { environment.choose(choice) }
+    fun choose(choice: TelemetrySourceChoice) = runDebugAction { environment.choose(choice) }
 
-    fun resetSandbox() = act(application.getString(R.string.sandbox_reset)) { environment.resetSandbox() }
+    /** Lists the real rides recorded since debug settings last looked. */
+    fun refreshReplayRides() = runDebugAction { environment.refreshReplayRides() }
 
-    fun recomputeAllSummaries() = act {
+    fun resetSandbox() = runDebugAction(application.getString(R.string.sandbox_reset)) { environment.resetSandbox() }
+
+    fun recomputeAllSummaries() = runDebugAction {
         val rebuilt = environment.recomputeAllSummaries()
         message.value = application.getString(R.string.summaries_rebuilt, rebuilt)
     }
 
-    private fun act(success: String? = null, action: suspend () -> Unit) {
+    /** Runs [action], showing [success] when it works or the error when it fails. */
+    private fun runDebugAction(success: String? = null, action: suspend () -> Unit) {
         viewModelScope.launch {
             message.value = null
             try {

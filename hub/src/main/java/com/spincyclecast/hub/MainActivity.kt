@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,6 +60,7 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme {
                 if (showDebugSettings) {
+                    LaunchedEffect(Unit) { debugViewModel.refreshReplayRides() }
                     DebugScreen(
                         state = debug,
                         onChoose = debugViewModel::choose,

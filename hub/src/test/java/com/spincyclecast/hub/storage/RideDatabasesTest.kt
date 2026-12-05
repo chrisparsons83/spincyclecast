@@ -7,7 +7,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.AfterTest
@@ -28,13 +27,7 @@ class RideDatabasesTest {
     @AfterTest
     fun tearDown() {
         databases.close()
-        for (name in listOf(realFile, sandboxFile)) {
-            val path = context.getDatabasePath(name).path
-            File(path).delete()
-            File("$path-wal").delete()
-            File("$path-shm").delete()
-            File("$path-journal").delete()
-        }
+        for (name in listOf(realFile, sandboxFile)) context.deleteDatabase(name)
     }
 
     @Test

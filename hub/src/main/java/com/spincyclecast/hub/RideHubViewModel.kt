@@ -2,7 +2,6 @@ package com.spincyclecast.hub
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -27,12 +26,6 @@ class RideHubViewModel(
     val state: StateFlow<RideHubState?> = rideHub
         .flatMapLatest { current -> current?.state ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, rideHub.value?.state?.value)
-
-    constructor(
-        rideHub: RideHub,
-        startRideService: () -> Unit,
-        resumeRideService: (Long) -> Unit,
-    ) : this(MutableStateFlow(rideHub), startRideService, resumeRideService)
 
     fun startFreeRide() = startRideService()
 

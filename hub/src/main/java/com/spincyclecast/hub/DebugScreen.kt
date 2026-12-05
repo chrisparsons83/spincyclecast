@@ -57,7 +57,7 @@ fun DebugScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+                TextButton(onClick = onBack, enabled = !busy) { Text(stringResource(R.string.back)) }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
 
@@ -89,7 +89,7 @@ fun DebugScreen(
             )
             Text(
                 stringResource(
-                    if (state.debug.choice == TelemetrySourceChoice.Real) R.string.using_real_database else R.string.using_sandbox,
+                    if (state.debug.choice.usesSandbox) R.string.using_sandbox else R.string.using_real_database,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
             )

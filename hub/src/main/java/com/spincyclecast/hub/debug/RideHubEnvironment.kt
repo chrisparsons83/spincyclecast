@@ -12,7 +12,6 @@ import com.spincyclecast.hub.telemetry.DemoRide
 import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.RealTelemetrySource
 import com.spincyclecast.hub.telemetry.ReplayTelemetrySource
-import com.spincyclecast.hub.telemetry.SimulatedRide
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
 import com.spincyclecast.hub.telemetry.TelemetrySource
 import kotlinx.coroutines.CoroutineDispatcher
@@ -62,7 +61,6 @@ class RideHubEnvironment(
     private val realSource: () -> TelemetrySource = { RealTelemetrySource() },
     /** Database files and whole-history queries run off the main thread; tests pass their dispatcher. */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val simulatedRide: SimulatedRide = DemoRide,
     private val alerter: RideAlerter = NoRideAlerter,
 ) {
     private val _rideHub = MutableStateFlow<RideHub?>(null)
@@ -84,48 +82,41 @@ class RideHubEnvironment(
     }
 
     /** Moves the app onto [choice]'s database and Telemetry Source, and remembers the choice. */
-    suspend fun choose(choice: TelemetrySourceChoice) = changing.withLock {
-        checkIdle()
-        _debug.value = _debug.value.copy(busy = true)
-        try {
-            open(choice, persist = true)
-        } finally {
-            _debug.value = _debug.value.copy(busy = false)
-        }
-    }
+    suspend fun choose(choice: TelemetrySourceChoice) = whileBusy { open(choice, persist = true) }
 
     /** Throws the Sandbox away and re-seeds it from the real history. */
-    suspend fun resetSandbox() = changing.withLock {
-        checkIdle()
-        _debug.value = _debug.value.copy(busy = true)
-        try {
-            withContext(ioDispatcher) { databases.resetSandbox() }
-            if (_debug.value.choice.usesSandbox()) open(_debug.value.choice, persist = false)
-        } finally {
-            _debug.value = _debug.value.copy(busy = false)
-        }
+    suspend fun resetSandbox() = whileBusy {
+        withContext(ioDispatcher) { databases.resetSandbox() }
+        if (_debug.value.choice.usesSandbox) open(_debug.value.choice, persist = false)
     }
 
-    /** Rebuilds every ride's summary on the database in use; returns how many rides it rebuilt. */
-    suspend fun recomputeAllSummaries(): Int = changing.withLock {
-        checkIdle()
-        _debug.value = _debug.value.copy(busy = true)
-        try {
-            withContext(ioDispatcher) { active?.rides()?.let { recomputeSummaries(it) } ?: 0 }
-        } finally {
-            _debug.value = _debug.value.copy(busy = false)
-        }
+    /** Rebuilds every finished ride's summary on the database in use; returns how many rides it rebuilt. */
+    suspend fun recomputeAllSummaries(): Int = whileBusy {
+        withContext(ioDispatcher) { active?.rides()?.let { recomputeSummaries(it) } ?: 0 }
+    }
+
+    /** Re-reads the real rides a replay can play, so one recorded since the last switch is listed. */
+    suspend fun refreshReplayRides() = changing.withLock {
+        _debug.value = _debug.value.copy(replayRides = replayRides())
     }
 
     /** Closes both database files; they reopen on the next use. */
     fun close() = databases.close()
 
-    private suspend fun open(requested: TelemetrySourceChoice, persist: Boolean) {
-        val choice = usable(requested)
-        val database = when (choice) {
-            TelemetrySourceChoice.Real -> databases.real()
-            TelemetrySourceChoice.Simulated, is TelemetrySourceChoice.Replay -> sandbox()
+    /** Runs a debug action under the lock, refused under a ride and shown as busy while it runs. */
+    private suspend fun <T> whileBusy(action: suspend () -> T): T = changing.withLock {
+        checkIdle()
+        _debug.value = _debug.value.copy(busy = true)
+        try {
+            action()
+        } finally {
+            _debug.value = _debug.value.copy(busy = false)
         }
+    }
+
+    private suspend fun open(requested: TelemetrySourceChoice, persist: Boolean) {
+        val choice = replayableOrSimulated(requested)
+        val database = if (choice.usesSandbox) sandbox() else databases.real()
         active = database
         _rideHub.value = RideHub(newTelemetrySource(choice), clock, wallClock, database.rides(), scope, alerter)
         _debug.value = DebugState(choice = choice, replayRides = replayRides())
@@ -140,7 +131,7 @@ class RideHubEnvironment(
 
     private fun newTelemetrySource(choice: TelemetrySourceChoice): () -> TelemetrySource = when (choice) {
         TelemetrySourceChoice.Real -> realSource
-        TelemetrySourceChoice.Simulated -> ({ SimulatedTelemetrySource(simulatedRide, clock) })
+        TelemetrySourceChoice.Simulated -> ({ SimulatedTelemetrySource(DemoRide, clock) })
         is TelemetrySourceChoice.Replay -> {
             // Read the source ride only when the ride starts, and only ever read.
             { ReplayTelemetrySource({ databases.real().rides().samples(choice.rideId) }, clock) }
@@ -152,7 +143,7 @@ class RideHubEnvironment(
      * to the simulated source, so a ride meant for the Sandbox never records
      * into real history.
      */
-    private suspend fun usable(choice: TelemetrySourceChoice): TelemetrySourceChoice {
+    private suspend fun replayableOrSimulated(choice: TelemetrySourceChoice): TelemetrySourceChoice {
         if (choice !is TelemetrySourceChoice.Replay) return choice
         val rides = databases.real().rides()
         return if (rides.ride(choice.rideId) == null || rides.sampleCount(choice.rideId) == 0) {
@@ -181,6 +172,4 @@ class RideHubEnvironment(
         val hub = _rideHub.value ?: return
         check(hub.state.value == RideHubState.Start) { "End the ride before changing debug settings" }
     }
-
-    private fun TelemetrySourceChoice.usesSandbox(): Boolean = this != TelemetrySourceChoice.Real
 }

@@ -17,7 +17,7 @@ interface RideDao {
     @Query("SELECT * FROM ride WHERE id = :id")
     suspend fun ride(id: Long): Ride?
 
-    /** Every ride, oldest first, for debug maintenance that rebuilds them all. */
+    /** Every ride, oldest first, for debug settings' list of rides to replay. */
     @Query("SELECT * FROM ride ORDER BY startedAt")
     suspend fun allRides(): List<Ride>
 
