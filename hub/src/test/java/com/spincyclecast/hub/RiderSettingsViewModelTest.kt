@@ -6,6 +6,7 @@ import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.settings.MemoryRiderSettings
 import com.spincyclecast.hub.settings.RememberedBike
+import com.spincyclecast.hub.settings.RememberedStrap
 import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.telemetry.TestWallClock
@@ -85,6 +86,26 @@ class RiderSettingsViewModelTest {
 
             assertNull(settings.rememberedBike.value)
             assertNull(viewModel.rememberedBike.value)
+        }
+    }
+
+    @Test
+    fun `settings show the remembered HR Strap, and forgetting it clears only the strap`() {
+        Dispatchers.setMain(dispatcher)
+        runTest(dispatcher) {
+            val settings = MemoryRiderSettings()
+            settings.rememberedBike.value = RememberedBike("C4:7F:51:00:12:34", "ICSE")
+            settings.rememberedStrap.value = RememberedStrap("E8:11:22:33:44:55", "R+2.0 2204")
+            val viewModel = RiderSettingsViewModel(MutableStateFlow(null), settings)
+            runCurrent()
+            assertEquals(RememberedStrap("E8:11:22:33:44:55", "R+2.0 2204"), viewModel.rememberedStrap.value)
+
+            viewModel.forgetStrap()
+            runCurrent()
+
+            assertNull(settings.rememberedStrap.value)
+            assertNull(viewModel.rememberedStrap.value)
+            assertEquals(RememberedBike("C4:7F:51:00:12:34", "ICSE"), settings.rememberedBike.value)
         }
     }
 }

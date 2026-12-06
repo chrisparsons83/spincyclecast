@@ -47,6 +47,7 @@ import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.BikeStatus
+import com.spincyclecast.hub.telemetry.StrapStatus
 import com.spincyclecast.hub.workout.MAX_NUDGE_WATTS
 import com.spincyclecast.hub.workout.NUDGE_STEP_WATTS
 import com.spincyclecast.hub.workout.ShapeRotation
@@ -94,6 +95,8 @@ fun WizardScreen(
     pickedFamily: WorkoutFamily? = null,
     /** The bike's connection on the real source; null on a Sandbox source, which needs no bike. */
     bike: BikeStatus? = null,
+    /** The HR Strap's connection on the real source, which never gates the start; null on a Sandbox source. */
+    strap: StrapStatus? = null,
     onAllowBluetooth: () -> Unit = {},
     /** Whether the one-time bike setup (Auto Connect HR off) is done; it is asked for on the real source until it is. */
     bikeSetupDone: Boolean = true,
@@ -129,6 +132,7 @@ fun WizardScreen(
                 rideLengthSeconds = rideLengthSeconds,
                 overlaySide = overlaySide,
                 bike = bike,
+                strap = strap,
                 onAllowBluetooth = onAllowBluetooth,
                 onChangeVideos = { buildingQueue = true },
                 onBack = { step = if (chosen == null) WizardStep.Family else WizardStep.LengthAndNudge },
@@ -529,6 +533,7 @@ private fun VideosStep(
     rideLengthSeconds: Int?,
     overlaySide: OverlaySide,
     bike: BikeStatus?,
+    strap: StrapStatus?,
     onAllowBluetooth: () -> Unit,
     onChangeVideos: () -> Unit,
     onBack: () -> Unit,
@@ -576,6 +581,7 @@ private fun VideosStep(
             if (bike is BikeStatus.Connected) {
                 AssistChip(onClick = {}, label = { Text(stringResource(R.string.bike_connected)) })
             }
+            if (strap != null) StrapStatusChip(strap)
             AssistChip(onClick = {}, label = { Text(stringResource(R.string.overlay_starts_on, overlaySideName(overlaySide))) })
         }
         BikeStatusCard(bike, onAllowBluetooth)

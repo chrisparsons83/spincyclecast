@@ -30,6 +30,7 @@ import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.AndroidBikeRadio
 import com.spincyclecast.hub.telemetry.BikeStatus
+import com.spincyclecast.hub.telemetry.StrapStatus
 import java.time.Clock
 import java.util.Locale
 
@@ -87,10 +88,13 @@ class MainActivity : ComponentActivity() {
             val queue by queueViewModel.queue.collectAsStateWithLifecycle()
             val youTubeSignedIn by youTubeAccount.signedIn.collectAsStateWithLifecycle()
             val rememberedBike by riderViewModel.rememberedBike.collectAsStateWithLifecycle()
+            val rememberedStrap by riderViewModel.rememberedStrap.collectAsStateWithLifecycle()
             val bikeSetupDone by riderViewModel.bikeSetupDone.collectAsStateWithLifecycle()
             val tvStatus by (application as RideHubApplication).tvLink.status.collectAsStateWithLifecycle()
             // Collecting keeps the bike connected while the app is on screen.
             val bike by environment.bikeStatus.collectAsStateWithLifecycle(initialValue = BikeStatus.Idle)
+            // The strap is optional: collecting keeps it connected too, and nothing waits for it.
+            val strap by environment.strapStatus.collectAsStateWithLifecycle(initialValue = null)
             // The bike connection notices the grant on its own.
             val askForBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
             val allowBluetooth = { askForBluetooth.launch(AndroidBikeRadio.PERMISSIONS.toTypedArray()) }
@@ -143,6 +147,8 @@ class MainActivity : ComponentActivity() {
                         onBack = { showSettings = false },
                         rememberedBike = rememberedBike,
                         onForgetBike = riderViewModel::forgetBike,
+                        rememberedStrap = rememberedStrap,
+                        onForgetStrap = riderViewModel::forgetStrap,
                     )
                 } else if (state == RideHubState.Start && ride != null) {
                     // Until the ride detail screen arrives, a ride opens as its saved summary.
@@ -203,6 +209,7 @@ class MainActivity : ComponentActivity() {
                                         },
                                         pickedFamily = pickedFamily,
                                         bike = bike,
+                                        strap = strap,
                                         onAllowBluetooth = allowBluetooth,
                                         bikeSetupDone = bikeSetupDone,
                                         onBikeSetupDone = riderViewModel::finishBikeSetup,

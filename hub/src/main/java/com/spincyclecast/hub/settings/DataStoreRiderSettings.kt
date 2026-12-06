@@ -47,6 +47,11 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
         RememberedBike(address, preferences[BIKE_NAME].orEmpty())
     }
 
+    override val rememberedStrap: Flow<RememberedStrap?> = preferences.map { preferences ->
+        val address = preferences[STRAP_ADDRESS] ?: return@map null
+        RememberedStrap(address, preferences[STRAP_NAME].orEmpty())
+    }
+
     override val bikeSetupDone: Flow<Boolean> = preferences.map { it[BIKE_SETUP_DONE] ?: false }
 
     override suspend fun setBikeSetupDone() {
@@ -83,6 +88,18 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
         }
     }
 
+    override suspend fun setRememberedStrap(device: RememberedStrap?) {
+        dataStore.edit {
+            if (device == null) {
+                it.remove(STRAP_ADDRESS)
+                it.remove(STRAP_NAME)
+            } else {
+                it[STRAP_ADDRESS] = device.address
+                it[STRAP_NAME] = device.name
+            }
+        }
+    }
+
     companion object {
         fun forContext(context: Context): DataStoreRiderSettings =
             DataStoreRiderSettings(context.applicationContext.riderDataStore)
@@ -94,6 +111,8 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
         private val LAST_OVERLAY_SIDE = stringPreferencesKey("last_overlay_side")
         private val BIKE_ADDRESS = stringPreferencesKey("bike_address")
         private val BIKE_NAME = stringPreferencesKey("bike_name")
+        private val STRAP_ADDRESS = stringPreferencesKey("strap_address")
+        private val STRAP_NAME = stringPreferencesKey("strap_name")
         private val BIKE_SETUP_DONE = booleanPreferencesKey("bike_setup_done")
     }
 }

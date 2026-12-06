@@ -2,6 +2,7 @@ package com.spincyclecast.hub.telemetry
 
 import com.spincyclecast.hub.settings.MemoryRiderSettings
 import com.spincyclecast.hub.settings.RememberedBike
+import com.spincyclecast.hub.settings.RememberedStrap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -15,15 +16,18 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * The real Telemetry Source's bike half, against a fake BLE radio: readings
- * from the bike found by its `ICSE` name, the Bike's Connection Changes as
- * the link drops and comes back, proprietary-only mode, and needing the bike
- * to start a ride. The connection itself is in [BikeConnectionTest].
+ * The real Telemetry Source against fake BLE radios: readings from the bike
+ * found by its `ICSE` name and heart rate from the HR Strap found by its
+ * Heart Rate service, each device's Connection Changes as its link drops and
+ * comes back, proprietary-only mode, needing the bike but not the strap to
+ * start a ride. The connections themselves are in [BikeConnectionTest] and
+ * [StrapConnectionTest].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RealTelemetrySourceTest {
 
     private val radio = FakeBikeRadio()
+    private val strapRadio = FakeStrapRadio()
     private val settings = MemoryRiderSettings()
 
     @Test
@@ -33,7 +37,7 @@ class RealTelemetrySourceTest {
             FakeBikeRadio.Device(BIKE, "ICSE"),
         )
         val bike = bikeConnection()
-        val events = record(RealTelemetrySource(bike, TestClock(testScheduler)))
+        val events = record(RealTelemetrySource(bike, strapConnection(), TestClock(testScheduler)))
 
         advanceTimeBy(2_000)
         runCurrent()
@@ -54,7 +58,7 @@ class RealTelemetrySourceTest {
     @Test
     fun `after the link drops the bike reconnects on its own and its readings resume`() = runTest {
         rememberBikeInRange()
-        val events = record(RealTelemetrySource(bikeConnection(), TestClock(testScheduler)))
+        val events = record(RealTelemetrySource(bikeConnection(), strapConnection(), TestClock(testScheduler)))
         runCurrent()
 
         radio.setAwake(BIKE, awake = false)
@@ -78,7 +82,7 @@ class RealTelemetrySourceTest {
         radio.devices.value = listOf(FakeBikeRadio.Device(BIKE, "ICSE", servesFtms = false))
         settings.rememberedBike.value = RememberedBike(BIKE, "ICSE")
         val bike = bikeConnection()
-        val source = RealTelemetrySource(bike, TestClock(testScheduler))
+        val source = RealTelemetrySource(bike, strapConnection(), TestClock(testScheduler))
         val events = record(source)
         runCurrent()
 
@@ -91,7 +95,7 @@ class RealTelemetrySourceTest {
     fun `a ride can start only with the bike connected`() = runTest {
         rememberBikeInRange()
         radio.setAwake(BIKE, awake = false)
-        val source = RealTelemetrySource(bikeConnection(), TestClock(testScheduler))
+        val source = RealTelemetrySource(bikeConnection(), strapConnection(), TestClock(testScheduler))
         record(source)
         runCurrent()
         assertFalse(source.readyToStart())
@@ -102,6 +106,82 @@ class RealTelemetrySourceTest {
         assertTrue(source.readyToStart())
     }
 
+    @Test
+    fun `the strap is found by its Heart Rate service, remembered, and its heart rate arrives alongside the bike`() =
+        runTest {
+            rememberBikeInRange()
+            strapRadio.devices.value = listOf(
+                FakeStrapRadio.Device("A0:00:00:00:00:01", "Some watch", servesHeartRate = false),
+                FakeStrapRadio.Device(STRAP, "R+2.0 2204"),
+            )
+            val events = record(RealTelemetrySource(bikeConnection(), strapConnection(), TestClock(testScheduler)))
+            advanceTimeBy(1_000)
+            runCurrent()
+
+            strapRadio.sendHeartRate(124)
+            radio.send(FRAME_66_RPM_12_20_W)
+            runCurrent()
+
+            assertEquals(RememberedStrap(STRAP, "R+2.0 2204"), settings.rememberedStrap.value)
+            assertEquals(
+                listOf(
+                    ConnectionChange(0.milliseconds, TelemetryDevice.Bike, ConnectionState.Connected),
+                    ConnectionChange(0.milliseconds, TelemetryDevice.HrStrap, ConnectionState.Connected),
+                    HrReading(1_000.milliseconds, 124),
+                    BikeReading(1_000.milliseconds, watts = 20, cadenceRpm = 66.0, resistance = 12),
+                ),
+                events,
+            )
+        }
+
+    @Test
+    fun `after the strap's link drops it reconnects on its own and heart rate resumes`() = runTest {
+        rememberBikeInRange()
+        rememberStrapInRange()
+        val events = record(RealTelemetrySource(bikeConnection(), strapConnection(), TestClock(testScheduler)))
+        runCurrent()
+
+        strapRadio.setAwake(STRAP, awake = false)
+        strapRadio.dropLink()
+        advanceTimeBy(5_000)
+        strapRadio.setAwake(STRAP, awake = true)
+        advanceTimeBy(5_000)
+        runCurrent()
+        strapRadio.sendHeartRate(131)
+        runCurrent()
+
+        assertEquals(
+            listOf(ConnectionState.Connected, ConnectionState.Disconnected, ConnectionState.Connected),
+            events.filterIsInstance<ConnectionChange>().filter { it.device == TelemetryDevice.HrStrap }.map { it.state },
+        )
+        assertEquals(HrReading(10_000.milliseconds, 131), events.filterIsInstance<HrReading>().last())
+    }
+
+    @Test
+    fun `the strap is optional, so without one the bike's ride starts and no heart rate arrives`() = runTest {
+        rememberBikeInRange()
+        val source = RealTelemetrySource(bikeConnection(), strapConnection(), TestClock(testScheduler))
+        val events = record(source)
+        advanceTimeBy(10_000)
+        runCurrent()
+        radio.send(FRAME_66_RPM_12_20_W)
+        runCurrent()
+
+        assertTrue(source.readyToStart(), "a ride never waits for the strap")
+        assertEquals(
+            listOf(TelemetryDevice.Bike),
+            events.filterIsInstance<ConnectionChange>().map { it.device },
+            "the strap never reports a connection",
+        )
+        assertEquals(emptyList(), events.filterIsInstance<HrReading>())
+        assertEquals(1, events.filterIsInstance<BikeReading>().size, "the bike's readings still arrive")
+    }
+
+    private fun rememberStrapInRange() {
+        strapRadio.devices.value = listOf(FakeStrapRadio.Device(STRAP, "R+2.0 2204"))
+        settings.rememberedStrap.value = RememberedStrap(STRAP, "R+2.0 2204")
+    }
+
     private fun rememberBikeInRange() {
         radio.devices.value = listOf(FakeBikeRadio.Device(BIKE, "ICSE"))
         settings.rememberedBike.value = RememberedBike(BIKE, "ICSE")
@@ -109,6 +189,9 @@ class RealTelemetrySourceTest {
 
     private fun TestScope.bikeConnection() =
         BikeConnection(radio, settings, TestClock(testScheduler), backgroundScope)
+
+    private fun TestScope.strapConnection() =
+        StrapConnection(strapRadio, settings, TestClock(testScheduler), backgroundScope)
 
     /** Collects [source]'s events for the rest of the test. */
     private fun TestScope.record(source: TelemetrySource): List<TelemetryEvent> {

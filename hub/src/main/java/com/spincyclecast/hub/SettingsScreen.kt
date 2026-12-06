@@ -22,11 +22,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.settings.RememberedBike
+import com.spincyclecast.hub.settings.RememberedStrap
 import com.spincyclecast.hub.storage.SteadyWattsChange
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.workout.WORKOUT_LENGTHS_MINUTES
@@ -37,8 +40,8 @@ import java.util.Locale
 
 /**
  * Settings (portrait): Steady Watts with its change log and a manual edit, the
- * Endurance HR band, the default ride lengths, the remembered bike with
- * "Forget device", and the YouTube sign-in.
+ * Endurance HR band, the default ride lengths, the remembered bike and HR
+ * Strap each with "Forget device", and the YouTube sign-in.
  */
 @Composable
 fun SettingsScreen(
@@ -56,6 +59,9 @@ fun SettingsScreen(
     /** The bike found on first use; null until found or once forgotten. */
     rememberedBike: RememberedBike? = null,
     onForgetBike: () -> Unit = {},
+    /** The HR Strap found on first use; null until found or once forgotten. */
+    rememberedStrap: RememberedStrap? = null,
+    onForgetStrap: () -> Unit = {},
 ) {
     ScreenOrientation(Orientation.Portrait)
     var steadyWattsText by rememberSaveable { mutableStateOf("") }
@@ -142,7 +148,24 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f),
                 )
                 if (rememberedBike != null) {
-                    TextButton(onClick = onForgetBike) { Text(stringResource(R.string.forget_device)) }
+                    val forgetBike = stringResource(R.string.forget_bike_description)
+                    TextButton(onClick = onForgetBike, modifier = Modifier.semantics { contentDescription = forgetBike }) {
+                        Text(stringResource(R.string.forget_device))
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    rememberedStrap?.let { stringResource(R.string.strap_remembered, it.name, it.address) }
+                        ?: stringResource(R.string.no_strap_remembered),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                if (rememberedStrap != null) {
+                    val forgetStrap = stringResource(R.string.forget_strap_description)
+                    TextButton(onClick = onForgetStrap, modifier = Modifier.semantics { contentDescription = forgetStrap }) {
+                        Text(stringResource(R.string.forget_device))
+                    }
                 }
             }
 

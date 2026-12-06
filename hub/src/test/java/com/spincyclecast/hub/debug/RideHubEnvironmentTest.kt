@@ -9,6 +9,7 @@ import com.spincyclecast.hub.ride.RideSummary
 import com.spincyclecast.hub.ride.rideSummary
 import com.spincyclecast.hub.settings.MemoryRiderSettings
 import com.spincyclecast.hub.settings.RememberedBike
+import com.spincyclecast.hub.settings.RememberedStrap
 import com.spincyclecast.hub.storage.Pause
 import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDatabases
@@ -18,6 +19,9 @@ import com.spincyclecast.hub.storage.Sample
 import com.spincyclecast.hub.telemetry.BikeConnection
 import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.telemetry.FakeBikeRadio
+import com.spincyclecast.hub.telemetry.FakeStrapRadio
+import com.spincyclecast.hub.telemetry.StrapConnection
+import com.spincyclecast.hub.telemetry.StrapStatus
 import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -60,6 +64,7 @@ class RideHubEnvironmentTest {
     private val settings = MemoryDebugSettings(TelemetrySourceChoice.Real)
     private var environment: RideHubEnvironment? = null
     private val radio = FakeBikeRadio()
+    private val strapRadio = FakeStrapRadio()
     private val riderSettings = MemoryRiderSettings()
 
     @AfterTest
@@ -291,6 +296,63 @@ class RideHubEnvironmentTest {
     }
 
     @Test
+    fun `a real ride records the strap's heart rate beside the bike's readings`() = runTest(dispatcher) {
+        val environment = ready()
+        connectBike(environment)
+        connectStrap(environment)
+
+        startFreeRide(environment)
+        runCurrent()
+        repeat(4) {
+            radio.send(FRAME_66_RPM_12_20_W)
+            strapRadio.sendHeartRate(124)
+            advanceTimeBy(500)
+            runCurrent()
+        }
+        endRide(environment)
+
+        val ride = databases.real().rides().allRides().single()
+        assertEquals(
+            listOf(Pair(20, 124), Pair(20, 124)),
+            databases.real().rides().samples(ride.id).map { Pair(it.watts, it.heartRateBpm) },
+        )
+    }
+
+    @Test
+    fun `a real ride without the strap runs on watts only and records heart rate empty`() = runTest(dispatcher) {
+        val environment = ready()
+        connectBike(environment)
+
+        startFreeRide(environment)
+        runCurrent()
+        assertIs<RideHubState.Riding>(currentHub(environment).state.value, "the ride never waits for the strap")
+        repeat(4) {
+            radio.send(FRAME_66_RPM_12_20_W)
+            advanceTimeBy(500)
+            runCurrent()
+        }
+        endRide(environment)
+
+        val ride = databases.real().rides().allRides().single()
+        assertEquals(
+            listOf<Int?>(null, null),
+            databases.real().rides().samples(ride.id).map { it.heartRateBpm },
+        )
+    }
+
+    @Test
+    fun `a Sandbox source needs no strap either`() = runTest(dispatcher) {
+        val environment = ready()
+        select(environment, TelemetrySourceChoice.Simulated)
+        val statuses = mutableListOf<StrapStatus?>()
+        backgroundScope.launch { environment.strapStatus.collect { statuses += it } }
+        runCurrent()
+
+        assertEquals(listOf<StrapStatus?>(null), statuses)
+        assertEquals(0, strapRadio.scans, "the strap is not looked for")
+    }
+
+    @Test
     fun `a Sandbox source needs no bike`() = runTest(dispatcher) {
         val environment = ready()
         select(environment, TelemetrySourceChoice.Simulated)
@@ -316,6 +378,16 @@ class RideHubEnvironmentTest {
         advanceTimeBy(3.seconds)
         runCurrent()
         assertEquals(BIKE_ADDRESS, radio.connectedTo, "the bike is connected")
+    }
+
+    /** Puts the remembered strap in range and connects to it, as the wizard on screen does. */
+    private suspend fun TestScope.connectStrap(environment: RideHubEnvironment) {
+        strapRadio.devices.value = listOf(FakeStrapRadio.Device(STRAP_ADDRESS, "R+2.0 2204"))
+        riderSettings.setRememberedStrap(RememberedStrap(STRAP_ADDRESS, "R+2.0 2204"))
+        backgroundScope.launch { environment.strapStatus.collect {} }
+        advanceTimeBy(3.seconds)
+        runCurrent()
+        assertEquals(STRAP_ADDRESS, strapRadio.connectedTo, "the strap is connected")
     }
 
     private suspend fun seedRealRide(): Long {
@@ -362,6 +434,7 @@ class RideHubEnvironmentTest {
             wallClock = TestWallClock(testScheduler),
             scope = this,
             bike = BikeConnection(radio, riderSettings, TestClock(testScheduler), backgroundScope),
+            strap = StrapConnection(strapRadio, riderSettings, TestClock(testScheduler), backgroundScope),
             ioDispatcher = dispatcher,
         )
         this@RideHubEnvironmentTest.environment = environment
@@ -390,6 +463,7 @@ class RideHubEnvironmentTest {
 }
 
 private const val BIKE_ADDRESS = "C4:7F:51:00:12:34"
+private const val STRAP_ADDRESS = "E8:11:22:33:44:55"
 
 /** Captured on an IC Bike SE: 66 rpm, resistance 12, 20 W. */
 private val FRAME_66_RPM_12_20_W = listOf(

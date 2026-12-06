@@ -20,6 +20,18 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
+/** Whether the Ride Hub may scan and connect now: it holds [AndroidBikeRadio.PERMISSIONS] and Bluetooth is on. */
+internal fun bluetoothReadiness(context: Context): RadioReadiness {
+    val granted = AndroidBikeRadio.PERMISSIONS.all {
+        context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+    }
+    return when {
+        !granted -> RadioReadiness.PermissionNeeded
+        context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled != true -> RadioReadiness.BluetoothOff
+        else -> RadioReadiness.Ready
+    }
+}
+
 /**
  * The bike over the platform's BLE stack. It never writes a characteristic:
  * the one write it makes is the Client Characteristic Configuration
@@ -37,14 +49,7 @@ class AndroidBikeRadio(context: Context) : BikeRadio {
 
     private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
 
-    override fun readiness(): RadioReadiness {
-        val granted = PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-        return when {
-            !granted -> RadioReadiness.PermissionNeeded
-            adapter?.isEnabled != true -> RadioReadiness.BluetoothOff
-            else -> RadioReadiness.Ready
-        }
-    }
+    override fun readiness(): RadioReadiness = bluetoothReadiness(context)
 
     override fun scan(name: String): Flow<FoundDevice> = callbackFlow {
         val scanner = adapter?.bluetoothLeScanner
@@ -98,7 +103,7 @@ class AndroidBikeRadio(context: Context) : BikeRadio {
                 // never send a reading, so it counts as proprietary-only rather than connected.
                 val indoorBikeData = gatt.getService(Ftms.SERVICE)
                     ?.getCharacteristic(Ftms.INDOOR_BIKE_DATA)
-                    ?.takeIf { it.getDescriptor(Ftms.CLIENT_CHARACTERISTIC_CONFIGURATION) != null }
+                    ?.takeIf { it.getDescriptor(CLIENT_CHARACTERISTIC_CONFIGURATION) != null }
                 trySend(BikeLinkEvent.Connected(servesFtms = indoorBikeData != null))
                 if (indoorBikeData != null) subscribe(gatt, indoorBikeData)
             }
@@ -132,7 +137,7 @@ class AndroidBikeRadio(context: Context) : BikeRadio {
     /** Turns on Indoor Bike Data notifications: the one subscription the Ride Hub makes. */
     private fun subscribe(gatt: BluetoothGatt, indoorBikeData: BluetoothGattCharacteristic) {
         gatt.setCharacteristicNotification(indoorBikeData, true)
-        val configuration = indoorBikeData.getDescriptor(Ftms.CLIENT_CHARACTERISTIC_CONFIGURATION) ?: return
+        val configuration = indoorBikeData.getDescriptor(CLIENT_CHARACTERISTIC_CONFIGURATION) ?: return
         val enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             gatt.writeDescriptor(configuration, enable)
@@ -145,7 +150,7 @@ class AndroidBikeRadio(context: Context) : BikeRadio {
     }
 
     companion object {
-        /** The runtime permissions the Ride Hub asks for to find and read the bike. */
+        /** The runtime permissions the Ride Hub asks for to find and read the bike and the HR Strap. */
         val PERMISSIONS = listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
 
         private const val MTU = 517

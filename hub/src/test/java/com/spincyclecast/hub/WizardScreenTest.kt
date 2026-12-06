@@ -23,8 +23,10 @@ import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.settings.RememberedBike
+import com.spincyclecast.hub.settings.RememberedStrap
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.BikeStatus
+import com.spincyclecast.hub.telemetry.StrapStatus
 import com.spincyclecast.hub.workout.ShapeRotation
 import com.spincyclecast.hub.workout.WeekStatus
 import com.spincyclecast.hub.workout.WeeklyPlan
@@ -48,6 +50,7 @@ class WizardScreenTest {
 
     private var historyOpened = 0
     private var bike by mutableStateOf<BikeStatus?>(null)
+    private var strap by mutableStateOf<StrapStatus?>(null)
     private var bluetoothAsked = 0
     private var bikeSetupDone by mutableStateOf(false)
 
@@ -73,6 +76,7 @@ class WizardScreenTest {
                     onOpenHistory = { historyOpened++ },
                     pickedFamily = pickedFamily,
                     bike = bike,
+                    strap = strap,
                     onAllowBluetooth = { bluetoothAsked++ },
                     bikeSetupDone = bikeSetupDone,
                     onBikeSetupDone = { bikeSetupDone = true },
@@ -216,7 +220,58 @@ class WizardScreenTest {
         compose.onNodeWithText("Start ride").performScrollTo().assertIsEnabled()
     }
 
+    @Test
+    fun `the HR Strap shows its battery once connected, and Start never waits for it`() {
+        bike = BikeStatus.Connected(ICSE)
+        strap = StrapStatus.Searching
+        bikeSetupDone = true
+        showWizard(queue = emptyList())
+        tap("Free Ride")
+        tap("Next")
+
+        compose.onNodeWithText("Looking for your HR Strap", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Start ride").performScrollTo().assertIsEnabled()
+
+        strap = StrapStatus.Connected(R_PLUS, batteryPercent = 82)
+        compose.onNodeWithText("HR Strap connected · 82%").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `a connected HR Strap whose battery is unknown shows no percentage`() {
+        bike = BikeStatus.Connected(ICSE)
+        strap = StrapStatus.Connected(R_PLUS, batteryPercent = null)
+        bikeSetupDone = true
+        showWizard(queue = emptyList())
+        tap("Free Ride")
+        tap("Next")
+
+        compose.onNodeWithText("HR Strap connected").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `without the Bluetooth permission the strap says heart rate will show a dash`() {
+        bike = BikeStatus.Connected(ICSE)
+        strap = StrapStatus.PermissionNeeded
+        bikeSetupDone = true
+        showWizard(queue = emptyList())
+        tap("Free Ride")
+        tap("Next")
+
+        compose.onNodeWithText("No HR Strap: HR shows —", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Start ride").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun `a Sandbox source shows no HR Strap`() {
+        showWizard(queue = emptyList())
+        tap("Free Ride")
+        tap("Next")
+
+        compose.onAllNodesWithText("HR Strap", substring = true).assertCountEquals(0)
+    }
+
     private companion object {
+        val R_PLUS = RememberedStrap("E8:11:22:33:44:55", "R+2.0 2204")
         val ICSE = RememberedBike("C4:7F:51:00:12:34", "ICSE")
     }
 }
