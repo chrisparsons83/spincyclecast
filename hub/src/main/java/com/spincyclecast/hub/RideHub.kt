@@ -42,7 +42,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Clock
 import java.time.LocalDate
-import java.time.ZoneId
 
 /** Where the Ride Hub is: before a ride, offering an interrupted one, riding, or looking at the summary of the ride just ended. */
 sealed interface RideHubState {
@@ -152,18 +151,20 @@ class RideHub(
                 )
             }
         }
-        _state.value = RideHubState.Riding(ride, writePlaylist(ride.rideId, queue, recordingScope))
+        _state.value = RideHubState.Riding(ride, writePlaylist(ride.rideId, queue))
     }
 
-    /** Starts writing [queue] to YouTube for the ride [rideId] in [scope]. */
-    private suspend fun writePlaylist(rideId: Long, queue: List<QueuedVideo>, scope: CoroutineScope): StateFlow<RidePlaylist> {
+    /**
+     * Starts writing [queue] to YouTube for the ride [rideId]. It runs in the
+     * Ride Hub's [scope], not the ride's recording scope, so a ride ended
+     * mid-write doesn't leave a playlist half-made and unrecorded.
+     */
+    private suspend fun writePlaylist(rideId: Long, queue: List<QueuedVideo>): StateFlow<RidePlaylist> {
         val writer = ridePlaylists
         if (queue.isEmpty() || writer == null) return NO_PLAYLIST
         val ride = rides.ride(rideId) ?: return NO_PLAYLIST
         val playlist = MutableStateFlow<RidePlaylist>(RidePlaylist.Writing())
-        scope.launch {
-            writer.write(rideId, queue, ride.startedAt, ZoneId.of(ride.timeZone), rides, playlist)
-        }
+        scope.launch { writer.write(ride, queue, rides, playlist) }
         return playlist
     }
 

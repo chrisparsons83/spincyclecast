@@ -107,6 +107,10 @@ interface RideDao {
     @Query("UPDATE ride SET playlistId = :playlistId WHERE id = :rideId")
     suspend fun setPlaylistId(rideId: Long, playlistId: String?)
 
+    /** Rides whose YouTube playlist hasn't been deleted yet. */
+    @Query("SELECT * FROM ride WHERE playlistId IS NOT NULL")
+    suspend fun ridesWithPlaylists(): List<Ride>
+
     /** Rides other than [rideId] whose YouTube playlist hasn't been deleted yet. */
     @Query("SELECT * FROM ride WHERE playlistId IS NOT NULL AND id != :rideId")
     suspend fun ridesWithPlaylistsBesides(rideId: Long): List<Ride>

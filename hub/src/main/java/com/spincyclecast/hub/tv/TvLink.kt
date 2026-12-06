@@ -59,10 +59,10 @@ class TvLink(
     private val _status = MutableStateFlow(TvStatus.NotFound)
     val status: StateFlow<TvStatus> = _status.asStateFlow()
 
-    private val _playlist = MutableStateFlow<PlaylistStatus?>(null)
+    private val _playlistStatus = MutableStateFlow<PlaylistStatus?>(null)
 
     /** Whether the TV Companion has the ride's playlist playing, as it last said; null when it hasn't said. */
-    val playlist: StateFlow<PlaylistStatus?> = _playlist.asStateFlow()
+    val playlistStatus: StateFlow<PlaylistStatus?> = _playlistStatus.asStateFlow()
 
     /** Sends each ride in [states] to the TV Companion, until cancelled. */
     suspend fun follow(states: Flow<RideHubState?>) {
@@ -95,7 +95,7 @@ class TvLink(
                     ignoringLinkFailures { sendFrames(ride, handshake.session) }
                 } finally {
                     _status.value = TvStatus.NotFound
-                    _playlist.value = null
+                    _playlistStatus.value = null
                     endRide(handshake.session)
                 }
             }
@@ -124,7 +124,7 @@ class TvLink(
                     }
                 }
             }
-            launch { session.status.collect { _playlist.value = it?.playlist } }
+            launch { session.status.collect { _playlistStatus.value = it?.playlist } }
             while (true) {
                 session.send(overlayFrame(riding.ride))
                 delay(FRAME_INTERVAL)

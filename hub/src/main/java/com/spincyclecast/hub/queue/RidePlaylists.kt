@@ -45,19 +45,14 @@ class RidePlaylists(
     private val region: String?,
 ) {
     /**
-     * Writes [queue], the Ride Queue of the ride [rideId] started at
-     * [startedAt] in [zone], publishing each stage to [playlist]. Videos
-     * dropped are dropped from the queue stored with the ride too. Never
-     * throws for YouTube's failures: they end in [RidePlaylist.Failed].
+     * Writes [queue], the Ride Queue of [ride], publishing each stage to
+     * [playlist]; the playlist is titled by the ride's start in its time
+     * zone. Videos dropped are dropped from the queue stored with the ride
+     * too. Never throws for YouTube's failures: they end in
+     * [RidePlaylist.Failed].
      */
-    suspend fun write(
-        rideId: Long,
-        queue: List<QueuedVideo>,
-        startedAt: Instant,
-        zone: ZoneId,
-        rides: RideDao,
-        playlist: MutableStateFlow<RidePlaylist>,
-    ) {
+    suspend fun write(ride: Ride, queue: List<QueuedVideo>, rides: RideDao, playlist: MutableStateFlow<RidePlaylist>) {
+        val rideId = ride.id
         if (queue.isEmpty()) {
             playlist.value = RidePlaylist.NoQueue()
             return
@@ -77,7 +72,7 @@ class RidePlaylists(
                 return
             }
             playlist.value = RidePlaylist.Writing(dropped)
-            val playlistId = gateway.createPrivatePlaylist(title(startedAt, zone))
+            val playlistId = gateway.createPrivatePlaylist(title(ride.startedAt, ZoneId.of(ride.timeZone)))
             // Kept before filling, so a playlist left half-written is still deleted after the next ride.
             rides.setPlaylistId(rideId, playlistId)
             kept.forEach { gateway.addToPlaylist(playlistId, it.videoId) }
@@ -106,6 +101,15 @@ class RidePlaylists(
         } catch (_: YouTubeSignInNeeded) {
             // As above.
         }
+    }
+
+    /**
+     * Deletes every playlist [rides] still holds, as the Sandbox is thrown
+     * away, so its playlists don't stay in the rider's account for good; one
+     * YouTube can't delete stays there.
+     */
+    suspend fun deleteAll(rides: RideDao) {
+        for (ride in rides.ridesWithPlaylists()) deleteFor(ride)
     }
 
     /**

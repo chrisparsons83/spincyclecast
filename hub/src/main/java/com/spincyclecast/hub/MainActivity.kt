@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
             val rememberedStrap by riderViewModel.rememberedStrap.collectAsStateWithLifecycle()
             val bikeSetupDone by riderViewModel.bikeSetupDone.collectAsStateWithLifecycle()
             val tvStatus by (application as RideHubApplication).tvLink.status.collectAsStateWithLifecycle()
-            val tvPlaylist by (application as RideHubApplication).tvLink.playlist.collectAsStateWithLifecycle()
+            val tvPlaylistStatus by (application as RideHubApplication).tvLink.playlistStatus.collectAsStateWithLifecycle()
             // Collecting keeps the bike connected while the app is on screen.
             val bike by environment.bikeStatus.collectAsStateWithLifecycle(initialValue = BikeStatus.Idle)
             // The strap is optional: collecting keeps it connected too, and nothing waits for it.
@@ -239,7 +239,7 @@ class MainActivity : ComponentActivity() {
                         is RideHubState.Riding -> RideScreen(
                             current,
                             tvStatus,
-                            tvPlaylist,
+                            tvPlaylistStatus,
                             onPause = viewModel::pause,
                             onResume = viewModel::resume,
                             onEndRide = viewModel::endRide,

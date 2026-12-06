@@ -51,7 +51,7 @@ import java.util.Locale
 fun RideScreen(
     riding: RideHubState.Riding,
     tvStatus: TvStatus,
-    tvPlaylist: PlaylistStatus?,
+    tvPlaylistStatus: PlaylistStatus?,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onEndRide: () -> Unit,
@@ -66,7 +66,7 @@ fun RideScreen(
     val cue by ride.cue.collectAsStateWithLifecycle()
     RideScreen(
         numbers, secondsRidden, paused, signal, ride.steps, cue, tvStatus, onPause, onResume, onEndRide, modifier,
-        tvPlaylist = tvPlaylist,
+        tvPlaylistStatus = tvPlaylistStatus,
         playlist = playlist,
     )
 }
@@ -95,7 +95,7 @@ fun RideScreen(
     onEndRide: () -> Unit,
     modifier: Modifier = Modifier,
     /** Whether the TV Companion has the ride's playlist playing; null when it hasn't said. */
-    tvPlaylist: PlaylistStatus? = null,
+    tvPlaylistStatus: PlaylistStatus? = null,
     /** Where writing the Ride Queue to YouTube has got to. */
     playlist: RidePlaylist = RidePlaylist.NoQueue(),
 ) {
@@ -111,7 +111,7 @@ fun RideScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { if (steps.isNotEmpty()) StepReadoutLine(cue) }
-                    TvChip(tvStatus, tvPlaylist)
+                    TvChip(tvStatus, tvPlaylistStatus)
                 }
                 RideQueueNotice(playlist)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {

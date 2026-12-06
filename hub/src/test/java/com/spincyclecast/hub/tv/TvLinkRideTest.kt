@@ -109,10 +109,10 @@ class TvLinkRideTest {
 
         rideHub.startRide(RidePlan.FreeRide, scope, queue = listOf(opening))
         await { messages -> messages.any { it.opens() == "PLride1" } }
-        withTimeout(5.seconds) { link.playlist.first { it == PlaylistStatus.Opened } }
+        withTimeout(5.seconds) { link.playlistStatus.first { it == PlaylistStatus.Opened } }
         rideHub.endRide()
 
-        withTimeout(5.seconds) { link.playlist.first { it == null } }
+        withTimeout(5.seconds) { link.playlistStatus.first { it == null } }
     }
 
     @Test

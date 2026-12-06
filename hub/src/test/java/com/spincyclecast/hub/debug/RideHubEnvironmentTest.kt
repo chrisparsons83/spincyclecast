@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.spincyclecast.hub.RideHub
 import com.spincyclecast.hub.RideHubState
+import com.spincyclecast.hub.queue.RidePlaylists
+import com.spincyclecast.hub.queue.toQueuedVideo
+import com.spincyclecast.hub.queue.toVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.ride.RideSummary
 import com.spincyclecast.hub.ride.rideSummary
@@ -24,6 +27,7 @@ import com.spincyclecast.hub.telemetry.StrapConnection
 import com.spincyclecast.hub.telemetry.StrapStatus
 import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
+import com.spincyclecast.hub.youtube.FakeYouTubeGateway
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -182,6 +186,30 @@ class RideHubEnvironmentTest {
             databases.sandbox().rides().allRides(),
             "the Sandbox is seeded from the real history again",
         )
+    }
+
+    @Test
+    fun `resetting the Sandbox deletes the playlists its rides wrote, and never a real ride's`() = runTest(dispatcher) {
+        val youTube = FakeYouTubeGateway()
+        val video = youTube.upload(youTube.addChannel("chess"), "opening", Instant.parse("2026-11-20T12:00:00Z"))
+        val realRideId = seedRealRide()
+        val realPlaylist = youTube.createPrivatePlaylist("Ride · Dec 3, 10:40 am")
+        databases.real().rides().setPlaylistId(realRideId, realPlaylist)
+        val environment = ready(RidePlaylists(youTube, region = "US"))
+
+        select(environment, TelemetrySourceChoice.Simulated)
+        currentHub(environment).startRide(RidePlan.FreeRide, this, listOf(video.toVideo().toQueuedVideo()))
+        advanceTimeBy(2.seconds)
+        runCurrent()
+        endRide(environment)
+        assertNotNull(environment.rideHub.value).done()
+        assertEquals(2, youTube.privatePlaylists.size, "the Sandbox ride wrote its own and left the real ride's")
+
+        environment.resetSandbox()
+        advanceUntilIdle()
+
+        assertEquals(listOf(realPlaylist), youTube.privatePlaylists.map { it.id })
+        assertEquals(realPlaylist, databases.real().rides().ride(realRideId)?.playlistId)
     }
 
     @Test
@@ -425,7 +453,7 @@ class RideHubEnvironmentTest {
     }
 
     /** Opens the environment and waits for its first Ride Hub. */
-    private fun TestScope.ready(): RideHubEnvironment {
+    private fun TestScope.ready(ridePlaylists: RidePlaylists? = null): RideHubEnvironment {
         val environment = RideHubEnvironment(
             databases = databases,
             settings = settings,
@@ -436,6 +464,7 @@ class RideHubEnvironmentTest {
             bike = BikeConnection(radio, riderSettings, TestClock(testScheduler), backgroundScope),
             strap = StrapConnection(strapRadio, riderSettings, TestClock(testScheduler), backgroundScope),
             ioDispatcher = dispatcher,
+            ridePlaylists = ridePlaylists,
         )
         this@RideHubEnvironmentTest.environment = environment
         advanceUntilIdle()

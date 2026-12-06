@@ -9,7 +9,7 @@ The rider's Android phone during a ride: the one device that reads the bike and 
 _Avoid_: controller, main app, phone app (when the role is meant)
 
 **TV Companion**:
-The small app on the bike TV's Google TV device that receives telemetry from the Ride Hub and draws the Telemetry Overlay; it does not play video.
+The small app on the bike TV's Google TV device that receives telemetry from the Ride Hub and draws the Telemetry Overlay, and opens each ride's playlist in YouTube's own TV app; it does not play video itself.
 _Avoid_: receiver, TV app, Cast receiver
 
 **Telemetry Overlay**:

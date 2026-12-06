@@ -45,14 +45,14 @@ class RideScreenTest {
 
     @Test
     fun `the TV playing the ride's playlist says so`() {
-        show(TvStatus.Connected, tvPlaylist = PlaylistStatus.Opened)
+        show(TvStatus.Connected, tvPlaylistStatus = PlaylistStatus.Opened)
 
         compose.onNodeWithText("TV: playing the Ride Queue").assertIsDisplayed()
     }
 
     @Test
     fun `a TV that couldn't open the playlist says so`() {
-        show(TvStatus.Connected, tvPlaylist = PlaylistStatus.Failed)
+        show(TvStatus.Connected, tvPlaylistStatus = PlaylistStatus.Failed)
 
         compose.onNodeWithText("TV couldn't open the Ride Queue").assertIsDisplayed()
     }
@@ -75,7 +75,7 @@ class RideScreenTest {
 
     private fun video(title: String) = QueuedVideo(title, title, "Chess Club", 600, live = false, fallbackChannel = false)
 
-    private fun show(tvStatus: TvStatus, tvPlaylist: PlaylistStatus? = null, playlist: RidePlaylist = RidePlaylist.NoQueue()) {
+    private fun show(tvStatus: TvStatus, tvPlaylistStatus: PlaylistStatus? = null, playlist: RidePlaylist = RidePlaylist.NoQueue()) {
         compose.setContent {
             MaterialTheme {
                 RideScreen(
@@ -86,7 +86,7 @@ class RideScreenTest {
                     steps = emptyList(),
                     cue = null,
                     tvStatus = tvStatus,
-                    tvPlaylist = tvPlaylist,
+                    tvPlaylistStatus = tvPlaylistStatus,
                     playlist = playlist,
                     onPause = {},
                     onResume = {},
