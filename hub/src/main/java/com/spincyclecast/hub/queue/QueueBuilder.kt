@@ -109,10 +109,9 @@ class QueueBuilder(
             val channel = fallbackChannel() ?: return@launch
             val stream = try {
                 gateway.liveStream(channel.id)
-            } catch (_: YouTubeSignInNeeded) {
-                _fallbackNotice.value = FallbackNotice.LookupFailed(channel.title)
-                return@launch
-            } catch (_: IOException) {
+            } catch (failure: Exception) {
+                // Signed out, offline or out of searches all read the same to the rider; anything else is a bug.
+                if (failure !is YouTubeSignInNeeded && failure !is IOException) throw failure
                 _fallbackNotice.value = FallbackNotice.LookupFailed(channel.title)
                 return@launch
             }
