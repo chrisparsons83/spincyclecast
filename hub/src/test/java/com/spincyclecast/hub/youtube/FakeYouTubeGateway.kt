@@ -17,6 +17,7 @@ class FakeYouTubeGateway(private val pageSize: Int = 50) : YouTubeGateway {
     private val playlists = mutableListOf<Playlist>()
     private val playlistVideoIds = mutableMapOf<String, List<String>>()
     private val liked = mutableListOf<VideoDetails>()
+    private val written = linkedMapOf<String, WrittenPlaylist>()
 
     /** False makes every call throw [YouTubeSignInNeeded]. */
     var signedIn = true
@@ -26,6 +27,12 @@ class FakeYouTubeGateway(private val pageSize: Int = 50) : YouTubeGateway {
 
     /** Searches the rider has left today; past zero, search throws [SearchLimitReached]. */
     var searchesLeftToday = 100
+
+    /** True makes creating, filling and deleting playlists fail as if the API refused, while reads still work. */
+    var writesFailing = false
+
+    /** The private playlists the app has written to the rider's account and not deleted, oldest first. */
+    val privatePlaylists: List<WrittenPlaylist> get() = written.values.toList()
 
     /** How many playlist pages have been read, to show how far a refresh looked. */
     var playlistPagesRead = 0
@@ -54,6 +61,12 @@ class FakeYouTubeGateway(private val pageSize: Int = 50) : YouTubeGateway {
         list += video
         list.sortByDescending { it.publishedAt }
         return video
+    }
+
+    /** Changes an uploaded video's details, as when its owner makes it private. */
+    fun change(video: VideoDetails) {
+        val list = uploads.values.first { list -> list.any { it.id == video.id } }
+        list[list.indexOfFirst { it.id == video.id }] = video
     }
 
     /** Adds one of the rider's own playlists, holding [videoIds] in that order. */
@@ -125,8 +138,36 @@ class FakeYouTubeGateway(private val pageSize: Int = 50) : YouTubeGateway {
         return videoIds.filterNot { it in deleted }.mapNotNull { byId[it] }
     }
 
+    override suspend fun createPrivatePlaylist(title: String): String {
+        checkWrite()
+        val id = "PLride${written.size + deletedPlaylists + 1}"
+        written[id] = WrittenPlaylist(id, title, emptyList())
+        return id
+    }
+
+    override suspend fun addToPlaylist(playlistId: String, videoId: String) {
+        checkWrite()
+        val playlist = written[playlistId] ?: throw IOException("no playlist $playlistId")
+        written[playlistId] = playlist.copy(videoIds = playlist.videoIds + videoId)
+    }
+
+    override suspend fun deletePlaylist(playlistId: String) {
+        checkWrite()
+        if (written.remove(playlistId) != null) deletedPlaylists++
+    }
+
+    private var deletedPlaylists = 0
+
+    private fun checkWrite() {
+        check()
+        if (writesFailing) throw IOException("YouTube refused the write")
+    }
+
     private fun check() {
         if (offline) throw IOException("offline")
         if (!signedIn) throw YouTubeSignInNeeded()
     }
 }
+
+/** A private playlist the app wrote to the rider's account: its title and videos in order. */
+data class WrittenPlaylist(val id: String, val title: String, val videoIds: List<String>)

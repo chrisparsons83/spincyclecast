@@ -268,6 +268,13 @@
     <string name="tv_not_found">TV: not found</string>
     <string name="tv_connected">TV: connected</string>
     <string name="tv_update_needed">Update the TV Companion</string>
+    <string name="tv_playing_queue">TV: playing the Ride Queue</string>
+    <string name="tv_queue_failed">TV couldn\'t open the Ride Queue</string>
+    <string name="ride_queue_not_saved">Couldn\'t save the Ride Queue to YouTube</string>
+    <plurals name="ride_queue_dropped">
+        <item quantity="one">Dropped %1$d video YouTube no longer plays: %2$s</item>
+        <item quantity="other">Dropped %1$d videos YouTube no longer plays: %2$s</item>
+    </plurals>
     <string name="forget_bike_description">Forget bike</string>
     <!-- The HR Strap, connected straight to the Ride Hub -->
     <string name="strap_searching">Looking for your HR Strap… put it on and wet the electrodes. It\'s optional.</string>

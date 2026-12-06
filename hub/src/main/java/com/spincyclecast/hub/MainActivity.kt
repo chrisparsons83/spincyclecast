@@ -3,7 +3,6 @@ package com.spincyclecast.hub
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
-import android.telephony.TelephonyManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -32,7 +31,6 @@ import com.spincyclecast.hub.telemetry.AndroidBikeRadio
 import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.telemetry.StrapStatus
 import java.time.Clock
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,7 +44,7 @@ class MainActivity : ComponentActivity() {
                         RideQueueViewModel(
                             (application as RideHubApplication).youTube,
                             Clock.systemDefaultZone(),
-                            region = riderCountry(),
+                            region = (application as RideHubApplication).riderCountry(),
                         )
                     }
                 },
@@ -91,6 +89,7 @@ class MainActivity : ComponentActivity() {
             val rememberedStrap by riderViewModel.rememberedStrap.collectAsStateWithLifecycle()
             val bikeSetupDone by riderViewModel.bikeSetupDone.collectAsStateWithLifecycle()
             val tvStatus by (application as RideHubApplication).tvLink.status.collectAsStateWithLifecycle()
+            val tvPlaylistStatus by (application as RideHubApplication).tvLink.playlistStatus.collectAsStateWithLifecycle()
             // Collecting keeps the bike connected while the app is on screen.
             val bike by environment.bikeStatus.collectAsStateWithLifecycle(initialValue = BikeStatus.Idle)
             // The strap is optional: collecting keeps it connected too, and nothing waits for it.
@@ -238,8 +237,9 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         is RideHubState.Riding -> RideScreen(
-                            current.ride,
+                            current,
                             tvStatus,
+                            tvPlaylistStatus,
                             onPause = viewModel::pause,
                             onResume = viewModel::resume,
                             onEndRide = viewModel::endRide,
@@ -254,18 +254,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    /**
-     * Where YouTube most likely thinks the rider is, for hiding region-blocked
-     * videos: the mobile network's country, else the SIM's, else the phone's
-     * locale; null when none says.
-     */
-    private fun riderCountry(): String? {
-        val telephony = getSystemService(TelephonyManager::class.java)
-        return listOfNotNull(telephony?.networkCountryIso, telephony?.simCountryIso, Locale.getDefault().country)
-            .firstOrNull { it.isNotBlank() }
-            ?.uppercase(Locale.ROOT)
     }
 }
 

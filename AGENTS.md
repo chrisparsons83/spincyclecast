@@ -19,8 +19,8 @@ Navigation for agents working in this repo.
   bike radio and strap radio (the only doors to the bike and the HR Strap over BLE, read-only, faked in tests),
   `debug/` the Telemetry Source choice and the switch between real history and the Sandbox,
   `youtube/` the YouTube gateway (the only door to the Data API, faked in
-  tests) and the rider's sign-in, `queue/` the Ride Queue builder and coverage
-  meter, `history/` the History page's numbers worked out from stored rides
+  tests) and the rider's sign-in, `queue/` the Ride Queue builder, coverage
+  meter and the ride's private YouTube playlist, `history/` the History page's numbers worked out from stored rides
   and the Steady Watts log, `tv/` the link to the TV Companion (NSD discovery, the
   hello, the Overlay Frames and the status behind the Ride Screen's TV chip), and the screens sit
   at the package root. Tests mirror the source tree.
@@ -28,7 +28,8 @@ Navigation for agents working in this repo.
   server the TV Companion runs and the client the Ride Hub connects with), so
   either app's tests run the other end for real.
 - TV Companion (`tv`): `TvCompanion` turns the link's messages into what the
-  Telemetry Overlay shows; `CompanionService` is the boot-started foreground
+  Telemetry Overlay shows and opens each ride's playlist through
+  `YouTubePlayer` (YouTube's TV app, the only door to it, faked in tests); `CompanionService` is the boot-started foreground
   service that runs it, advertises it over NSD and draws the overlay window.
   Setup on the Onn: `docs/tv-companion-setup.md`.
 - Review rules that are easy to miss: `CODING_STANDARDS.md`.

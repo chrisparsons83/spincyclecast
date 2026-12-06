@@ -11,6 +11,9 @@ import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.websocket.close
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
@@ -70,10 +73,16 @@ class LinkClient(private val protocolVersion: Int = LinkProtocol.VERSION) : Clos
 /** One open connection to the TV Companion, after the hello. */
 class LinkSession internal constructor(private val socket: DefaultClientWebSocketSession) {
 
+    private val _status = MutableStateFlow<TvMessage.Status?>(null)
+
+    /** The TV Companion's latest status; null until it has sent one on this link. */
+    val status: StateFlow<TvMessage.Status?> = _status.asStateFlow()
+
     /** Reads what the TV Companion sends, so the socket notices when it closes. */
     private val reading: Job = socket.launch {
         for (frame in socket.incoming) {
-            // Nothing past the hello yet; the TV Companion's status arrives with the overlay cards.
+            val message = frame.tvMessage()
+            if (message is TvMessage.Status) _status.value = message
         }
     }
 

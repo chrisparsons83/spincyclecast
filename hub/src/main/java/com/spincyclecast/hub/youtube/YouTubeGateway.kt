@@ -43,6 +43,15 @@ interface YouTubeGateway {
 
     /** Details of each video in [videoIds] the API still knows; any number of ids, fetched 50 at a time. */
     suspend fun videoDetails(videoIds: List<String>): List<VideoDetails>
+
+    /** Creates a private playlist titled [title] in the rider's account; returns its id. */
+    suspend fun createPrivatePlaylist(title: String): String
+
+    /** Adds the video [videoId] to the end of the playlist [playlistId]. */
+    suspend fun addToPlaylist(playlistId: String, videoId: String)
+
+    /** Deletes the rider's playlist [playlistId]; one already gone counts as deleted. */
+    suspend fun deletePlaylist(playlistId: String)
 }
 
 /** A YouTube channel and the playlist that holds its uploads. */

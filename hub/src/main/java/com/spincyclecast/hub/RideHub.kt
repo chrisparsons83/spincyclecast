@@ -3,6 +3,8 @@ package com.spincyclecast.hub
 import com.spincyclecast.hub.history.History
 import com.spincyclecast.hub.history.history
 import com.spincyclecast.hub.queue.QueuedVideo
+import com.spincyclecast.hub.queue.RidePlaylist
+import com.spincyclecast.hub.queue.RidePlaylists
 import com.spincyclecast.hub.ride.KnobHintTable
 import com.spincyclecast.hub.ride.NoRideAlerter
 import com.spincyclecast.hub.ride.ResumableRide
@@ -48,7 +50,11 @@ sealed interface RideHubState {
     /** A ride was cut short by the app dying; the rider decides what happens to it. */
     data class ResumeOffer(val ride: ResumableRide) : RideHubState
 
-    data class Riding(val ride: RideInProgress) : RideHubState
+    data class Riding(
+        val ride: RideInProgress,
+        /** Where writing the ride's Ride Queue to YouTube has got to, for the TV and the Ride Screen. */
+        val playlist: StateFlow<RidePlaylist> = NO_PLAYLIST,
+    ) : RideHubState
 
     data class Ended(
         val rideId: Long,
@@ -69,6 +75,9 @@ sealed interface RideHubState {
         val notEvidence: NotEvidence? = null,
     ) : RideHubState
 }
+
+/** The playlist of a ride with no Ride Queue. */
+private val NO_PLAYLIST: StateFlow<RidePlaylist> = MutableStateFlow(RidePlaylist.NoQueue())
 
 /** A ride shorter than this is offered for discard when it ends. */
 private const val SHORT_RIDE_SECONDS = 5 * 60
@@ -98,6 +107,8 @@ class RideHub(
     private val hrBand: suspend () -> HrBand = { HrBand.Default },
     /** The Steady Watts change log, for History's fitness chart. */
     private val steadyWattsChanges: suspend () -> List<SteadyWattsChange> = { emptyList() },
+    /** Writes each ride's Ride Queue to YouTube as the ride starts; null leaves YouTube alone. */
+    private val ridePlaylists: RidePlaylists? = null,
 ) {
     private val _state = MutableStateFlow<RideHubState>(RideHubState.Start)
     val state: StateFlow<RideHubState> = _state.asStateFlow()
@@ -115,7 +126,8 @@ class RideHub(
      * [queue], unless a ride is already under way or the Telemetry Source
      * isn't ready (the real bike not connected). A Workout is scaled from
      * the current Steady Watts, so it cannot start until the rider has
-     * entered one.
+     * entered one. A ride with a queue writes it to YouTube alongside the
+     * recording, so the ride never waits for YouTube.
      */
     suspend fun startRide(
         plan: RidePlan,
@@ -139,7 +151,21 @@ class RideHub(
                 )
             }
         }
-        _state.value = RideHubState.Riding(ride)
+        _state.value = RideHubState.Riding(ride, writePlaylist(ride.rideId, queue))
+    }
+
+    /**
+     * Starts writing [queue] to YouTube for the ride [rideId]. It runs in the
+     * Ride Hub's [scope], not the ride's recording scope, so a ride ended
+     * mid-write doesn't leave a playlist half-made and unrecorded.
+     */
+    private suspend fun writePlaylist(rideId: Long, queue: List<QueuedVideo>): StateFlow<RidePlaylist> {
+        val writer = ridePlaylists
+        if (queue.isEmpty() || writer == null) return NO_PLAYLIST
+        val ride = rides.ride(rideId) ?: return NO_PLAYLIST
+        val playlist = MutableStateFlow<RidePlaylist>(RidePlaylist.Writing())
+        scope.launch { writer.write(ride, queue, rides, playlist) }
+        return playlist
     }
 
     /**
@@ -152,7 +178,9 @@ class RideHub(
         val resumed = RideInProgress.resume(
             rideId, newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter, knobHints(),
         )
-        _state.value = RideHubState.Riding(resumed)
+        // The TV is likely still playing the playlist written when the ride began.
+        val playlist = rides.ride(rideId)?.playlistId?.let { MutableStateFlow(RidePlaylist.Ready(it)) } ?: NO_PLAYLIST
+        _state.value = RideHubState.Riding(resumed, playlist)
     }
 
     /** Where each Workout Family's shape rotation stands, from the Workouts saved in history. */
@@ -187,8 +215,8 @@ class RideHub(
             .copy(offersDiscard = false)
     }
 
-    /** Deletes a finished ride opened from History, along with its Samples and pauses, before returning. */
-    suspend fun deleteSavedRide(rideId: Long) = changing.withLock { rides.delete(rideId) }
+    /** Deletes a finished ride opened from History, along with its Samples, pauses and YouTube playlist, before returning. */
+    suspend fun deleteSavedRide(rideId: Long) = changing.withLock { deleteWithPlaylist(rideId) }
 
     /** Stops the ride clock and the Samples; a no-op unless a ride is under way. */
     fun pause() = withRide { it.pause() }
@@ -209,9 +237,9 @@ class RideHub(
         _state.value = endedState(rideId, RideInProgress.endInterrupted(ride, rides)).copy(offersDiscard = false)
     }
 
-    /** Deletes a ride along with its Samples and pauses, returning to the start if it was the ride shown. */
+    /** Deletes a ride along with its Samples, pauses and YouTube playlist, returning to the start if it was the ride shown. */
     fun deleteRide(rideId: Long) = locked {
-        rides.delete(rideId)
+        deleteWithPlaylist(rideId)
         when (val state = _state.value) {
             is RideHubState.Ended -> if (state.rideId == rideId) _state.value = RideHubState.Start
             is RideHubState.ResumeOffer -> if (state.ride.rideId == rideId) _state.value = RideHubState.Start
@@ -287,6 +315,14 @@ class RideHub(
     /** The rider's own resistance × cadence → watts table, learned from their recent Samples. */
     private suspend fun knobHints(): KnobHintTable =
         KnobHintTable.learnedFrom(rides.recentSamples(KNOB_HINT_SAMPLE_LIMIT))
+
+    /** Deletes the ride [rideId] along with its Samples, pauses and Ride Queue, and its YouTube playlist in the background. */
+    private suspend fun deleteWithPlaylist(rideId: Long) {
+        val ride = rides.ride(rideId)
+        rides.delete(rideId)
+        val writer = ridePlaylists ?: return
+        if (ride?.playlistId != null) scope.launch { writer.deleteFor(ride) }
+    }
 
     /** The ride [rideId], if it is still Incomplete. */
     private suspend fun incompleteRide(rideId: Long): Ride? =

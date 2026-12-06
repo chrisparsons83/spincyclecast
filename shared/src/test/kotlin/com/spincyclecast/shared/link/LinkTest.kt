@@ -1,6 +1,9 @@
 package com.spincyclecast.shared.link
 
 import com.spincyclecast.shared.HubMessage
+import com.spincyclecast.shared.LinkProtocol
+import com.spincyclecast.shared.PlaylistStatus
+import com.spincyclecast.shared.TvMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -29,10 +32,10 @@ class LinkTest {
         val port = server.start()
         val session = assertIs<Handshake.Connected>(client().connect(LOCALHOST, port)).session
 
-        session.send(HubMessage.RideStarted)
+        session.send(HubMessage.RideStarted())
         session.send(HubMessage.OverlayFrame(watts = 150))
 
-        assertEquals(listOf(HubMessage.RideStarted, HubMessage.OverlayFrame(150)), awaitReceived(2))
+        assertEquals(listOf(HubMessage.RideStarted(), HubMessage.OverlayFrame(150)), awaitReceived(2))
     }
 
     @Test
@@ -53,13 +56,26 @@ class LinkTest {
 
         val handshake = client(protocolVersion = 99).connect(LOCALHOST, port)
 
-        assertEquals(Handshake.Mismatch(tvProtocolVersion = 1), handshake)
+        assertEquals(Handshake.Mismatch(tvProtocolVersion = LinkProtocol.VERSION), handshake)
         val matched = assertIs<Handshake.Connected>(client().connect(LOCALHOST, port)).session
         matched.send(HubMessage.RideEnded)
         assertEquals(listOf(HubMessage.RideEnded), awaitReceived(1))
     }
 
-    private fun client(protocolVersion: Int = 1) = LinkClient(protocolVersion).also { clients += it }
+    @Test
+    fun `the TV Companion's status reaches the Ride Hub that said hello`() = runBlocking {
+        val port = server.start()
+        val session = assertIs<Handshake.Connected>(client().connect(LOCALHOST, port)).session
+        // The server knows the Ride Hub once its hello is in; a message after it proves that.
+        session.send(HubMessage.RideEnded)
+        awaitReceived(1)
+
+        server.send(TvMessage.Status(PlaylistStatus.Opened))
+
+        assertEquals(TvMessage.Status(PlaylistStatus.Opened), withTimeout(5.seconds) { session.status.first { it != null } })
+    }
+
+    private fun client(protocolVersion: Int = LinkProtocol.VERSION) = LinkClient(protocolVersion).also { clients += it }
 
     private suspend fun awaitReceived(count: Int): List<HubMessage> =
         withTimeout(5.seconds) { received.first { it.size >= count } }

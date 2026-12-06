@@ -2,6 +2,7 @@ package com.spincyclecast.hub.debug
 
 import com.spincyclecast.hub.RideHub
 import com.spincyclecast.hub.RideHubState
+import com.spincyclecast.hub.queue.RidePlaylists
 import com.spincyclecast.hub.ride.NoRideAlerter
 import com.spincyclecast.hub.ride.RideAlerter
 import com.spincyclecast.hub.ride.recomputeSummaries
@@ -79,6 +80,12 @@ class RideHubEnvironment(
     /** Database files and whole-history queries run off the main thread; tests pass their dispatcher. */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val alerter: RideAlerter = NoRideAlerter,
+    /**
+     * Writes each ride's Ride Queue to the rider's YouTube account, Sandbox
+     * rides included, so they rehearse the TV end to end; null leaves YouTube
+     * alone. A ride with no queue writes nothing.
+     */
+    private val ridePlaylists: RidePlaylists? = null,
 ) {
     private val _rideHub = MutableStateFlow<RideHub?>(null)
 
@@ -130,8 +137,9 @@ class RideHubEnvironment(
     /** Moves the app onto [choice]'s database and Telemetry Source, and remembers the choice. */
     suspend fun choose(choice: TelemetrySourceChoice) = whileBusy { open(choice, persist = true) }
 
-    /** Throws the Sandbox away and re-seeds it from the real history. */
+    /** Throws the Sandbox away, its rides' YouTube playlists too, and re-seeds it from the real history. */
     suspend fun resetSandbox() = whileBusy {
+        if (ridePlaylists != null && databases.sandboxExists()) ridePlaylists.deleteAll(databases.sandbox().rides())
         withContext(ioDispatcher) { databases.resetSandbox() }
         if (_debug.value.choice.usesSandbox) open(_debug.value.choice, persist = false)
     }
@@ -172,6 +180,7 @@ class RideHubEnvironment(
             changeSteadyWatts = steadyWatts::change,
             hrBand = { riderSettings.enduranceHrBand.first() },
             steadyWattsChanges = { steadyWatts.changes.first() },
+            ridePlaylists = ridePlaylists,
         )
         _debug.value = DebugState(choice = choice, replayRides = replayRides())
         if (persist) settings.setTelemetrySource(choice)

@@ -93,6 +93,28 @@ interface RideDao {
         return rideId
     }
 
+    @Query("DELETE FROM ride_queue_entry WHERE rideId = :rideId")
+    suspend fun deleteQueue(rideId: Long)
+
+    /** Replaces the ride [rideId]'s Ride Queue with [queue], as when videos gone from YouTube are dropped. */
+    @Transaction
+    suspend fun replaceQueue(rideId: Long, queue: List<QueuedVideo>) {
+        deleteQueue(rideId)
+        insertQueue(queue.mapIndexed { position, video -> video.toRideQueueEntry(rideId, position) })
+    }
+
+    /** Keeps [playlistId] as the ride [rideId]'s YouTube playlist; null once it is deleted. */
+    @Query("UPDATE ride SET playlistId = :playlistId WHERE id = :rideId")
+    suspend fun setPlaylistId(rideId: Long, playlistId: String?)
+
+    /** Rides whose YouTube playlist hasn't been deleted yet. */
+    @Query("SELECT * FROM ride WHERE playlistId IS NOT NULL")
+    suspend fun ridesWithPlaylists(): List<Ride>
+
+    /** Rides other than [rideId] whose YouTube playlist hasn't been deleted yet. */
+    @Query("SELECT * FROM ride WHERE playlistId IS NOT NULL AND id != :rideId")
+    suspend fun ridesWithPlaylistsBesides(rideId: Long): List<Ride>
+
     /** A ride's Ride Queue entries in play order. */
     @Query("SELECT * FROM ride_queue_entry WHERE rideId = :rideId ORDER BY position")
     suspend fun queueEntries(rideId: Long): List<RideQueueEntry>

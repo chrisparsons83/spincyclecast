@@ -1,8 +1,10 @@
 package com.spincyclecast.hub
 
 import android.app.Application
+import android.telephony.TelephonyManager
 import com.spincyclecast.hub.debug.DataStoreDebugSettings
 import com.spincyclecast.hub.debug.RideHubEnvironment
+import com.spincyclecast.hub.queue.RidePlaylists
 import com.spincyclecast.hub.settings.DataStoreRiderSettings
 import com.spincyclecast.hub.settings.RiderSettings
 import com.spincyclecast.hub.storage.RideDatabases
@@ -19,6 +21,7 @@ import com.spincyclecast.hub.youtube.gateway
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import java.time.Clock
+import java.util.Locale
 
 class RideHubApplication : Application() {
 
@@ -48,9 +51,22 @@ class RideHubApplication : Application() {
             bike = BikeConnection(AndroidBikeRadio(this), riderSettings, SystemMonotonicClock, appScope),
             strap = StrapConnection(AndroidStrapRadio(this), riderSettings, SystemMonotonicClock, appScope),
             alerter = AndroidRideAlerter(this),
+            ridePlaylists = RidePlaylists(youTube, riderCountry()),
         )
     }
 
     /** The link to the TV Companion; the ride service has it send each ride to the TV. */
     val tvLink: TvLink by lazy { TvLink(NsdTvFinder(this)) }
+
+    /**
+     * Where YouTube most likely thinks the rider is, for hiding region-blocked
+     * videos: the mobile network's country, else the SIM's, else the phone's
+     * locale; null when none says.
+     */
+    fun riderCountry(): String? {
+        val telephony = getSystemService(TelephonyManager::class.java)
+        return listOfNotNull(telephony?.networkCountryIso, telephony?.simCountryIso, Locale.getDefault().country)
+            .firstOrNull { it.isNotBlank() }
+            ?.uppercase(Locale.ROOT)
+    }
 }

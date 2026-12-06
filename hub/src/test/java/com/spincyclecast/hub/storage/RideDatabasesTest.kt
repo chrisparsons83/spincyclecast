@@ -72,6 +72,25 @@ class RideDatabasesTest {
         }
 
     @Test
+    fun `the Sandbox's copy of the real rides keeps none of their YouTube playlists`() = runTest(dispatcher) {
+        val real = databases.real().rides()
+        val rideId = real.insert(
+            Ride(
+                startedAt = Instant.parse("2026-12-03T18:40:00Z"),
+                timeZone = "UTC",
+                mode = RideMode.FreeRide,
+                status = RideStatus.Complete,
+                playlistId = "PLreal",
+            ),
+        )
+
+        databases.resetSandbox()
+
+        assertNull(databases.sandbox().rides().ride(rideId)?.playlistId, "a Sandbox ride must never delete it")
+        assertEquals("PLreal", real.ride(rideId)?.playlistId)
+    }
+
+    @Test
     fun `a fresh install seeds an empty Sandbox at the current schema`() = runTest(dispatcher) {
         databases.resetSandbox()
 

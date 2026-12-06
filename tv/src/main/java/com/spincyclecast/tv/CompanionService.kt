@@ -17,11 +17,12 @@ import java.io.IOException
 
 /**
  * The `specialUse` foreground service the TV Companion runs in from boot: it
- * listens for the Ride Hub, advertises the link over NSD, and draws the
- * Telemetry Overlay as the Ride Hub says.
+ * listens for the Ride Hub, advertises the link over NSD, draws the
+ * Telemetry Overlay as the Ride Hub says, and opens each ride's playlist in
+ * YouTube's TV app.
  */
 class CompanionService : LifecycleService() {
-    private val companion = TvCompanion()
+    private val companion by lazy { TvCompanion(AndroidYouTubePlayer(this)) }
     private lateinit var overlay: OverlayWindow
     private lateinit var advertiser: NsdAdvertiser
 

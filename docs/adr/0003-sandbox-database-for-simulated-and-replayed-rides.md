@@ -12,3 +12,4 @@ Coding agents build and test the app with simulated and replayed Telemetry Sourc
 - Two database files with the same schema. Migrations run on both, and the Sandbox can be thrown away and re-seeded at any time from a reset button in debug settings.
 - A replay reads its source ride from the real database (read-only) while writing into the Sandbox.
 - Export and restore cover only the real database; the Sandbox is never exported.
+- A Sandbox ride with a Ride Queue still writes its private YouTube playlist to the rider's real account, so the TV end is rehearsed end to end. YouTube isn't history, but the Sandbox must never touch the real rides' playlists: the snapshot drops their playlist IDs, and resetting the Sandbox deletes the playlists its own rides wrote.

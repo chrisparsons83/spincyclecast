@@ -2,6 +2,7 @@ package com.spincyclecast.hub.youtube
 
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.IOException
@@ -22,14 +23,16 @@ class HttpYouTubeGatewayTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val requested = mutableListOf<String>()
+    private val sent = mutableListOf<YouTubeRequest>()
 
     private fun gateway(token: String? = "token", refused: MutableList<String> = mutableListOf(), answer: (String) -> YouTubeResponse) =
         HttpYouTubeGateway(
             accessToken = { token },
             onTokenRefused = { refused += it },
-            transport = { url, _ ->
-                requested += url
-                answer(url)
+            transport = { request, _ ->
+                requested += request.url
+                sent += request
+                answer(request.url)
             },
             ioDispatcher = dispatcher,
         )
@@ -208,6 +211,57 @@ class HttpYouTubeGatewayTest {
         assertFailsWith<SearchLimitReached> { gateway.search("rook") }
         val otherFailure = assertFailsWith<IOException> { gateway.ownPlaylists() }
         assertFalse(otherFailure is SearchLimitReached)
+    }
+
+    @Test
+    fun `a ride playlist is created private, filled in order, and deleted`() = runTest(dispatcher) {
+        val gateway = gateway { url ->
+            when {
+                "playlists?" in url && sent.last().method == "POST" -> ok("""{"id":"PLride","snippet":{"title":"Ride"}}""")
+                "playlistItems?" in url -> ok("""{"id":"item"}""")
+                else -> YouTubeResponse(204, "")
+            }
+        }
+
+        val playlistId = gateway.createPrivatePlaylist("Ride · Dec 3, 6:40 pm")
+        gateway.addToPlaylist(playlistId, "opening")
+        gateway.addToPlaylist(playlistId, "endgame")
+        gateway.deletePlaylist("PLold")
+
+        assertEquals("PLride", playlistId)
+        val (create, first, second, delete) = sent
+        assertEquals("POST", create.method)
+        assertTrue("playlists?part=snippet%2Cstatus" in create.url, create.url)
+        val playlist = JSONObject(checkNotNull(create.body))
+        assertEquals("Ride · Dec 3, 6:40 pm", playlist.getJSONObject("snippet").getString("title"))
+        assertEquals("private", playlist.getJSONObject("status").getString("privacyStatus"))
+        assertEquals(listOf("opening", "endgame"), listOf(first, second).map { it.videoIdInserted() })
+        assertTrue(listOf(first, second).all { it.method == "POST" && "playlistItems?part=snippet" in it.url })
+        assertEquals("DELETE", delete.method)
+        assertTrue("playlists?id=PLold" in delete.url, delete.url)
+    }
+
+    @Test
+    fun `deleting a playlist that is already gone is not a failure`() = runTest(dispatcher) {
+        val notFound = """{"error":{"code":404,"errors":[{"reason":"playlistNotFound"}]}}"""
+
+        gateway { YouTubeResponse(404, notFound) }.deletePlaylist("PLgone")
+    }
+
+    @Test
+    fun `answers missing what a ride playlist needs are failures to reach YouTube, not crashes`() = runTest(dispatcher) {
+        val gateway = gateway { url ->
+            if ("videos?" in url) ok("""{"items":[{"id":"v1"}]}""") else ok("""{"snippet":{"title":"Ride"}}""")
+        }
+
+        assertFailsWith<IOException> { gateway.createPrivatePlaylist("Ride · Dec 3, 6:40 pm") }
+        assertFailsWith<IOException> { gateway.videoDetails(listOf("v1")) }
+    }
+
+    private fun YouTubeRequest.videoIdInserted(): String {
+        val snippet = JSONObject(checkNotNull(body)).getJSONObject("snippet")
+        assertEquals("PLride", snippet.getString("playlistId"))
+        return snippet.getJSONObject("resourceId").getString("videoId")
     }
 
     private fun ok(body: String) = YouTubeResponse(200, body)

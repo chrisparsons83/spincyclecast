@@ -1,0 +1,497 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 7,
+    "identityHash": "efdd8c8dab83a0caaf63c16aad0d4fe0",
+    "entities": [
+      {
+        "tableName": "ride",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `startedAt` INTEGER NOT NULL, `timeZone` TEXT NOT NULL, `mode` TEXT NOT NULL, `plannedLengthSeconds` INTEGER, `actualLengthSeconds` INTEGER, `workoutFamily` TEXT, `workoutShape` TEXT, `steadyWatts` INTEGER, `nudgeWatts` INTEGER, `hrBandLowBpm` INTEGER, `hrBandHighBpm` INTEGER, `status` TEXT NOT NULL, `playlistId` TEXT, `summary_secondsRidden` INTEGER, `summary_kilojoules` REAL, `summary_kilocalories` REAL, `summary_averageWatts` REAL, `summary_peakWatts` INTEGER, `summary_averageHeartRateBpm` REAL, `summary_maxHeartRateBpm` INTEGER, `summary_averageCadenceRpm` REAL, `summary_estimatedSeconds` INTEGER, `summary_stepSecondsInBand` TEXT, `summary_wattsAtTargetHr` REAL, `offer_fromWatts` INTEGER, `offer_toWatts` INTEGER, `offer_reason` TEXT, `offer_evidenceWatts` REAL, `offer_daysOff` INTEGER, `offer_answer` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "startedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timeZone",
+            "columnName": "timeZone",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mode",
+            "columnName": "mode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "plannedLengthSeconds",
+            "columnName": "plannedLengthSeconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "actualLengthSeconds",
+            "columnName": "actualLengthSeconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "workoutFamily",
+            "columnName": "workoutFamily",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "workoutShape",
+            "columnName": "workoutShape",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "steadyWatts",
+            "columnName": "steadyWatts",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "nudgeWatts",
+            "columnName": "nudgeWatts",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "hrBandLowBpm",
+            "columnName": "hrBandLowBpm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "hrBandHighBpm",
+            "columnName": "hrBandHighBpm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "playlistId",
+            "columnName": "playlistId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "summary.secondsRidden",
+            "columnName": "summary_secondsRidden",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "summary.kilojoules",
+            "columnName": "summary_kilojoules",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "summary.kilocalories",
+            "columnName": "summary_kilocalories",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "summary.averageWatts",
+            "columnName": "summary_averageWatts",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "summary.peakWatts",
+            "columnName": "summary_peakWatts",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "summary.averageHeartRateBpm",
+            "columnName": "summary_averageHeartRateBpm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "summary.maxHeartRateBpm",
+            "columnName": "summary_maxHeartRateBpm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "summary.averageCadenceRpm",
+            "columnName": "summary_averageCadenceRpm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "summary.estimatedSeconds",
+            "columnName": "summary_estimatedSeconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "summary.stepSecondsInBand",
+            "columnName": "summary_stepSecondsInBand",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "summary.wattsAtTargetHr",
+            "columnName": "summary_wattsAtTargetHr",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "steadyWattsOffer.fromWatts",
+            "columnName": "offer_fromWatts",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "steadyWattsOffer.toWatts",
+            "columnName": "offer_toWatts",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "steadyWattsOffer.reason",
+            "columnName": "offer_reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "steadyWattsOffer.evidenceWatts",
+            "columnName": "offer_evidenceWatts",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "steadyWattsOffer.daysOff",
+            "columnName": "offer_daysOff",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "steadyWattsOffer.answer",
+            "columnName": "offer_answer",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "sample",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`rideId` INTEGER NOT NULL, `secondOffset` INTEGER NOT NULL, `watts` INTEGER, `cadenceRpm` REAL, `resistance` INTEGER, `heartRateBpm` INTEGER, PRIMARY KEY(`rideId`, `secondOffset`), FOREIGN KEY(`rideId`) REFERENCES `ride`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "rideId",
+            "columnName": "rideId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "secondOffset",
+            "columnName": "secondOffset",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "watts",
+            "columnName": "watts",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cadenceRpm",
+            "columnName": "cadenceRpm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "resistance",
+            "columnName": "resistance",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "heartRateBpm",
+            "columnName": "heartRateBpm",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "rideId",
+            "secondOffset"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "ride",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "rideId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "pause",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `rideId` INTEGER NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER, FOREIGN KEY(`rideId`) REFERENCES `ride`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rideId",
+            "columnName": "rideId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "startedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAt",
+            "columnName": "endedAt",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_pause_rideId",
+            "unique": false,
+            "columnNames": [
+              "rideId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_pause_rideId` ON `${TABLE_NAME}` (`rideId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "ride",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "rideId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "ride_step",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`rideId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `startSecond` INTEGER NOT NULL, `endSecond` INTEGER NOT NULL, `kind` TEXT NOT NULL, `wattsLow` INTEGER NOT NULL, `wattsHigh` INTEGER NOT NULL, `cadenceLowRpm` INTEGER NOT NULL, `cadenceHighRpm` INTEGER NOT NULL, PRIMARY KEY(`rideId`, `position`), FOREIGN KEY(`rideId`) REFERENCES `ride`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "rideId",
+            "columnName": "rideId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startSecond",
+            "columnName": "startSecond",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endSecond",
+            "columnName": "endSecond",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wattsLow",
+            "columnName": "wattsLow",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wattsHigh",
+            "columnName": "wattsHigh",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cadenceLowRpm",
+            "columnName": "cadenceLowRpm",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cadenceHighRpm",
+            "columnName": "cadenceHighRpm",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "rideId",
+            "position"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "ride",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "rideId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "steady_watts_change",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `changedAt` INTEGER NOT NULL, `oldWatts` INTEGER, `newWatts` INTEGER NOT NULL, `reason` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "changedAt",
+            "columnName": "changedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "oldWatts",
+            "columnName": "oldWatts",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "newWatts",
+            "columnName": "newWatts",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "ride_queue_entry",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`rideId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `videoId` TEXT NOT NULL, `title` TEXT NOT NULL, `channelTitle` TEXT NOT NULL, `durationSeconds` INTEGER NOT NULL, `live` INTEGER NOT NULL, `fallbackChannel` INTEGER NOT NULL, PRIMARY KEY(`rideId`, `position`), FOREIGN KEY(`rideId`) REFERENCES `ride`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "rideId",
+            "columnName": "rideId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "videoId",
+            "columnName": "videoId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "channelTitle",
+            "columnName": "channelTitle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "durationSeconds",
+            "columnName": "durationSeconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "live",
+            "columnName": "live",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fallbackChannel",
+            "columnName": "fallbackChannel",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "rideId",
+            "position"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "ride",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "rideId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'efdd8c8dab83a0caaf63c16aad0d4fe0')"
+    ]
+  }
+}

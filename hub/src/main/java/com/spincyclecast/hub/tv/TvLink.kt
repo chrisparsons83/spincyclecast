@@ -1,8 +1,9 @@
 package com.spincyclecast.hub.tv
 
 import com.spincyclecast.hub.RideHubState
-import com.spincyclecast.hub.ride.RideInProgress
+import com.spincyclecast.hub.queue.RidePlaylist
 import com.spincyclecast.shared.HubMessage
+import com.spincyclecast.shared.PlaylistStatus
 import com.spincyclecast.shared.link.Handshake
 import com.spincyclecast.shared.link.LinkClient
 import com.spincyclecast.shared.link.LinkSession
@@ -46,7 +47,8 @@ fun interface TvFinder {
 /**
  * The Ride Hub's side of the link to the TV Companion. During each ride it
  * looks for the TV Companion and, once both have said hello on the same
- * protocol version, sends the ride start, an Overlay Frame every second and
+ * protocol version, sends the ride start with the ride's playlist, the
+ * playlist again if it is written later, an Overlay Frame every second and
  * the ride end. The ride never waits for it: with no TV Companion found the
  * ride runs on the Ride Screen alone.
  */
@@ -57,10 +59,15 @@ class TvLink(
     private val _status = MutableStateFlow(TvStatus.NotFound)
     val status: StateFlow<TvStatus> = _status.asStateFlow()
 
+    private val _playlistStatus = MutableStateFlow<PlaylistStatus?>(null)
+
+    /** Whether the TV Companion has the ride's playlist playing, as it last said; null when it hasn't said. */
+    val playlistStatus: StateFlow<PlaylistStatus?> = _playlistStatus.asStateFlow()
+
     /** Sends each ride in [states] to the TV Companion, until cancelled. */
     suspend fun follow(states: Flow<RideHubState?>) {
         states
-            .map { (it as? RideHubState.Riding)?.ride }
+            .map { it as? RideHubState.Riding }
             .distinctUntilChanged()
             .collectLatest { ride ->
                 _status.value = TvStatus.NotFound
@@ -69,7 +76,7 @@ class TvLink(
     }
 
     /** Sends [ride] to whichever TV Companion is found, until the ride ends. */
-    private suspend fun sendToWhicheverTvIsFound(ride: RideInProgress) {
+    private suspend fun sendToWhicheverTvIsFound(ride: RideHubState.Riding) {
         finder.find().collectLatest { address ->
             _status.value = TvStatus.NotFound
             if (address != null) sendRide(ride, address)
@@ -77,7 +84,7 @@ class TvLink(
     }
 
     /** Sends [ride] to the TV Companion at [address] until the ride ends or the link closes. */
-    private suspend fun sendRide(ride: RideInProgress, address: TvAddress) {
+    private suspend fun sendRide(ride: RideHubState.Riding, address: TvAddress) {
         val handshake = ignoringLinkFailures { client.connect(address.host, address.port) } ?: return
         when (handshake) {
             is Handshake.Mismatch -> _status.value = TvStatus.UpdateNeeded
@@ -88,6 +95,7 @@ class TvLink(
                     ignoringLinkFailures { sendFrames(ride, handshake.session) }
                 } finally {
                     _status.value = TvStatus.NotFound
+                    _playlistStatus.value = null
                     endRide(handshake.session)
                 }
             }
@@ -103,17 +111,30 @@ class TvLink(
         null
     }
 
-    private suspend fun sendFrames(ride: RideInProgress, session: LinkSession) = coroutineScope {
-        val frames = launch {
-            session.send(HubMessage.RideStarted)
+    private suspend fun sendFrames(riding: RideHubState.Riding, session: LinkSession) = coroutineScope {
+        val sending = launch {
+            var sentPlaylist = riding.playlist.value.readyId()
+            session.send(HubMessage.RideStarted(sentPlaylist))
+            launch {
+                riding.playlist.collect { playlist ->
+                    val id = playlist.readyId()
+                    if (id != null && id != sentPlaylist) {
+                        sentPlaylist = id
+                        session.send(HubMessage.OpenPlaylist(id))
+                    }
+                }
+            }
+            launch { session.status.collect { _playlistStatus.value = it?.playlist } }
             while (true) {
-                session.send(overlayFrame(ride))
+                session.send(overlayFrame(riding.ride))
                 delay(FRAME_INTERVAL)
             }
         }
         session.awaitClosed()
-        frames.cancel()
+        sending.cancel()
     }
+
+    private fun RidePlaylist.readyId(): String? = (this as? RidePlaylist.Ready)?.playlistId
 
     /** Tells the TV Companion the ride is over, so it hides the overlay, and closes the link. */
     private suspend fun endRide(session: LinkSession) = withContext(NonCancellable) {
