@@ -34,10 +34,10 @@ class LinkTest {
         val port = server.start()
         val session = assertIs<Handshake.Connected>(client().connect(LOCALHOST, port)).session
 
-        session.send(HubMessage.RideStarted())
+        session.send(HubMessage.StateSync())
         session.send(HubMessage.OverlayFrame(watts = 150))
 
-        assertEquals(listOf(HubMessage.RideStarted(), HubMessage.OverlayFrame(150)), awaitReceived(2))
+        assertEquals(listOf(HubMessage.StateSync(), HubMessage.OverlayFrame(150)), awaitReceived(2))
     }
 
     @Test

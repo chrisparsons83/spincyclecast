@@ -6,6 +6,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,12 +26,14 @@ import kotlin.math.roundToInt
  * Draws the Telemetry Overlay over whatever is on the TV, as a
  * `TYPE_APPLICATION_OVERLAY` window that never takes focus or touches:
  * docked left or right as a full-height strip about a fifth of the screen
- * wide, or top or bottom as a full-width band. Drawing needs the overlay
- * permission, granted once over adb.
+ * wide, or top or bottom as a full-width band. The Signal Lost banner is a
+ * window of its own across the top, so it shows with the overlay hidden.
+ * Drawing needs the overlay permission, granted once over adb.
  */
 class OverlayWindow(private val context: Context) {
     private val windows = context.getSystemService(WindowManager::class.java)
-    private var window: Window? = null
+    private var window: Window<TelemetryOverlay.Showing>? = null
+    private var bannerWindow: Window<OverlayBanner>? = null
 
     fun show(overlay: TelemetryOverlay) {
         when (overlay) {
@@ -41,28 +44,59 @@ class OverlayWindow(private val context: Context) {
                     windows.updateViewLayout(shown.view, layoutFor(overlay.side))
                     shown.side = overlay.side
                 }
-                shown.overlay = overlay
+                shown.content = overlay
             }
         }
     }
 
-    private fun add(side: OverlaySide): Window? {
+    /** Shows [banner] across the top of the screen, or takes it away when null. */
+    fun showBanner(banner: OverlayBanner?) {
+        if (banner == null) {
+            bannerWindow?.let(::removeWindow)
+            bannerWindow = null
+            return
+        }
+        val shown = bannerWindow ?: addBannerWindow() ?: return
+        shown.content = banner
+    }
+
+    private fun addBannerWindow(): Window<OverlayBanner>? {
+        if (!Settings.canDrawOverlays(context)) return null
+        val added = Window<OverlayBanner>(ComposeView(context), OverlaySide.Top) { SignalBanner(it) }
+        windows.addView(added.view, bannerLayout())
+        bannerWindow = added
+        return added
+    }
+
+    private fun bannerLayout() = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT,
+    ).apply { gravity = Gravity.TOP }
+
+    private fun add(side: OverlaySide): Window<TelemetryOverlay.Showing>? {
         if (!Settings.canDrawOverlays(context)) {
             Log.w(LOG_TAG, "No overlay permission; grant it with adb (see docs/tv-companion-setup.md)")
             return null
         }
-        val added = Window(ComposeView(context), side)
+        val added = Window<TelemetryOverlay.Showing>(ComposeView(context), side) { TelemetryCards(it) }
         windows.addView(added.view, layoutFor(side))
         window = added
         return added
     }
 
     private fun remove() {
-        window?.let {
-            windows.removeView(it.view)
-            it.destroy()
-        }
+        window?.let(::removeWindow)
         window = null
+    }
+
+    private fun removeWindow(window: Window<*>) {
+        windows.removeView(window.view)
+        window.destroy()
     }
 
     private fun layoutFor(side: OverlaySide): WindowManager.LayoutParams {
@@ -90,13 +124,17 @@ class OverlayWindow(private val context: Context) {
      * The overlay window's Compose view. A window added from a service has no
      * activity to own it, so it carries its own lifecycle and saved state.
      */
-    private class Window(val view: ComposeView, var side: OverlaySide) : SavedStateRegistryOwner {
+    private class Window<T : Any>(
+        val view: ComposeView,
+        var side: OverlaySide,
+        private val draw: @Composable (T) -> Unit,
+    ) : SavedStateRegistryOwner {
         private val lifecycleRegistry = LifecycleRegistry(this)
         private val savedState = SavedStateRegistryController.create(this)
         override val lifecycle: Lifecycle get() = lifecycleRegistry
         override val savedStateRegistry: SavedStateRegistry get() = savedState.savedStateRegistry
 
-        var overlay: TelemetryOverlay.Showing? by mutableStateOf(null)
+        var content: T? by mutableStateOf(null)
 
         init {
             savedState.performAttach()
@@ -104,7 +142,7 @@ class OverlayWindow(private val context: Context) {
             lifecycleRegistry.currentState = Lifecycle.State.RESUMED
             view.setViewTreeLifecycleOwner(this as LifecycleOwner)
             view.setViewTreeSavedStateRegistryOwner(this)
-            view.setContent { overlay?.let { TelemetryCards(it) } }
+            view.setContent { content?.let { draw(it) } }
         }
 
         fun destroy() {

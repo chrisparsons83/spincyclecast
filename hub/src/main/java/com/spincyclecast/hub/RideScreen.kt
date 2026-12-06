@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -193,7 +194,7 @@ fun RideScreen(
 
 @Composable
 private fun SignalBanner(signal: SignalState) {
-    val message = signalBannerText(signal) ?: return
+    val message = signalBannerText(signal, LocalContext.current.resources) ?: return
     val lost = signal.isLost
     Surface(
         color = if (lost) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primaryContainer,
@@ -207,23 +208,6 @@ private fun SignalBanner(signal: SignalState) {
             fontWeight = FontWeight.Bold,
         )
     }
-}
-
-/** What the bar says, the loudest problem first; null when every signal is fine. */
-@Composable
-private fun signalBannerText(signal: SignalState): String? = when {
-    signal.bikeLost && signal.hrStrapLost && signal.autoPaused -> stringResource(R.string.signal_lost_both_paused)
-    signal.bikeLost && signal.hrStrapLost && signal.bikeAutoPauseInSeconds != null ->
-        stringResource(R.string.signal_lost_both_pausing, signal.bikeAutoPauseInSeconds)
-    signal.bikeLost && signal.hrStrapLost -> stringResource(R.string.signal_lost_both)
-    signal.bikeLost && signal.autoPaused -> stringResource(R.string.signal_lost_bike_paused)
-    signal.bikeLost -> signal.bikeAutoPauseInSeconds?.let { stringResource(R.string.signal_lost_bike_pausing, it) }
-        ?: stringResource(R.string.signal_lost_bike)
-    signal.hrStrapLost -> stringResource(R.string.signal_lost_hr)
-    signal.bikeBack && signal.hrStrapBack -> stringResource(R.string.both_back)
-    signal.bikeBack -> stringResource(R.string.bike_back)
-    signal.hrStrapBack -> stringResource(R.string.hr_strap_back)
-    else -> null
 }
 
 /**

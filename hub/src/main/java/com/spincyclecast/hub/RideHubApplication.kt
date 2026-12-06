@@ -56,7 +56,14 @@ class RideHubApplication : Application() {
     }
 
     /** The link to the TV Companion; the ride service has it send each ride to the TV, and the Ride Screen places the overlay through it. */
-    val tvLink: TvLink by lazy { TvLink(NsdTvFinder(this), riderSettings, stepName = { getString(stepNameRes(it)) }) }
+    val tvLink: TvLink by lazy {
+        TvLink(
+            NsdTvFinder(this),
+            riderSettings,
+            stepName = { getString(stepNameRes(it)) },
+            signalBanner = { signalBannerText(it, resources) },
+        )
+    }
 
     /**
      * Where YouTube most likely thinks the rider is, for hiding region-blocked

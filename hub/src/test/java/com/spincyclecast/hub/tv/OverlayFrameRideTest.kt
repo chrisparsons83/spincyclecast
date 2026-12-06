@@ -8,6 +8,7 @@ import com.spincyclecast.hub.RideHubState
 import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.HrBand
+import com.spincyclecast.hub.signalBannerText
 import com.spincyclecast.hub.stepNameRes
 import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideHubDatabase
@@ -192,7 +193,7 @@ class OverlayFrameRideTest {
     private fun TestScope.frameAfter(ride: RideInProgress, time: Duration): HubMessage.OverlayFrame {
         advanceTimeBy(time)
         runCurrent()
-        return overlayFrame(ride, stepName)
+        return overlayFrame(ride, stepName) { signalBannerText(it, context.resources) }
     }
 
     private suspend fun seedRiddenHistory() {

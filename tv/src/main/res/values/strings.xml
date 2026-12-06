@@ -13,6 +13,8 @@
     <string name="step_line">%1$s · %2$s</string>
     <string name="next_step">Next: %1$s · %2$s · %3$s</string>
     <string name="elapsed_remaining">%1$s · %2$s left</string>
+    <string name="paused">Paused</string>
+    <string name="phone_disconnected">Phone disconnected, recording may have stopped</string>
     <string name="workout_complete">Workout complete</string>
     <string name="setup_title">TV Companion · protocol v%1$d</string>
     <string name="overlay_permission_granted">Overlay permission: granted</string>

@@ -11,16 +11,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -40,7 +44,10 @@ import java.util.Locale
  * The Telemetry Overlay's Step, Watts, Bike and Body cards, drawn from
  * exactly what [overlay]'s frame carries: stacked in a strip on the left or
  * right, side by side in a band on the top or bottom, where the Step card's
- * profile squashes into a thin bar. Sized to read from the couch.
+ * profile squashes into a thin bar. Sized to read from the couch. A source in
+ * Signal Lost shows no value with a small red mark, and a paused ride says so.
+ * While [TelemetryOverlay.Showing.disconnected], the cards dim behind a note
+ * that the phone is disconnected.
  */
 @Composable
 fun TelemetryCards(overlay: TelemetryOverlay.Showing, modifier: Modifier = Modifier) {
@@ -54,14 +61,26 @@ fun TelemetryCards(overlay: TelemetryOverlay.Showing, modifier: Modifier = Modif
     )
     val spacing = Arrangement.spacedBy(CARD_GAP)
     Box(modifier.fillMaxSize().background(BACKDROP).padding(CARD_GAP)) {
-        if (strip) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = spacing) {
-                cards.forEachIndexed { index, card -> card(Modifier.fillMaxWidth().weight(if (index == 0) 1.4f else 1f)) }
+        Box(Modifier.fillMaxSize().alpha(if (overlay.disconnected) DIMMED else 1f)) {
+            if (strip) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = spacing) {
+                    cards.forEachIndexed { index, card -> card(Modifier.fillMaxWidth().weight(if (index == 0) 1.4f else 1f)) }
+                }
+            } else {
+                Row(Modifier.fillMaxSize(), horizontalArrangement = spacing) {
+                    cards.forEachIndexed { index, card -> card(Modifier.fillMaxSize().weight(if (index == 0) 1.4f else 1f)) }
+                }
             }
-        } else {
-            Row(Modifier.fillMaxSize(), horizontalArrangement = spacing) {
-                cards.forEachIndexed { index, card -> card(Modifier.fillMaxSize().weight(if (index == 0) 1.4f else 1f)) }
-            }
+        }
+        if (overlay.disconnected) {
+            Text(
+                stringResource(R.string.phone_disconnected),
+                Modifier.align(Alignment.Center).background(CARD, RoundedCornerShape(12.dp)).padding(12.dp),
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -76,6 +95,7 @@ fun TelemetryCards(overlay: TelemetryOverlay.Showing, modifier: Modifier = Modif
 private fun StepCard(frame: HubMessage.OverlayFrame, steps: List<OverlayStep>, profileHeight: Dp, modifier: Modifier) {
     val step = frame.step
     Card(modifier) {
+        if (frame.paused) Line(stringResource(R.string.paused), 24.sp, HIGHLIGHT, bold = true)
         if (step != null) {
             Big(formatClock(step.secondsLeft), color = if (step.secondsLeft <= LAST_SECONDS) HIGHLIGHT else Color.White)
             Small(stepLine(step), bold = true)
@@ -97,6 +117,7 @@ private fun WattsCard(frame: HubMessage.OverlayFrame, modifier: Modifier) {
     Card(modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
             Big(frame.watts?.toString() ?: NO_VALUE, color = fitColor(frame.wattsFit))
+            if (frame.bikeLost) LostMark()
             Small(stringResource(R.string.unit_watts))
         }
         frame.step?.let { Small(formatBand(it.watts), bold = true) }
@@ -110,10 +131,12 @@ private fun BikeCard(frame: HubMessage.OverlayFrame, modifier: Modifier) {
     Card(modifier) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Medium(stringResource(R.string.knob, frame.knob?.toString() ?: NO_VALUE), color = fitColor(frame.knobFit))
+            if (frame.bikeLost) LostMark()
             frame.knobHint?.let { Small(stringResource(R.string.knob_hint, it)) }
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Medium(stringResource(R.string.cadence, frame.cadenceRpm?.toString() ?: NO_VALUE), color = fitColor(frame.cadenceFit))
+            if (frame.bikeLost) LostMark()
             frame.cadenceHintRpm?.let { Small(stringResource(R.string.cadence_hint, it)) }
         }
     }
@@ -125,6 +148,7 @@ private fun BodyCard(frame: HubMessage.OverlayFrame, modifier: Modifier) {
     Card(modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
             Big(frame.heartRateBpm?.toString() ?: NO_VALUE, color = fitColor(frame.heartRateFit))
+            if (frame.heartRateLost) LostMark()
             Small(stringResource(R.string.unit_bpm))
         }
         Small(stringResource(R.string.kcal, frame.kcal.toString()))
@@ -160,6 +184,12 @@ private fun Card(modifier: Modifier, content: @Composable ColumnScope.() -> Unit
         verticalArrangement = Arrangement.Center,
         content = content,
     )
+}
+
+/** The small red mark beside a number whose source is in Signal Lost. */
+@Composable
+private fun LostMark() {
+    Box(Modifier.padding(horizontal = 6.dp, vertical = 10.dp).size(10.dp).background(LOST, CircleShape))
 }
 
 @Composable
@@ -220,11 +250,15 @@ private const val NO_VALUE = "--"
 /** The time left in a step is highlighted for its last this-many seconds. */
 private const val LAST_SECONDS = 10
 
+/** How much of the cards shows through while the phone is disconnected. */
+private const val DIMMED = 0.35f
+
 private val CARD_GAP = 8.dp
 private val BACKDROP = Color(0x99000000)
 private val CARD = Color(0xCC1B1F24)
 private val SECONDARY = Color(0xFFD5DAE0)
 private val HIGHLIGHT = Color(0xFFFFD43B)
+private val LOST = Color(0xFFFF3B30)
 private val UNDER = Color(0xFF5AB0FF)
 private val IN = Color(0xFF5BD46A)
 private val OVER = Color(0xFFFF6B4A)
@@ -262,3 +296,17 @@ private fun FreeRidePreview() = TelemetryCards(
         HubMessage.OverlayFrame(watts = 142, averageWatts = 138, knob = 30, cadenceRpm = 86, heartRateBpm = 128, kcal = 96, elapsedSeconds = 1234),
     ),
 )
+
+@Preview(widthDp = 192, heightDp = 540)
+@Composable
+private fun SignalLostPreview() = TelemetryCards(
+    TelemetryOverlay.Showing(
+        OverlaySide.Right,
+        previewSteps,
+        previewFrame.copy(watts = null, wattsFit = null, knob = null, cadenceRpm = null, bikeLost = true, paused = true),
+    ),
+)
+
+@Preview(widthDp = 192, heightDp = 540)
+@Composable
+private fun DisconnectedPreview() = TelemetryCards(TelemetryOverlay.Showing(OverlaySide.Right, previewSteps, previewFrame, disconnected = true))
