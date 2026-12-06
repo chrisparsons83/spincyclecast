@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.settings.RememberedBike
+import com.spincyclecast.hub.settings.RememberedStrap
 import com.spincyclecast.hub.settings.RiderSettings
 import com.spincyclecast.hub.storage.SteadyWattsChange
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
@@ -51,6 +52,15 @@ class RiderSettingsViewModel(
     /** "Forget device": the bike is dropped and the next connection scans for one afresh. */
     fun forgetBike() {
         viewModelScope.launch { settings.setRememberedBike(null) }
+    }
+
+    /** The HR Strap found on first use; null until found or once forgotten. */
+    val rememberedStrap: StateFlow<RememberedStrap?> =
+        settings.rememberedStrap.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** "Forget device": the strap is dropped and the next connection scans for one afresh. */
+    fun forgetStrap() {
+        viewModelScope.launch { settings.setRememberedStrap(null) }
     }
 
     /** Whether the one-time bike setup is done; true until read, so the setup never flashes up for a rider who has done it. */

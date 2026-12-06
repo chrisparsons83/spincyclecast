@@ -16,6 +16,8 @@ import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.RealTelemetrySource
 import com.spincyclecast.hub.telemetry.ReplayTelemetrySource
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
+import com.spincyclecast.hub.telemetry.StrapConnection
+import com.spincyclecast.hub.telemetry.StrapStatus
 import com.spincyclecast.hub.telemetry.TelemetrySource
 import com.spincyclecast.hub.workout.SteadyWattsLog
 import kotlinx.coroutines.CoroutineDispatcher
@@ -72,6 +74,8 @@ class RideHubEnvironment(
     private val scope: CoroutineScope,
     /** The real bike, which the real Telemetry Source reads from. */
     private val bike: BikeConnection,
+    /** The real HR Strap, which the real Telemetry Source reads heart rate from. */
+    private val strap: StrapConnection,
     /** Database files and whole-history queries run off the main thread; tests pass their dispatcher. */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val alerter: RideAlerter = NoRideAlerter,
@@ -102,6 +106,17 @@ class RideHubEnvironment(
         .map { it.choice == TelemetrySourceChoice.Real }
         .distinctUntilChanged()
         .flatMapLatest { real -> if (real) bike.watch() else flowOf(null) }
+
+    /**
+     * The HR Strap's connection while the real source is chosen, keeping the
+     * strap connected while collected; null on a Sandbox source. The strap is
+     * optional, so no status here ever stops a ride from starting.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val strapStatus: Flow<StrapStatus?> = _debug
+        .map { it.choice == TelemetrySourceChoice.Real }
+        .distinctUntilChanged()
+        .flatMapLatest { real -> if (real) strap.watch() else flowOf(null) }
 
     private var active: RideHubDatabase? = null
     private val changing = Mutex()
@@ -169,7 +184,7 @@ class RideHubEnvironment(
     }
 
     private fun newTelemetrySource(choice: TelemetrySourceChoice): () -> TelemetrySource = when (choice) {
-        TelemetrySourceChoice.Real -> ({ RealTelemetrySource(bike, clock) })
+        TelemetrySourceChoice.Real -> ({ RealTelemetrySource(bike, strap, clock) })
         TelemetrySourceChoice.Simulated -> ({ SimulatedTelemetrySource(DemoRide, clock) })
         is TelemetrySourceChoice.Replay -> {
             // Read the source ride only when the ride starts, and only ever read.
