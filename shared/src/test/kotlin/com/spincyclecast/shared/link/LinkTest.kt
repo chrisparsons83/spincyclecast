@@ -1,0 +1,70 @@
+package com.spincyclecast.shared.link
+
+import com.spincyclecast.shared.HubMessage
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.seconds
+
+/** Both ends of the link, with the real messages over a real socket. */
+class LinkTest {
+
+    private val received = MutableStateFlow<List<HubMessage>>(emptyList())
+    private val server = LinkServer(onMessage = { message -> received.value += message })
+    private val clients = mutableListOf<LinkClient>()
+
+    @AfterTest
+    fun stop() {
+        clients.forEach(LinkClient::close)
+        server.stop()
+    }
+
+    @Test
+    fun `messages after the hello reach the TV Companion in order`() = runBlocking {
+        val port = server.start()
+        val session = assertIs<Handshake.Connected>(client().connect(LOCALHOST, port)).session
+
+        session.send(HubMessage.RideStarted)
+        session.send(HubMessage.OverlayFrame(watts = 150))
+
+        assertEquals(listOf(HubMessage.RideStarted, HubMessage.OverlayFrame(150)), awaitReceived(2))
+    }
+
+    @Test
+    fun `the newest Ride Hub replaces the one before it`() = runBlocking {
+        val port = server.start()
+        val first = assertIs<Handshake.Connected>(client().connect(LOCALHOST, port)).session
+        val second = assertIs<Handshake.Connected>(client().connect(LOCALHOST, port)).session
+
+        withTimeout(5.seconds) { first.awaitClosed() }
+        second.send(HubMessage.OverlayFrame(watts = 200))
+
+        assertEquals(listOf(HubMessage.OverlayFrame(200)), awaitReceived(1))
+    }
+
+    @Test
+    fun `a Ride Hub on another protocol version is told the TV Companion's and the link stays open to a matching one`() = runBlocking {
+        val port = server.start()
+
+        val handshake = client(protocolVersion = 99).connect(LOCALHOST, port)
+
+        assertEquals(Handshake.Mismatch(tvProtocolVersion = 1), handshake)
+        val matched = assertIs<Handshake.Connected>(client().connect(LOCALHOST, port)).session
+        matched.send(HubMessage.RideEnded)
+        assertEquals(listOf(HubMessage.RideEnded), awaitReceived(1))
+    }
+
+    private fun client(protocolVersion: Int = 1) = LinkClient(protocolVersion).also { clients += it }
+
+    private suspend fun awaitReceived(count: Int): List<HubMessage> =
+        withTimeout(5.seconds) { received.first { it.size >= count } }
+
+    private companion object {
+        const val LOCALHOST = "127.0.0.1"
+    }
+}

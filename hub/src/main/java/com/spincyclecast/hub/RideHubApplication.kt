@@ -9,6 +9,8 @@ import com.spincyclecast.hub.storage.RideDatabases
 import com.spincyclecast.hub.telemetry.AndroidBikeRadio
 import com.spincyclecast.hub.telemetry.BikeConnection
 import com.spincyclecast.hub.telemetry.SystemMonotonicClock
+import com.spincyclecast.hub.tv.NsdTvFinder
+import com.spincyclecast.hub.tv.TvLink
 import com.spincyclecast.hub.youtube.YouTubeAccount
 import com.spincyclecast.hub.youtube.YouTubeGateway
 import com.spincyclecast.hub.youtube.gateway
@@ -45,4 +47,7 @@ class RideHubApplication : Application() {
             alerter = AndroidRideAlerter(this),
         )
     }
+
+    /** The link to the TV Companion; the ride service has it send each ride to the TV. */
+    val tvLink: TvLink by lazy { TvLink(NsdTvFinder(this)) }
 }

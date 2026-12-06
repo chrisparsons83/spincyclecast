@@ -265,4 +265,7 @@
     <string name="bike_remembered">Bike: %1$s (%2$s)</string>
     <string name="no_bike_remembered">No bike remembered: the Ride Hub looks for one when you next choose a ride.</string>
     <string name="forget_device">Forget device</string>
+    <string name="tv_not_found">TV: not found</string>
+    <string name="tv_connected">TV: connected</string>
+    <string name="tv_update_needed">Update the TV Companion</string>
 </resources>

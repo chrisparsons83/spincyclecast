@@ -1,10 +1,14 @@
 package com.spincyclecast.shared
 
 /**
- * The messages the Ride Hub and the TV Companion exchange live in this module.
- * The link itself arrives with the TV Companion milestone; for now only the
- * protocol version both apps compare in their Hello is fixed here.
+ * The version of the Ride Hub ↔ TV Companion messages. Both apps send it in
+ * their Hello; when they differ, the Ride Hub says "Update the TV Companion"
+ * and the ride runs on the Ride Screen only. Bump it whenever a message
+ * changes shape.
  */
 object LinkProtocol {
     const val VERSION: Int = 1
+
+    /** The DNS-SD service type the TV Companion advertises its link under, over NSD. */
+    const val NSD_SERVICE_TYPE: String = "_spincyclecast._tcp"
 }

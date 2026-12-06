@@ -1,0 +1,132 @@
+package com.spincyclecast.hub.tv
+
+import com.spincyclecast.hub.RideHubState
+import com.spincyclecast.hub.ride.RideInProgress
+import com.spincyclecast.shared.HubMessage
+import com.spincyclecast.shared.link.Handshake
+import com.spincyclecast.shared.link.LinkClient
+import com.spincyclecast.shared.link.LinkSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
+
+/** What the Ride Screen's TV chip says about the TV Companion. */
+enum class TvStatus {
+    /** No TV Companion found, or none answering; the ride carries on without it. */
+    NotFound,
+
+    /** The ride is reaching the TV Companion. */
+    Connected,
+
+    /** The TV Companion speaks another protocol version; the ride runs on the Ride Screen only. */
+    UpdateNeeded,
+}
+
+/** Where a TV Companion's link listens. */
+data class TvAddress(val host: String, val port: Int)
+
+/** Finds the TV Companion on the network. */
+fun interface TvFinder {
+    /** The TV Companion's address while one is found, null while none is, for as long as it is collected. */
+    fun find(): Flow<TvAddress?>
+}
+
+/**
+ * The Ride Hub's side of the link to the TV Companion. During each ride it
+ * looks for the TV Companion and, once both have said hello on the same
+ * protocol version, sends the ride start, an Overlay Frame every second and
+ * the ride end. The ride never waits for it: with no TV Companion found the
+ * ride runs on the Ride Screen alone.
+ */
+class TvLink(
+    private val finder: TvFinder,
+    private val client: LinkClient = LinkClient(),
+) {
+    private val _status = MutableStateFlow(TvStatus.NotFound)
+    val status: StateFlow<TvStatus> = _status.asStateFlow()
+
+    /** Sends each ride in [states] to the TV Companion, until cancelled. */
+    suspend fun follow(states: Flow<RideHubState?>) {
+        states
+            .map { (it as? RideHubState.Riding)?.ride }
+            .distinctUntilChanged()
+            .collectLatest { ride ->
+                _status.value = TvStatus.NotFound
+                if (ride != null) sendRide(ride)
+            }
+    }
+
+    /** Sends [ride] to whichever TV Companion is found, until the ride ends. */
+    private suspend fun sendRide(ride: RideInProgress) {
+        finder.find().collectLatest { address ->
+            _status.value = TvStatus.NotFound
+            if (address != null) sendRide(ride, address)
+        }
+    }
+
+    /** Sends [ride] to the TV Companion at [address] until the ride ends or the link closes. */
+    private suspend fun sendRide(ride: RideInProgress, address: TvAddress) {
+        val handshake = try {
+            client.connect(address.host, address.port)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        when (handshake) {
+            is Handshake.Mismatch -> _status.value = TvStatus.UpdateNeeded
+            is Handshake.Connected -> {
+                _status.value = TvStatus.Connected
+                try {
+                    sendFrames(ride, handshake.session)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // The link dropped; the ride carries on without the TV.
+                } finally {
+                    _status.value = TvStatus.NotFound
+                    endRide(handshake.session)
+                }
+            }
+        }
+    }
+
+    private suspend fun sendFrames(ride: RideInProgress, session: LinkSession) = coroutineScope {
+        val frames = launch {
+            session.send(HubMessage.RideStarted)
+            while (true) {
+                session.send(overlayFrame(ride))
+                delay(FRAME_INTERVAL)
+            }
+        }
+        session.awaitClosed()
+        frames.cancel()
+    }
+
+    /** Tells the TV Companion the ride is over, so it hides the overlay, and closes the link. */
+    private suspend fun endRide(session: LinkSession) = withContext(NonCancellable) {
+        withTimeoutOrNull(END_TIMEOUT) {
+            runCatching {
+                session.send(HubMessage.RideEnded)
+                session.close()
+            }
+        }
+    }
+
+    private companion object {
+        val FRAME_INTERVAL = 1.seconds
+        val END_TIMEOUT = 2.seconds
+    }
+}

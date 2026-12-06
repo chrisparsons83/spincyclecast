@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
             val youTubeSignedIn by youTubeAccount.signedIn.collectAsStateWithLifecycle()
             val rememberedBike by riderViewModel.rememberedBike.collectAsStateWithLifecycle()
             val bikeSetupDone by riderViewModel.bikeSetupDone.collectAsStateWithLifecycle()
+            val tvStatus by (application as RideHubApplication).tvLink.status.collectAsStateWithLifecycle()
             // Collecting keeps the bike connected while the app is on screen.
             val bike by environment.bikeStatus.collectAsStateWithLifecycle(initialValue = BikeStatus.Idle)
             // The bike connection notices the grant on its own.
@@ -231,6 +232,7 @@ class MainActivity : ComponentActivity() {
                         }
                         is RideHubState.Riding -> RideScreen(
                             current.ride,
+                            tvStatus,
                             onPause = viewModel::pause,
                             onResume = viewModel::resume,
                             onEndRide = viewModel::endRide,
