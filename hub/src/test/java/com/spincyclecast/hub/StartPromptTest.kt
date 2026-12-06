@@ -6,11 +6,11 @@ import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.workout.completedRide
 import com.spincyclecast.hub.workout.fourRidesInWeek
 import com.spincyclecast.hub.workout.weeklyPlan
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
 /** The five wordings of the Start Prompt on wizard step 1. */
 @RunWith(RobolectricTestRunner::class)

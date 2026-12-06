@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,7 +19,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.assertTextEquals
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.DefaultLengths
@@ -74,7 +74,10 @@ class WizardScreenTest {
                     onAllowBluetooth = { bluetoothAsked++ },
                     queueBuilder = { rideLengthSeconds, onDone ->
                         builderOpen = true
-                        Button(onClick = { builderOpen = false; onDone() }) { Text("Builder for $rideLengthSeconds s: Done") }
+                        Button(onClick = {
+                            builderOpen = false
+                            onDone()
+                        }) { Text("Builder for $rideLengthSeconds s: Done") }
                     },
                 )
             }

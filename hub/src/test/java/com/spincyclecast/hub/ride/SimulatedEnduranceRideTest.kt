@@ -16,8 +16,8 @@ import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.telemetry.simulatedRide
 import com.spincyclecast.hub.workout.CadenceBand
-import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.SteadyWattsLog
+import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WattBand
 import com.spincyclecast.hub.workout.WorkoutStep
 import kotlinx.coroutines.ExperimentalCoroutinesApi

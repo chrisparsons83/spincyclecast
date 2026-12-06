@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -46,20 +46,20 @@ import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.workout.MAX_NUDGE_WATTS
+import com.spincyclecast.hub.workout.NUDGE_STEP_WATTS
 import com.spincyclecast.hub.workout.ShapeRotation
 import com.spincyclecast.hub.workout.StepKind
+import com.spincyclecast.hub.workout.WORKOUT_LENGTHS_MINUTES
 import com.spincyclecast.hub.workout.WeekRide
 import com.spincyclecast.hub.workout.WeekStatus
 import com.spincyclecast.hub.workout.WeeklyPlan
 import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.hub.workout.WorkoutStep
 import com.spincyclecast.hub.workout.fitsIn
-import com.spincyclecast.hub.workout.shortestLengthMinutes
-import com.spincyclecast.hub.workout.NUDGE_STEP_WATTS
-import com.spincyclecast.hub.telemetry.BikeStatus
-import com.spincyclecast.hub.workout.WORKOUT_LENGTHS_MINUTES
 import com.spincyclecast.hub.workout.generateWorkout
+import com.spincyclecast.hub.workout.shortestLengthMinutes
 import com.spincyclecast.shared.OverlaySide
 import java.time.format.TextStyle
 

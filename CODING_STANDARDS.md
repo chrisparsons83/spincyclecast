@@ -9,3 +9,8 @@ Read during review. Seams, test shape and assertion rules are in the V1 spec's
   scope before it returns. `runTest` advances virtual time at cleanup, and a
   live `RideRecorder` then schedules a delay every second forever, so the
   suite hangs instead of failing.
+
+## Decisions
+
+- A change that departs from an ADR's Consequences (a different library,
+  seam or storage choice) adds a new ADR saying why, or amends the old one.

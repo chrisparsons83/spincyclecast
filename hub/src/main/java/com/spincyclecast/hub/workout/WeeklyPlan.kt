@@ -136,6 +136,7 @@ private val INTENSITY_ROTATION = listOf(WorkoutFamily.Intervals, WorkoutFamily.H
 const val DAYS_IN_WEEK = 7
 private const val ENDURANCE_RIDES_PER_WEEK = 2
 private const val INTENSITY_RIDES_PER_WEEK = 2
+
 /** The rides a week asks for; a week with this many or more is hit. */
 const val RIDES_PER_WEEK = ENDURANCE_RIDES_PER_WEEK + INTENSITY_RIDES_PER_WEEK
 private const val GAP_DAYS = 7

@@ -2,10 +2,13 @@
 
 Navigation for agents working in this repo.
 
-- Check: `./check` runs `test lint assembleDebug`; it picks the JDK and Android
-  SDK and creates the gitignored `local.properties` a fresh worktree lacks.
+- Check: `./check` runs `spotlessCheck test lint assembleDebug`; it picks the
+  JDK and Android SDK and creates the gitignored `local.properties` a fresh
+  worktree lacks. `./check spotlessApply` fixes formatting and import order.
 - Domain terms: `GLOSSARY.md` — use them exactly.
 - Trade-offs: `docs/adr/`.
+- Research: one `research/*` branch per topic (device quirks, captured
+  packets, API facts); read with `git show research/<topic>:research/<topic>.md`.
 - Product spec: GitHub issue #26, linked from every ticket; it runs to ~46 KB,
   so save it to a file and search it by section (`## Implementation
   Decisions`, `## Testing Decisions`, the data model).
