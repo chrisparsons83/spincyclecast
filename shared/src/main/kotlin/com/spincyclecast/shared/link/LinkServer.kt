@@ -30,21 +30,29 @@ class LinkServer(
     private val protocolVersion: Int = LinkProtocol.VERSION,
 ) {
     private var server: EmbeddedServer<*, *>? = null
+
+    /** The port this server listens on; 0 until it has started. */
+    var port: Int = 0
+        private set
     private val current = AtomicReference<WebSocketSession?>(null)
 
     /** The connected Ride Hub, once it has said hello on the same protocol version. */
     private val answering = AtomicReference<WebSocketSession?>(null)
     private val delivering = Mutex()
 
-    /** Starts listening on any free port, which NSD advertises; returns the port it listens on. */
-    suspend fun start(): Int {
-        val started = embeddedServer(CIO, port = 0) {
+    /**
+     * Starts listening on [listenOn], any free one by default, which NSD advertises;
+     * returns the port it listens on.
+     */
+    suspend fun start(listenOn: Int = 0): Int {
+        val started = embeddedServer(CIO, port = listenOn) {
             install(WebSockets)
             routing { webSocket(LINK_PATH) { serve(this) } }
         }
         started.startSuspend(wait = false)
         server = started
-        return started.engine.resolvedConnectors().first().port
+        port = started.engine.resolvedConnectors().first().port
+        return port
     }
 
     /**

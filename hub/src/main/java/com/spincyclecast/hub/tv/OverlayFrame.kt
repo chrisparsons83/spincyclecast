@@ -3,6 +3,7 @@ package com.spincyclecast.hub.tv
 import androidx.compose.ui.graphics.toArgb
 import com.spincyclecast.hub.intensityColor
 import com.spincyclecast.hub.ride.RideInProgress
+import com.spincyclecast.hub.ride.SignalState
 import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WattBand
 import com.spincyclecast.hub.workout.WorkoutStep
@@ -17,15 +18,21 @@ import kotlin.math.roundToInt
 /**
  * What the Telemetry Overlay shows for [ride] this second, worked out here so
  * the TV never disagrees with the Ride Screen. Steps are named with
- * [stepName], numbered among the steps of their kind ("Interval 3/6").
+ * [stepName], numbered among the steps of their kind ("Interval 3/6"); the
+ * Signal Lost bar is worded by [signalBanner].
  *
  * Watts are averaged over the last 3 s and coloured against the step's band;
  * cadence against its cadence band; the knob under or over only when the watts
  * are out of band and the knob is on that side of its hint, as the knob cue
  * asks; HR against the Endurance HR band on Endurance rides only.
  */
-fun overlayFrame(ride: RideInProgress, stepName: (StepKind) -> String): HubMessage.OverlayFrame {
+fun overlayFrame(
+    ride: RideInProgress,
+    stepName: (StepKind) -> String,
+    signalBanner: (SignalState) -> String?,
+): HubMessage.OverlayFrame {
     val live = ride.recorder.live.value
+    val signal = ride.recorder.signal.value
     val elapsed = ride.recorder.secondsRidden.value
     val soFar = ride.soFar.value
     val steps = ride.steps
@@ -52,6 +59,10 @@ fun overlayFrame(ride: RideInProgress, stepName: (StepKind) -> String): HubMessa
         kcal = soFar.kcal,
         elapsedSeconds = elapsed,
         remainingSeconds = steps.lastOrNull()?.let { (it.endSecond - elapsed).coerceAtLeast(0) },
+        paused = ride.recorder.paused.value,
+        bikeLost = signal.bikeLost,
+        heartRateLost = signal.hrStrapLost,
+        banner = signalBanner(signal),
     )
 }
 

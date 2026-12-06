@@ -8,9 +8,20 @@ import com.spincyclecast.shared.OverlayStep
 import com.spincyclecast.shared.PlaylistStatus
 import com.spincyclecast.shared.TvMessage
 import com.spincyclecast.shared.link.LinkServer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** The tag the TV Companion logs under: `adb logcat -s TvCompanion`. */
 const val LOG_TAG = "TvCompanion"
@@ -22,14 +33,23 @@ sealed interface TelemetryOverlay {
     /**
      * The four cards docked to [side], drawn from the latest [frame], with
      * the Workout's [steps] for the Step card's mini profile (none for a Free
-     * Ride). Until the first frame arrives every number shows no value.
+     * Ride). Until the first frame arrives every number shows no value. While
+     * [disconnected], no frame has come for a few seconds: the cards dim and
+     * say the phone is disconnected.
      */
     data class Showing(
         val side: OverlaySide,
         val steps: List<OverlayStep>,
         val frame: HubMessage.OverlayFrame,
+        val disconnected: Boolean = false,
     ) : TelemetryOverlay
 }
+
+/**
+ * The Signal Lost bar on the TV, worded by the Ride Hub. It shows whether or
+ * not the Telemetry Overlay does; [lost] is false for the "back" messages.
+ */
+data class OverlayBanner(val text: String, val lost: Boolean)
 
 /**
  * The TV Companion's link to the Ride Hub and what the TV shows because of it.
@@ -43,9 +63,26 @@ sealed interface TelemetryOverlay {
 class TvCompanion(
     private val player: YouTubePlayer,
     private val overlayPermission: () -> Boolean,
+    /** How long without a frame before the overlay dims. */
+    private val dimAfter: Duration = 3.seconds,
+    /** How long without a frame before the overlay hides. */
+    private val hideAfter: Duration = 60.seconds,
 ) {
     private val _overlay = MutableStateFlow<TelemetryOverlay>(TelemetryOverlay.Hidden)
     val overlay: StateFlow<TelemetryOverlay> = _overlay.asStateFlow()
+
+    private val _banner = MutableStateFlow<OverlayBanner?>(null)
+
+    /** The Signal Lost bar: drawn on its own, so it shows with the overlay hidden. */
+    val banner: StateFlow<OverlayBanner?> = _banner.asStateFlow()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Keeps a message and the frame watchdog from changing the ride at once. */
+    private val changing = Mutex()
+
+    /** Dims, then hides, the overlay when frames stop; re-armed by each frame. */
+    private var watchdog: Job? = null
 
     private val link = LinkServer(onMessage = ::onMessage)
 
@@ -64,17 +101,25 @@ class TvCompanion(
         val placement: OverlayPlacement,
         val steps: List<OverlayStep>,
         val frame: HubMessage.OverlayFrame = HubMessage.OverlayFrame(),
+        /** How long ago the Ride Hub last sent a frame. */
+        val silence: Silence = Silence.None,
     )
+
+    private enum class Silence { None, Dim, Hide }
 
     /** Listens for the Ride Hub on any free port; returns the port it listens on. */
     suspend fun start(): Int = link.start()
 
-    fun stop() = link.stop()
+    fun stop() {
+        link.stop()
+        scope.cancel()
+    }
 
-    private suspend fun onMessage(message: HubMessage) {
+    private suspend fun onMessage(message: HubMessage) = changing.withLock {
         when (message) {
-            is HubMessage.RideStarted -> {
-                ride = Ride(message.overlay, message.steps)
+            is HubMessage.StateSync -> {
+                ride = Ride(message.overlay, message.steps, message.frame)
+                watchFrames()
                 playlist = open(message.playlistId)
                 report()
             }
@@ -83,21 +128,39 @@ class TvCompanion(
                 report()
             }
             is HubMessage.PlaceOverlay -> {
-                ride = ride?.copy(placement = message.overlay) ?: return
+                ride = ride?.copy(placement = message.overlay) ?: return@withLock
                 report()
             }
             is HubMessage.OverlayFrame -> {
-                ride = ride?.copy(frame = message) ?: return
+                ride = ride?.copy(frame = message, silence = Silence.None) ?: return@withLock
+                watchFrames()
                 // The permission can be granted or revoked mid-ride.
                 report(onlyIfChanged = true)
             }
             HubMessage.RideEnded -> {
                 ride = null
+                watchdog?.cancel()
                 draw()
             }
             // The link answers the hello itself.
             is HubMessage.Hello -> Unit
         }
+    }
+
+    /** Starts the wait for the next frame: after [dimAfter] the overlay dims, after [hideAfter] it hides. */
+    private fun watchFrames() {
+        watchdog?.cancel()
+        watchdog = scope.launch {
+            delay(dimAfter)
+            fallSilent(Silence.Dim)
+            delay(hideAfter - dimAfter)
+            fallSilent(Silence.Hide)
+        }
+    }
+
+    private suspend fun fallSilent(silence: Silence) = changing.withLock {
+        ride = ride?.copy(silence = silence) ?: return@withLock
+        draw()
     }
 
     /**
@@ -114,14 +177,17 @@ class TvCompanion(
         link.send(status)
     }
 
-    /** Updates the overlay from the ride; returns whether the overlay permission is granted. */
+    /** Updates the overlay and the banner from the ride; returns whether the overlay permission is granted. */
     private fun draw(): Boolean {
         val permission = overlayPermission()
         val ride = ride
-        _overlay.value = if (ride != null && ride.placement.visible && permission) {
-            TelemetryOverlay.Showing(ride.placement.side, ride.steps, ride.frame)
+        _overlay.value = if (ride != null && ride.placement.visible && permission && ride.silence != Silence.Hide) {
+            TelemetryOverlay.Showing(ride.placement.side, ride.steps, ride.frame, disconnected = ride.silence == Silence.Dim)
         } else {
             TelemetryOverlay.Hidden
+        }
+        _banner.value = ride?.takeIf { permission && it.silence == Silence.None }?.frame?.banner?.let {
+            OverlayBanner(it, lost = ride.frame.bikeLost || ride.frame.heartRateLost)
         }
         return permission
     }

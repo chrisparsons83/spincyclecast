@@ -79,3 +79,20 @@ If the overlay never shows but the chip reads "TV: connected", run step 3 again:
 `adb logcat -s TvCompanion` says when the permission is missing. Without it,
 YouTube can't be opened from the background either, and the chip reads "TV
 couldn't open the Ride Queue".
+
+## 5. Link resilience, by hand
+
+- [ ] Mid-ride, switch the TV's input away and back, or toggle the Onn's Wi-Fi:
+      after about 3 s the overlay dims and says "Phone disconnected, recording
+      may have stopped"; after about 60 s it hides. When the link is back the
+      overlay returns by itself with the current numbers, and the video was
+      never restarted.
+- [ ] Start a ride with the TV Companion unreachable, then bring it back:
+      the Ride Screen's chip goes from "not found" to "connected" and the
+      overlay appears mid-ride.
+- [ ] Pull the strap off (or switch the bike off): the TV shows the red Signal
+      Lost banner across the top with the same words as the Ride Screen, the
+      lost numbers read "--" with a small red mark, and hiding the overlay
+      from the pad leaves the banner showing.
+- [ ] Pause the ride: the Step card says "Paused". Resume: it goes.
+- [ ] End the ride: the overlay and the banner go away.

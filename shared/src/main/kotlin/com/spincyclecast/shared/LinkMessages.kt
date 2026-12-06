@@ -18,19 +18,24 @@ sealed interface HubMessage {
     data class Hello(val protocolVersion: Int) : HubMessage
 
     /**
-     * A ride has started: the TV Companion shows the Telemetry Overlay where
-     * [overlay] says and opens [playlistId], the YouTube playlist holding the
-     * ride's Ride Queue, unless it is already playing it. Sent again to a TV
-     * Companion that joins late.
+     * The whole state of the ride, sent as the first message of every
+     * connection, so a TV Companion that is found mid-ride, or that the link
+     * to dropped and came back, picks up exactly where the ride is: the
+     * Telemetry Overlay shows where [overlay] says, from [frame], and
+     * [playlistId], the YouTube playlist holding the ride's Ride Queue, is
+     * opened unless it is already playing. The seconds missed in between are
+     * not replayed.
      */
     @Serializable
-    @SerialName("rideStarted")
-    data class RideStarted(
+    @SerialName("stateSync")
+    data class StateSync(
         /** Null while the playlist is still being written, or when no Ride Queue was built. */
         val playlistId: String? = null,
         /** The Workout's steps, for the Step card's mini profile; none for a Free Ride. */
         val steps: List<OverlayStep> = emptyList(),
         val overlay: OverlayPlacement = OverlayPlacement(),
+        /** What the overlay shows this second, paused state included. */
+        val frame: OverlayFrame = OverlayFrame(),
     ) : HubMessage
 
     /** The rider moved, showed or hid the Telemetry Overlay from the Ride Screen. */
@@ -83,6 +88,17 @@ sealed interface HubMessage {
         val elapsedSeconds: Int = 0,
         /** Seconds left in the Workout; null for a Free Ride, which has no planned length. */
         val remainingSeconds: Int? = null,
+        /** The ride clock is stopped, by the rider or by the bike's Signal Lost. */
+        val paused: Boolean = false,
+        /** The bike is Signal Lost: its watts, knob and cadence show no value with a red mark. */
+        val bikeLost: Boolean = false,
+        /** The HR Strap is Signal Lost: its heart rate shows no value with a red mark. */
+        val heartRateLost: Boolean = false,
+        /**
+         * What the Ride Screen's Signal Lost bar says, worded on the Ride Hub; the TV shows it
+         * as a banner even with the overlay hidden. Null when every signal is fine.
+         */
+        val banner: String? = null,
     ) : HubMessage
 
     /** The ride has ended: the TV Companion hides the Telemetry Overlay. */

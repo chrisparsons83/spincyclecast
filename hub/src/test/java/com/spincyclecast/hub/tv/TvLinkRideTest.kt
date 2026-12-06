@@ -11,6 +11,7 @@ import com.spincyclecast.hub.queue.toQueuedVideo
 import com.spincyclecast.hub.queue.toVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.MemoryRiderSettings
+import com.spincyclecast.hub.signalBannerText
 import com.spincyclecast.hub.stepNameRes
 import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.storage.WorkoutFamily
@@ -32,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -42,11 +44,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
@@ -64,7 +69,7 @@ class TvLinkRideTest {
         .build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val clock = MonotonicClock { System.nanoTime().nanoseconds }
-    private val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
+    private var script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
     private val youTube = FakeYouTubeGateway()
     private val chess = youTube.addChannel("chess", "Chess Club")
     private val opening = youTube.upload(chess, "opening", Instant.parse("2026-11-20T12:00:00Z")).toVideo().toQueuedVideo()
@@ -98,7 +103,7 @@ class TvLinkRideTest {
     }
 
     @Test
-    fun `the ride start, a frame a second with the live watts and the ride end reach the TV Companion`() = runBlocking {
+    fun `the state sync, a frame a second with the live watts and the ride end reach the TV Companion`() = runBlocking {
         val tv = tvCompanion()
         val link = tvLink(TvFinder { flowOf(tv) })
         scope.launch { link.follow(rideHub.state) }
@@ -110,7 +115,7 @@ class TvLinkRideTest {
         await { it.lastOrNull() == HubMessage.RideEnded }
 
         val messages = received.value
-        assertEquals(HubMessage.RideStarted(playlistId = null), messages.first())
+        assertEquals(null, assertIs<HubMessage.StateSync>(messages.first()).playlistId)
         assertTrue(messages.drop(1).dropLast(1).all { it is HubMessage.OverlayFrame }, "frames between start and end: $messages")
     }
 
@@ -136,7 +141,7 @@ class TvLinkRideTest {
         scope.launch { link.follow(rideHub.state) }
 
         rideHub.startRide(RidePlan.FreeRide, scope, queue = listOf(opening))
-        await { HubMessage.RideStarted(playlistId = null) in it }
+        await { messages -> messages.any { it is HubMessage.StateSync && it.playlistId == null } }
         playlistWrite.complete(Unit)
 
         await { HubMessage.OpenPlaylist("PLride1") in it }
@@ -144,7 +149,7 @@ class TvLinkRideTest {
     }
 
     @Test
-    fun `a TV Companion found late is told the playlist with the ride start`() = runBlocking {
+    fun `a TV Companion found late is told the playlist with the state sync`() = runBlocking {
         val found = MutableStateFlow<TvAddress?>(null)
         val link = tvLink(TvFinder { found })
         scope.launch { link.follow(rideHub.state) }
@@ -154,7 +159,7 @@ class TvLinkRideTest {
         withTimeout(5.seconds) { riding.playlist.first { it is RidePlaylist.Ready } }
         found.value = tvCompanion()
 
-        await { it.firstOrNull() == HubMessage.RideStarted(playlistId = "PLride1") }
+        await { messages -> (messages.firstOrNull() as? HubMessage.StateSync)?.playlistId == "PLride1" }
         rideHub.endRide()
     }
 
@@ -187,7 +192,7 @@ class TvLinkRideTest {
     }
 
     @Test
-    fun `ride start sends the Workout's steps and docks the overlay to the side last used`() = runBlocking {
+    fun `the state sync carries the Workout's steps and docks the overlay to the side last used`() = runBlocking {
         settings.setLastOverlaySide(OverlaySide.Left)
         val tv = tvCompanion()
         val link = tvLink(TvFinder { flowOf(tv) })
@@ -195,8 +200,8 @@ class TvLinkRideTest {
 
         rideHub.startRide(RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = 0, shape = null), scope)
 
-        await { it.firstOrNull() is HubMessage.RideStarted }
-        val started = received.value.first() as HubMessage.RideStarted
+        await { it.firstOrNull() is HubMessage.StateSync }
+        val started = received.value.first() as HubMessage.StateSync
         assertEquals(OverlayPlacement(OverlaySide.Left, visible = true), started.overlay)
         assertEquals(listOf(0, 120, 240, 360, 1500), started.steps.map { it.startSecond })
         assertEquals(1800, started.steps.last().endSecond)
@@ -238,10 +243,10 @@ class TvLinkRideTest {
         rideHub.startRide(RidePlan.FreeRide, scope)
 
         // The first ride's end may still be arriving.
-        await { messages -> messages.any { it is HubMessage.RideStarted } }
+        await { messages -> messages.any { it is HubMessage.StateSync } }
         assertEquals(
             OverlayPlacement(OverlaySide.Top, visible = true),
-            received.value.filterIsInstance<HubMessage.RideStarted>().single().overlay,
+            received.value.filterIsInstance<HubMessage.StateSync>().single().overlay,
             "on the side last used, and showing again",
         )
         assertEquals(OverlaySide.Top, settings.lastOverlaySide.value)
@@ -279,7 +284,183 @@ class TvLinkRideTest {
         rideHub.endRide()
     }
 
-    private fun tvLink(finder: TvFinder) = TvLink(finder, settings, stepName = { context.getString(stepNameRes(it)) })
+    @Test
+    fun `a link that drops is rejoined with a full state sync, without replaying the seconds missed`() = runBlocking {
+        val tv = tvCompanion()
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+        rideHub.startRide(RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = 0, shape = null), scope)
+        awaitTvStatus(link)
+        link.dock(OverlaySide.Top)
+        await { HubMessage.PlaceOverlay(OverlayPlacement(OverlaySide.Top, visible = true)) in it }
+        rideHub.pause()
+        await { messages -> messages.any { it is HubMessage.OverlayFrame && it.paused } }
+        val ridden = (assertIs<RideHubState.Riding>(rideHub.state.value).ride).recorder.secondsRidden.value
+
+        dropTv(tv)
+        tvCompanion(port = tv.port)
+
+        await { it.firstOrNull() is HubMessage.StateSync }
+        val sync = received.value.first() as HubMessage.StateSync
+        assertEquals(OverlayPlacement(OverlaySide.Top, visible = true), sync.overlay)
+        assertEquals(listOf(0, 120, 240, 360, 1500), sync.steps.map { it.startSecond })
+        assertTrue(sync.frame.paused, "the sync carries the ride's status: $sync")
+        assertEquals(ridden, sync.frame.elapsedSeconds)
+        assertEquals(TvStatus.Connected, link.status.value)
+        await { messages -> messages.size >= 3 }
+        assertTrue(received.value.drop(1).all { it is HubMessage.OverlayFrame }, "no replay after the sync: ${received.value}")
+        rideHub.endRide()
+    }
+
+    @Test
+    fun `the Ride Hub keeps retrying a TV Companion that isn't there until it comes back`() = runBlocking {
+        val tv = tvCompanion()
+        dropTv(tv)
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+        rideHub.startRide(RidePlan.FreeRide, scope)
+        val ride = assertIs<RideHubState.Riding>(rideHub.state.value).ride
+        withTimeout(5.seconds) { ride.recorder.secondsRidden.first { it >= 2 } }
+        assertEquals(TvStatus.NotFound, link.status.value)
+        assertEquals(emptyList(), received.value)
+
+        tvCompanion(port = tv.port)
+
+        await { it.firstOrNull() is HubMessage.StateSync }
+        assertEquals(TvStatus.Connected, link.status.value)
+        rideHub.endRide()
+    }
+
+    @Test
+    fun `the Ride Hub backs off while the TV Companion stays away, one more failure at each retry`() = runBlocking {
+        val tv = tvCompanion()
+        dropTv(tv)
+        val attempts = CopyOnWriteArrayList<Int>()
+        val link = tvLink(TvFinder { flowOf(tv) }) { attempt ->
+            attempts += attempt
+            50.milliseconds
+        }
+        scope.launch { link.follow(rideHub.state) }
+
+        rideHub.startRide(RidePlan.FreeRide, scope)
+
+        withTimeout(5.seconds) { while (attempts.size < 4) delay(20.milliseconds) }
+        assertEquals(listOf(0, 1, 2, 3), attempts.take(4))
+        rideHub.endRide()
+    }
+
+    @Test
+    fun `a TV Companion that accepts the link and drops it again keeps being backed off from`() = runBlocking {
+        val tv = tvCompanion()
+        val attempts = CopyOnWriteArrayList<Int>()
+        val link = tvLink(TvFinder { flowOf(tv) }) { attempt ->
+            attempts += attempt
+            50.milliseconds
+        }
+        scope.launch { link.follow(rideHub.state) }
+        rideHub.startRide(RidePlan.FreeRide, scope)
+        await { it.firstOrNull() is HubMessage.StateSync }
+        dropTv(tv)
+        withTimeout(5.seconds) { while (attempts.size < 2) delay(20.milliseconds) }
+        tvCompanion(port = tv.port)
+        await { it.firstOrNull() is HubMessage.StateSync }
+        val before = attempts.size
+
+        dropTv(tv)
+
+        withTimeout(5.seconds) { while (attempts.size <= before) delay(20.milliseconds) }
+        val seen = attempts.toList()
+        assertEquals(seen.sorted().distinct(), seen, "each retry backs off further, even after a link was made: $seen")
+        rideHub.endRide()
+    }
+
+    @Test
+    fun `a TV Companion found mid-ride joins late with the ride as it stands`() = runBlocking {
+        val found = MutableStateFlow<TvAddress?>(null)
+        val link = tvLink(TvFinder { found })
+        scope.launch { link.follow(rideHub.state) }
+        rideHub.startRide(RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = 0, shape = null), scope)
+        val ride = assertIs<RideHubState.Riding>(rideHub.state.value).ride
+        withTimeout(5.seconds) { ride.recorder.secondsRidden.first { it >= 2 } }
+        link.dock(OverlaySide.Left)
+
+        found.value = tvCompanion()
+
+        await { it.firstOrNull() is HubMessage.StateSync }
+        val sync = received.value.first() as HubMessage.StateSync
+        assertEquals(OverlayPlacement(OverlaySide.Left, visible = true), sync.overlay)
+        assertEquals(5, sync.steps.size)
+        assertTrue(sync.frame.elapsedSeconds >= 2, "the current frame, not the first second: $sync")
+        assertEquals(150, sync.frame.watts)
+        rideHub.endRide()
+    }
+
+    @Test
+    fun `a bike Signal Lost reaches the TV Companion as a banner and a lost bike, with the HR Strap still reading`() = runBlocking {
+        script = simulatedRide {
+            segment(2.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
+            segment(30.seconds, watts = null, cadenceRpm = 0.0, resistance = 0, heartRateBpm = 121)
+        }
+        val tv = tvCompanion()
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+
+        rideHub.startRide(RidePlan.FreeRide, scope)
+
+        await(timeout = 15.seconds) { messages -> messages.any { it is HubMessage.OverlayFrame && it.bikeLost } }
+        val lost = received.value.filterIsInstance<HubMessage.OverlayFrame>().first { it.bikeLost }
+        assertEquals(null, lost.watts)
+        assertEquals(null, lost.knob)
+        assertEquals(false, lost.heartRateLost)
+        assertTrue(lost.heartRateBpm != null)
+        assertTrue(lost.banner!!.startsWith("Bike Signal Lost"), "the Ride Screen's own words: ${lost.banner}")
+        rideHub.endRide()
+    }
+
+    @Test
+    fun `an HR Strap Signal Lost reaches the TV Companion as a banner and a lost strap, with the bike still reading`() = runBlocking {
+        script = simulatedRide {
+            segment(2.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
+            segment(30.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30)
+        }
+        val tv = tvCompanion()
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+
+        rideHub.startRide(RidePlan.FreeRide, scope)
+
+        await(timeout = 15.seconds) { messages -> messages.any { it is HubMessage.OverlayFrame && it.heartRateLost } }
+        val lost = received.value.filterIsInstance<HubMessage.OverlayFrame>().first { it.heartRateLost }
+        assertEquals(null, lost.heartRateBpm)
+        assertEquals(false, lost.bikeLost)
+        assertEquals(150, lost.watts)
+        assertTrue(lost.banner!!.startsWith("HR"), "the Ride Screen's own words: ${lost.banner}")
+        rideHub.endRide()
+    }
+
+    @Test
+    fun `pausing the ride marks the frames paused and resuming clears it`() = runBlocking {
+        val tv = tvCompanion()
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+        rideHub.startRide(RidePlan.FreeRide, scope)
+        awaitTvStatus(link)
+
+        rideHub.pause()
+        await { messages -> messages.lastOrNull().let { it is HubMessage.OverlayFrame && it.paused } }
+        rideHub.resume()
+
+        await { messages -> messages.lastOrNull().let { it is HubMessage.OverlayFrame && !it.paused } }
+        rideHub.endRide()
+    }
+
+    private fun tvLink(finder: TvFinder, retryDelay: (Int) -> Duration = { 50.milliseconds }) = TvLink(
+        finder,
+        settings,
+        stepName = { context.getString(stepNameRes(it)) },
+        signalBanner = { signalBannerText(it, context.resources) },
+        retryDelay = retryDelay,
+    )
 
     /** Waits for the TV Companion to have the ride and say what it shows. */
     private suspend fun awaitTvStatus(link: TvLink) {
@@ -298,6 +479,7 @@ class TvLinkRideTest {
     private suspend fun tvCompanion(
         protocolVersion: Int = LinkProtocol.VERSION,
         status: PlaylistStatus = PlaylistStatus.Opened,
+        port: Int = 0,
     ): TvAddress {
         lateinit var server: LinkServer
         var placement = OverlayPlacement()
@@ -309,7 +491,7 @@ class TvLinkRideTest {
             onMessage = { message ->
                 received.value += message
                 when (message) {
-                    is HubMessage.RideStarted -> {
+                    is HubMessage.StateSync -> {
                         placement = message.overlay
                         report()
                     }
@@ -324,17 +506,23 @@ class TvLinkRideTest {
             protocolVersion = protocolVersion,
         )
         servers += server
-        return TvAddress("127.0.0.1", server.start())
+        return TvAddress("127.0.0.1", server.start(listenOn = port))
+    }
+
+    /** Takes the TV Companion at [address] off the network, as a TV that was switched off, and forgets what it received. */
+    private fun dropTv(address: TvAddress) {
+        servers.last { it.port == address.port }.stop()
+        received.value = emptyList()
     }
 
     /** The playlist [this] tells the TV Companion to open, if any. */
     private fun HubMessage.opens(): String? = when (this) {
-        is HubMessage.RideStarted -> playlistId
+        is HubMessage.StateSync -> playlistId
         is HubMessage.OpenPlaylist -> playlistId
         else -> null
     }
 
-    private suspend fun await(condition: (List<HubMessage>) -> Boolean) {
-        withTimeout(5.seconds) { received.first(condition) }
+    private suspend fun await(timeout: Duration = 5.seconds, condition: (List<HubMessage>) -> Boolean) {
+        withTimeout(timeout) { received.first(condition) }
     }
 }

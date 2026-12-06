@@ -31,7 +31,8 @@ sealed interface Handshake {
 
 /** The Ride Hub's end of the link: connects to the TV Companion's [LinkServer] as a WebSocket client. */
 class LinkClient(private val protocolVersion: Int = LinkProtocol.VERSION) : Closeable {
-    private val http = HttpClient(CIO) { install(WebSockets) }
+    // A TV switched off at the wall never closes its socket; unanswered pings end the link so the Ride Hub retries.
+    private val http = HttpClient(CIO) { install(WebSockets) { pingIntervalMillis = PING_INTERVAL.inWholeMilliseconds } }
 
     /**
      * Connects to the TV Companion at [host]:[port] and says hello. Throws an
@@ -67,6 +68,7 @@ class LinkClient(private val protocolVersion: Int = LinkProtocol.VERSION) : Clos
 
     private companion object {
         val HELLO_TIMEOUT = 5.seconds
+        val PING_INTERVAL = 5.seconds
     }
 }
 

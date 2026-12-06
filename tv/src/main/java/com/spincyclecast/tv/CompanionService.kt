@@ -48,6 +48,7 @@ class CompanionService : LifecycleService() {
             advertiser.advertise(port)
         }
         lifecycleScope.launch { companion.overlay.collect(overlay::show) }
+        lifecycleScope.launch { companion.banner.collect(overlay::showBanner) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -60,6 +61,7 @@ class CompanionService : LifecycleService() {
         advertiser.stop()
         companion.stop()
         overlay.show(TelemetryOverlay.Hidden)
+        overlay.showBanner(null)
         super.onDestroy()
     }
 
