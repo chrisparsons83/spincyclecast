@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.settings.HrBand
+import com.spincyclecast.hub.settings.RememberedBike
 import com.spincyclecast.hub.settings.RiderSettings
 import com.spincyclecast.hub.storage.SteadyWattsChange
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
@@ -42,6 +43,24 @@ class RiderSettingsViewModel(
     /** The side the Telemetry Overlay starts each ride on: the last side used. */
     val lastOverlaySide: StateFlow<OverlaySide> =
         settings.lastOverlaySide.stateIn(viewModelScope, SharingStarted.Eagerly, OverlaySide.Right)
+
+    /** The bike found on first use; null until found or once forgotten. */
+    val rememberedBike: StateFlow<RememberedBike?> =
+        settings.rememberedBike.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** "Forget device": the bike is dropped and the next connection scans for one afresh. */
+    fun forgetBike() {
+        viewModelScope.launch { settings.setRememberedBike(null) }
+    }
+
+    /** Whether the one-time bike setup is done; true until read, so the setup never flashes up for a rider who has done it. */
+    val bikeSetupDone: StateFlow<Boolean> =
+        settings.bikeSetupDone.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    /** The rider has turned off the console's Auto Connect HR: the setup step isn't shown again. */
+    fun finishBikeSetup() {
+        viewModelScope.launch { settings.setBikeSetupDone() }
+    }
 
     /** The rider's first Steady Watts. */
     fun enterSteadyWatts(watts: Int) = changeSteadyWatts(watts, SteadyWattsChangeReason.Initial)

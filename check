@@ -56,6 +56,13 @@ for arg in "$@"; do
   esac
 done
 if [ "$has_task" -eq 0 ]; then
-  set -- test lint assembleDebug "$@"
+  set -- spotlessCheck test lint assembleDebug "$@"
 fi
+
+# Every core at once (Gradle's default) runs a 15 GB machine out of memory on a
+# full rebuild, and the kernel kills the build; four workers fit.
+case " $* " in
+  *" --max-workers"*) ;;
+  *) set -- --max-workers 4 "$@" ;;
+esac
 exec "$root/gradlew" "$@"

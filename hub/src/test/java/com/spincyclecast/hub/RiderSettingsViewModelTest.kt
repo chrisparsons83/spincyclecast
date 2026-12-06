@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.settings.MemoryRiderSettings
+import com.spincyclecast.hub.settings.RememberedBike
 import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.telemetry.TestWallClock
@@ -22,6 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** The settings screen's wiring: first use is the Initial change and later edits are ManualEdit. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -65,6 +67,24 @@ class RiderSettingsViewModelTest {
             runCurrent()
             assertEquals(HrBand(115, 125), viewModel.hrBand.value)
             assertEquals(DefaultLengths(enduranceMinutes = 50, otherMinutes = 40), viewModel.defaultLengths.value)
+        }
+    }
+
+    @Test
+    fun `settings show the remembered bike, and forgetting it clears it`() {
+        Dispatchers.setMain(dispatcher)
+        runTest(dispatcher) {
+            val settings = MemoryRiderSettings()
+            settings.rememberedBike.value = RememberedBike("C4:7F:51:00:12:34", "ICSE")
+            val viewModel = RiderSettingsViewModel(MutableStateFlow(null), settings)
+            runCurrent()
+            assertEquals(RememberedBike("C4:7F:51:00:12:34", "ICSE"), viewModel.rememberedBike.value)
+
+            viewModel.forgetBike()
+            runCurrent()
+
+            assertNull(settings.rememberedBike.value)
+            assertNull(viewModel.rememberedBike.value)
         }
     }
 }

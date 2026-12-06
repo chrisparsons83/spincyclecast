@@ -27,8 +27,8 @@ jobs:
       # licences are already accepted.
       # `test` includes the Room migration tests against hub/schemas and the
       # simulated-ride tests (Robolectric, no device needed).
-      - name: Unit tests, migration tests, lint and both APKs
-        run: ./gradlew test lint assembleDebug
+      - name: Formatting, unit tests, migration tests, lint and both APKs
+        run: ./gradlew spotlessCheck test lint assembleDebug
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4

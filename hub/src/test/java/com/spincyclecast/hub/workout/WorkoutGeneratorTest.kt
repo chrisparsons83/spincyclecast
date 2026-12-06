@@ -155,15 +155,15 @@ class WorkoutGeneratorTest {
 
     // Per length, 30 to 60 minutes; null where the shape doesn't fit.
     private val scaled = mapOf(
-            WorkoutShape.ShortIntervals to listOf(Scaled(5, 60, 240, 120), Scaled(6, 60, 360, 120), Scaled(7, 60, 360, 120), Scaled(8, 60, 480, 120), Scaled(9, 60, 600, 120), Scaled(11, 60, 540, 120), Scaled(12, 60, 660, 120)),
-            WorkoutShape.ClassicIntervals to listOf(Scaled(4, 105, 240, 120), Scaled(5, 105, 300, 135), Scaled(5, 120, 420, 120), Scaled(6, 120, 480, 120), Scaled(7, 120, 540, 120), Scaled(8, 120, 600, 120), Scaled(9, 120, 660, 120)),
-            WorkoutShape.LongIntervals to listOf(Scaled(2, 285, 240, 180), Scaled(3, 240, 240, 180), Scaled(3, 270, 360, 150), Scaled(4, 240, 360, 150), Scaled(5, 225, 300, 195), Scaled(5, 255, 480, 165), Scaled(6, 240, 480, 150)),
-            WorkoutShape.ShortClimbs to listOf(Scaled(2, 360, 60, 180), Scaled(3, 300, 0, 180), Scaled(3, 345, 0, 225), Scaled(4, 300, 0, 180), Scaled(5, 255, 0, 225), Scaled(5, 315, 0, 225), Scaled(6, 285, 0, 210)),
-            WorkoutShape.SteadyClimbs to listOf(Scaled(2, 420, 0, 150), Scaled(2, 540, 60, 150), Scaled(3, 390, 0, 150), Scaled(3, 480, 0, 180), Scaled(3, 555, 60, 195), Scaled(4, 480, 0, 150), Scaled(4, 525, 120, 150)),
-            WorkoutShape.LongClimbs to listOf(null, null, Scaled(2, 570, 0, 240), Scaled(2, 720, 0, 240), Scaled(2, 840, 60, 240), Scaled(3, 600, 0, 240), Scaled(3, 690, 0, 270)),
-            WorkoutShape.QuickSwings to listOf(Scaled(2, 300, 180, 180), Scaled(2, 420, 240, 180), Scaled(3, 300, 180, 180), Scaled(3, 360, 300, 180), Scaled(3, 420, 420, 180), Scaled(4, 360, 360, 180), Scaled(4, 420, 420, 180)),
-            WorkoutShape.LongSwings to listOf(null, null, Scaled(2, 540, 60, 240), Scaled(2, 720, 0, 240), Scaled(2, 840, 60, 240), Scaled(3, 600, 0, 240), Scaled(3, 660, 120, 240)),
-            WorkoutShape.Surges to listOf(Scaled(2, 360, 120, 150), Scaled(3, 300, 60, 180), Scaled(3, 360, 60, 180), Scaled(4, 300, 120, 150), Scaled(5, 240, 240, 180), Scaled(5, 300, 240, 180), Scaled(6, 300, 120, 150)),
+        WorkoutShape.ShortIntervals to listOf(Scaled(5, 60, 240, 120), Scaled(6, 60, 360, 120), Scaled(7, 60, 360, 120), Scaled(8, 60, 480, 120), Scaled(9, 60, 600, 120), Scaled(11, 60, 540, 120), Scaled(12, 60, 660, 120)),
+        WorkoutShape.ClassicIntervals to listOf(Scaled(4, 105, 240, 120), Scaled(5, 105, 300, 135), Scaled(5, 120, 420, 120), Scaled(6, 120, 480, 120), Scaled(7, 120, 540, 120), Scaled(8, 120, 600, 120), Scaled(9, 120, 660, 120)),
+        WorkoutShape.LongIntervals to listOf(Scaled(2, 285, 240, 180), Scaled(3, 240, 240, 180), Scaled(3, 270, 360, 150), Scaled(4, 240, 360, 150), Scaled(5, 225, 300, 195), Scaled(5, 255, 480, 165), Scaled(6, 240, 480, 150)),
+        WorkoutShape.ShortClimbs to listOf(Scaled(2, 360, 60, 180), Scaled(3, 300, 0, 180), Scaled(3, 345, 0, 225), Scaled(4, 300, 0, 180), Scaled(5, 255, 0, 225), Scaled(5, 315, 0, 225), Scaled(6, 285, 0, 210)),
+        WorkoutShape.SteadyClimbs to listOf(Scaled(2, 420, 0, 150), Scaled(2, 540, 60, 150), Scaled(3, 390, 0, 150), Scaled(3, 480, 0, 180), Scaled(3, 555, 60, 195), Scaled(4, 480, 0, 150), Scaled(4, 525, 120, 150)),
+        WorkoutShape.LongClimbs to listOf(null, null, Scaled(2, 570, 0, 240), Scaled(2, 720, 0, 240), Scaled(2, 840, 60, 240), Scaled(3, 600, 0, 240), Scaled(3, 690, 0, 270)),
+        WorkoutShape.QuickSwings to listOf(Scaled(2, 300, 180, 180), Scaled(2, 420, 240, 180), Scaled(3, 300, 180, 180), Scaled(3, 360, 300, 180), Scaled(3, 420, 420, 180), Scaled(4, 360, 360, 180), Scaled(4, 420, 420, 180)),
+        WorkoutShape.LongSwings to listOf(null, null, Scaled(2, 540, 60, 240), Scaled(2, 720, 0, 240), Scaled(2, 840, 60, 240), Scaled(3, 600, 0, 240), Scaled(3, 660, 120, 240)),
+        WorkoutShape.Surges to listOf(Scaled(2, 360, 120, 150), Scaled(3, 300, 60, 180), Scaled(3, 360, 60, 180), Scaled(4, 300, 120, 150), Scaled(5, 240, 240, 180), Scaled(5, 300, 240, 180), Scaled(6, 300, 120, 150)),
     )
 
     @Test

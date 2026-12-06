@@ -12,6 +12,9 @@ import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -49,5 +52,27 @@ class DataStoreRiderSettingsTest {
         assertEquals(HrBand(115, 125), settings.enduranceHrBand.first())
         assertEquals(DefaultLengths(enduranceMinutes = 50, otherMinutes = 40), settings.defaultLengths.first())
         assertEquals(OverlaySide.Top, settings.lastOverlaySide.first())
+    }
+
+    @Test
+    fun `the bike is remembered across reads until forgotten`() = runTest {
+        val settings = DataStoreRiderSettings(PreferenceDataStoreFactory.create(scope = backgroundScope) { file })
+        assertNull(settings.rememberedBike.first(), "no bike is remembered before first use")
+
+        settings.setRememberedBike(RememberedBike("C4:7F:51:00:12:34", "ICSE"))
+        assertEquals(RememberedBike("C4:7F:51:00:12:34", "ICSE"), settings.rememberedBike.first())
+
+        settings.setRememberedBike(null)
+        assertNull(settings.rememberedBike.first(), "forgetting the bike clears it")
+    }
+
+    @Test
+    fun `the one-time bike setup stays done once the rider has done it`() = runTest {
+        val settings = DataStoreRiderSettings(PreferenceDataStoreFactory.create(scope = backgroundScope) { file })
+        assertFalse(settings.bikeSetupDone.first(), "not done before first use")
+
+        settings.setBikeSetupDone()
+
+        assertTrue(settings.bikeSetupDone.first())
     }
 }

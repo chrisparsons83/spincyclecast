@@ -420,8 +420,14 @@ private fun QueueRow(
                         .pointerInput(video.videoId) {
                             detectDragGestures(
                                 onDragStart = { dragging = true },
-                                onDragEnd = { dragging = false; dragOffset = 0f },
-                                onDragCancel = { dragging = false; dragOffset = 0f },
+                                onDragEnd = {
+                                    dragging = false
+                                    dragOffset = 0f
+                                },
+                                onDragCancel = {
+                                    dragging = false
+                                    dragOffset = 0f
+                                },
                             ) { change, amount ->
                                 change.consume()
                                 dragOffset += amount.y

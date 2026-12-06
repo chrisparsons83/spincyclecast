@@ -17,12 +17,26 @@ interface RiderSettings {
     /** The side the Telemetry Overlay was last docked to, where each ride starts it. */
     val lastOverlaySide: Flow<OverlaySide>
 
+    /** The bike found on first use, connected to on every later ride; null until found or once forgotten. */
+    val rememberedBike: Flow<RememberedBike?>
+
     suspend fun setEnduranceHrBand(band: HrBand)
 
     suspend fun setDefaultLengths(lengths: DefaultLengths)
 
     suspend fun setLastOverlaySide(side: OverlaySide)
+
+    /** Remembers [device] as the bike; null forgets it, so the next connection scans afresh. */
+    suspend fun setRememberedBike(device: RememberedBike?)
+
+    /** Whether the rider has done the one-time bike setup (the console's Auto Connect HR turned off). */
+    val bikeSetupDone: Flow<Boolean>
+
+    suspend fun setBikeSetupDone()
 }
+
+/** The bike the Ride Hub found once and connects to by address from then on. */
+data class RememberedBike(val address: String, val name: String)
 
 /** Where the wizard's ride length starts: Endurance has its own, every other family shares one. */
 data class DefaultLengths(val enduranceMinutes: Int = 60, val otherMinutes: Int = 45) {

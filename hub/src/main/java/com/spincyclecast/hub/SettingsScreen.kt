@@ -26,6 +26,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.settings.HrBand
+import com.spincyclecast.hub.settings.RememberedBike
 import com.spincyclecast.hub.storage.SteadyWattsChange
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.workout.WORKOUT_LENGTHS_MINUTES
@@ -36,7 +37,8 @@ import java.util.Locale
 
 /**
  * Settings (portrait): Steady Watts with its change log and a manual edit, the
- * Endurance HR band, the default ride lengths, and the YouTube sign-in.
+ * Endurance HR band, the default ride lengths, the remembered bike with
+ * "Forget device", and the YouTube sign-in.
  */
 @Composable
 fun SettingsScreen(
@@ -51,6 +53,9 @@ fun SettingsScreen(
     onSignInToYouTube: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The bike found on first use; null until found or once forgotten. */
+    rememberedBike: RememberedBike? = null,
+    onForgetBike: () -> Unit = {},
 ) {
     ScreenOrientation(Orientation.Portrait)
     var steadyWattsText by rememberSaveable { mutableStateOf("") }
@@ -128,6 +133,20 @@ fun SettingsScreen(
             )
 
             HorizontalDivider()
+            Text(stringResource(R.string.devices), style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    rememberedBike?.let { stringResource(R.string.bike_remembered, it.name, it.address) }
+                        ?: stringResource(R.string.no_bike_remembered),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                if (rememberedBike != null) {
+                    TextButton(onClick = onForgetBike) { Text(stringResource(R.string.forget_device)) }
+                }
+            }
+
+            HorizontalDivider()
             Text(stringResource(R.string.youtube), style = MaterialTheme.typography.titleLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -187,6 +206,7 @@ private fun SettingsScreenPreview() {
             youTubeSignedIn = true,
             onSignInToYouTube = {},
             onBack = {},
+            rememberedBike = RememberedBike("C4:7F:51:00:12:34", "ICSE"),
         )
     }
 }

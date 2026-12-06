@@ -27,7 +27,10 @@ class HttpYouTubeGatewayTest {
         HttpYouTubeGateway(
             accessToken = { token },
             onTokenRefused = { refused += it },
-            transport = { url, _ -> requested += url; answer(url) },
+            transport = { url, _ ->
+                requested += url
+                answer(url)
+            },
             ioDispatcher = dispatcher,
         )
 

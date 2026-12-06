@@ -12,8 +12,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,10 +30,10 @@ import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.workout.CadenceBand
 import com.spincyclecast.hub.workout.EVIDENCE_RIDES
 import com.spincyclecast.hub.workout.NotEvidence
-import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.SteadyWattsOffer
 import com.spincyclecast.hub.workout.SteadyWattsOfferAnswer
 import com.spincyclecast.hub.workout.SteadyWattsOfferReason
+import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WattBand
 import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.hub.workout.WorkoutStep
