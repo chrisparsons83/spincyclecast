@@ -4,7 +4,6 @@ import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideMode
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.storage.WorkoutFamily
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -91,8 +90,6 @@ private fun Ride.notEvidence(): NotEvidence? = when {
 
 /** Whether the HR Strap gave any reading during the ride. */
 private fun Ride.hadHrStrap() = summary?.maxHeartRateBpm != null
-
-private fun Ride.localDate() = startedAt.atZone(ZoneId.of(timeZone)).toLocalDate()
 
 /** How many evidence rides the Watts at Target HR average is taken over. */
 const val EVIDENCE_RIDES = 6

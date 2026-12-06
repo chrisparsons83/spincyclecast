@@ -39,6 +39,27 @@ import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.hub.workout.WorkoutStep
 import kotlin.math.roundToInt
 
+/** The summary of an [ended] ride, as the Ride Hub or History hands it over. */
+@Composable
+fun SummaryScreen(
+    ended: RideHubState.Ended,
+    onAnswerSteadyWattsOffer: (SteadyWattsOfferAnswer) -> Unit,
+    onDone: () -> Unit,
+    onDelete: () -> Unit,
+) = SummaryScreen(
+    summary = ended.summary,
+    offersDiscard = ended.offersDiscard,
+    workoutFamily = ended.workoutFamily,
+    workoutShape = ended.workoutShape,
+    steps = ended.steps,
+    nudgedSteadyWatts = ended.nudgedSteadyWatts,
+    steadyWattsOffer = ended.steadyWattsOffer,
+    notEvidence = ended.notEvidence,
+    onAnswerSteadyWattsOffer = onAnswerSteadyWattsOffer,
+    onDone = onDone,
+    onDelete = onDelete,
+)
+
 /**
  * How the ride just ended went (portrait); Done goes back to the start. A ride
  * under five minutes is offered for discard first, and any ride can be deleted.

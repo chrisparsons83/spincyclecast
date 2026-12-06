@@ -2,13 +2,16 @@ package com.spincyclecast.hub
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.spincyclecast.hub.history.History
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.workout.ShapeRotation
 import com.spincyclecast.hub.workout.SteadyWattsOfferAnswer
 import com.spincyclecast.hub.workout.WeeklyPlan
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapLatest
@@ -67,6 +70,44 @@ class RideHubViewModel(
      * family and Start Prompt; see [workedOutAtStart].
      */
     val weeklyPlan: StateFlow<WeeklyPlan?> = workedOutAtStart(RideHub::weeklyPlan)
+
+    private val _history = MutableStateFlow<History?>(null)
+
+    /** The History page as last worked out by [loadHistory]; null until then. */
+    val history: StateFlow<History?> = _history.asStateFlow()
+
+    private val _openedRide = MutableStateFlow<RideHubState.Ended?>(null)
+
+    /** The finished ride opened from History; null when none is open. */
+    val openedRide: StateFlow<RideHubState.Ended?> = _openedRide.asStateFlow()
+
+    /** Works History out afresh from the current Ride Hub's history, as History opens. */
+    fun loadHistory() {
+        // Never show a History from before the last ride or deletion while it is worked out.
+        _history.value = null
+        viewModelScope.launch { _history.value = rideHub.value?.history() }
+    }
+
+    /** Opens a finished ride from History. */
+    fun openRide(rideId: Long) {
+        viewModelScope.launch { _openedRide.value = rideHub.value?.savedRide(rideId) }
+    }
+
+    /** Back from the ride opened from History. */
+    fun closeRide() {
+        _openedRide.value = null
+    }
+
+    /** Deletes the ride opened from History, with its Samples and pauses, and works History out again without it. */
+    fun deleteOpenedRide() {
+        val ride = _openedRide.value ?: return
+        viewModelScope.launch {
+            val current = rideHub.value ?: return@launch
+            current.deleteSavedRide(ride.rideId)
+            _openedRide.value = null
+            _history.value = current.history()
+        }
+    }
 
     /**
      * Starts [plan] in the foreground service, so recording survives app

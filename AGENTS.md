@@ -16,5 +16,6 @@ Navigation for agents working in this repo.
   Telemetry Source choice and the switch between real history and the Sandbox,
   `youtube/` the YouTube gateway (the only door to the Data API, faked in
   tests) and the rider's sign-in, `queue/` the Ride Queue builder and coverage
-  meter, and the screens sit at the package root. Tests mirror the source tree.
+  meter, `history/` the History page's numbers worked out from stored rides
+  and the Steady Watts log, and the screens sit at the package root. Tests mirror the source tree.
 - Review rules that are easy to miss: `CODING_STANDARDS.md`.

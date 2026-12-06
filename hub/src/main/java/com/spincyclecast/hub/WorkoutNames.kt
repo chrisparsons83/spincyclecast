@@ -17,6 +17,11 @@ fun familyNameRes(family: WorkoutFamily): Int = when (family) {
 @Composable
 fun familyName(family: WorkoutFamily): String = stringResource(familyNameRes(family))
 
+/** A ride's family name, or Free Ride for a null [family]. */
+@Composable
+fun rideFamilyName(family: WorkoutFamily?): String =
+    family?.let { familyName(it) } ?: stringResource(R.string.free_ride)
+
 /** A Workout Shape's name, as the rider sees it. */
 @Composable
 fun shapeName(shape: WorkoutShape): String = stringResource(
