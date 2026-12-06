@@ -141,7 +141,7 @@ class AndroidStrapRadio(context: Context) : StrapRadio {
 
     /** Turns on Heart Rate Measurement notifications: the one subscription the Ride Hub makes; false when it can't be. */
     private fun subscribe(gatt: BluetoothGatt, measurement: BluetoothGattCharacteristic): Boolean {
-        val configuration = measurement.getDescriptor(Ftms.CLIENT_CHARACTERISTIC_CONFIGURATION) ?: return false
+        val configuration = measurement.getDescriptor(CLIENT_CHARACTERISTIC_CONFIGURATION) ?: return false
         gatt.setCharacteristicNotification(measurement, true)
         val enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

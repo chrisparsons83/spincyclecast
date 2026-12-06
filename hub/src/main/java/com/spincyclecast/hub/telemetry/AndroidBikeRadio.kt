@@ -103,7 +103,7 @@ class AndroidBikeRadio(context: Context) : BikeRadio {
                 // never send a reading, so it counts as proprietary-only rather than connected.
                 val indoorBikeData = gatt.getService(Ftms.SERVICE)
                     ?.getCharacteristic(Ftms.INDOOR_BIKE_DATA)
-                    ?.takeIf { it.getDescriptor(Ftms.CLIENT_CHARACTERISTIC_CONFIGURATION) != null }
+                    ?.takeIf { it.getDescriptor(CLIENT_CHARACTERISTIC_CONFIGURATION) != null }
                 trySend(BikeLinkEvent.Connected(servesFtms = indoorBikeData != null))
                 if (indoorBikeData != null) subscribe(gatt, indoorBikeData)
             }
@@ -137,7 +137,7 @@ class AndroidBikeRadio(context: Context) : BikeRadio {
     /** Turns on Indoor Bike Data notifications: the one subscription the Ride Hub makes. */
     private fun subscribe(gatt: BluetoothGatt, indoorBikeData: BluetoothGattCharacteristic) {
         gatt.setCharacteristicNotification(indoorBikeData, true)
-        val configuration = indoorBikeData.getDescriptor(Ftms.CLIENT_CHARACTERISTIC_CONFIGURATION) ?: return
+        val configuration = indoorBikeData.getDescriptor(CLIENT_CHARACTERISTIC_CONFIGURATION) ?: return
         val enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             gatt.writeDescriptor(configuration, enable)

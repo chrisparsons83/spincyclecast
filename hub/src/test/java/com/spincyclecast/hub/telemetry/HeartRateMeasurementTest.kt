@@ -36,6 +36,12 @@ class HeartRateMeasurementTest {
     }
 
     @Test
+    fun `a value of zero is not a heartbeat even when contact is not reported`() {
+        assertNull(parseHeartRateMeasurement(bytes(0x00, 0)))
+        assertNull(parseHeartRateMeasurement(bytes(0x01, 0, 0)))
+    }
+
+    @Test
     fun `a frame too short for its value is not a reading`() {
         assertNull(parseHeartRateMeasurement(bytes()))
         assertNull(parseHeartRateMeasurement(bytes(0x00)))

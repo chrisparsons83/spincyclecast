@@ -48,10 +48,10 @@ const val BIKE_ADVERTISED_NAME = "ICSE"
 object Ftms {
     val SERVICE: UUID = bluetoothUuid(0x1826)
     val INDOOR_BIKE_DATA: UUID = bluetoothUuid(0x2AD2)
-
-    /** The descriptor that turns notifications on. */
-    val CLIENT_CHARACTERISTIC_CONFIGURATION: UUID = bluetoothUuid(0x2902)
 }
+
+/** The descriptor that turns a characteristic's notifications on, for the bike and the strap alike. */
+internal val CLIENT_CHARACTERISTIC_CONFIGURATION: UUID = bluetoothUuid(0x2902)
 
 /** The 128-bit UUID of a 16-bit number the Bluetooth SIG assigned. */
 internal fun bluetoothUuid(short: Int): UUID = UUID.fromString("%08x-0000-1000-8000-00805f9b34fb".format(short))

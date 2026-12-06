@@ -6,9 +6,12 @@ package com.spincyclecast.hub.telemetry
  * energy expended and RR intervals after it are ignored. A strap that
  * supports sensor contact and reports none (it is off the chest) gives no
  * heart rate, since its value isn't a heartbeat, and neither does a frame too
- * short to hold the value.
+ * short to hold the value. A value of 0 is no heartbeat either: some straps
+ * that don't report contact send it when they are off the chest.
  */
-fun parseHeartRateMeasurement(frame: ByteArray): Int? {
+fun parseHeartRateMeasurement(frame: ByteArray): Int? = parseValue(frame)?.takeIf { it > 0 }
+
+private fun parseValue(frame: ByteArray): Int? {
     if (frame.isEmpty()) return null
     val flags = frame[0].toInt() and 0xff
     val wide = flags and VALUE_IS_16_BIT != 0
