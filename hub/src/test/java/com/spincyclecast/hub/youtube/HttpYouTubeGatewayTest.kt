@@ -248,6 +248,16 @@ class HttpYouTubeGatewayTest {
         gateway { YouTubeResponse(404, notFound) }.deletePlaylist("PLgone")
     }
 
+    @Test
+    fun `answers missing what a ride playlist needs are failures to reach YouTube, not crashes`() = runTest(dispatcher) {
+        val gateway = gateway { url ->
+            if ("videos?" in url) ok("""{"items":[{"id":"v1"}]}""") else ok("""{"snippet":{"title":"Ride"}}""")
+        }
+
+        assertFailsWith<IOException> { gateway.createPrivatePlaylist("Ride · Dec 3, 6:40 pm") }
+        assertFailsWith<IOException> { gateway.videoDetails(listOf("v1")) }
+    }
+
     private fun YouTubeRequest.videoIdInserted(): String {
         val snippet = JSONObject(checkNotNull(body)).getJSONObject("snippet")
         assertEquals("PLride", snippet.getString("playlistId"))

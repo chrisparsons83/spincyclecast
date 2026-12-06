@@ -11,7 +11,8 @@ import kotlin.coroutines.CoroutineContext
  *
  * A Telemetry Source of real rides records into [real]; simulated and replayed
  * rides record into [sandbox]. The Sandbox is seeded from a snapshot of the
- * real history and can be reset to one at any time.
+ * real history, less the real rides' YouTube playlists, and can be reset to
+ * one at any time.
  */
 class RideDatabases(
     context: Context,
@@ -54,6 +55,9 @@ class RideDatabases(
         real()
         val path = target.absolutePath.replace("'", "''")
         real().openHelper.writableDatabase.execSQL("VACUUM INTO '$path'")
+        // The real rides' YouTube playlists belong to real history: a Sandbox
+        // ride deleting "earlier" playlists must never reach them.
+        sandbox().openHelper.writableDatabase.execSQL("UPDATE ride SET playlistId = NULL")
     }
 
     /** Closes both databases; they reopen on the next use. */

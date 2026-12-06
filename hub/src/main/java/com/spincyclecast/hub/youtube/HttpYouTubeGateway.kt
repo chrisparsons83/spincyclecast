@@ -116,16 +116,20 @@ class HttpYouTubeGateway(
 
     override suspend fun videoDetails(videoIds: List<String>): List<VideoDetails> =
         videoIds.distinct().chunked(BATCH_SIZE).flatMap { batch ->
-            get("videos", "part" to VIDEO_PARTS, "id" to batch.joinToString(","), MAX_RESULTS)
-                .items()
-                .map { it.toVideoDetails() }
+            val page = get("videos", "part" to VIDEO_PARTS, "id" to batch.joinToString(","), MAX_RESULTS)
+            try {
+                page.items().map { it.toVideoDetails() }
+            } catch (error: JSONException) {
+                throw IOException("YouTube videos answered without a field a video needs", error)
+            }
         }
 
     override suspend fun createPrivatePlaylist(title: String): String {
         val playlist = JSONObject()
             .put("snippet", JSONObject().put("title", title))
             .put("status", JSONObject().put("privacyStatus", "private"))
-        return send("POST", "playlists", playlist, "part" to "snippet,status").getString("id")
+        return send("POST", "playlists", playlist, "part" to "snippet,status").optStringOrNull("id")
+            ?: throw IOException("YouTube playlists answered without the new playlist's id")
     }
 
     override suspend fun addToPlaylist(playlistId: String, videoId: String) {
