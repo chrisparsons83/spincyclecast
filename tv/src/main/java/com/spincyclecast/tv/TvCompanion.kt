@@ -57,6 +57,9 @@ class TvCompanion(
 
     private var playlist = PlaylistStatus.None
 
+    /** The status last sent, so a frame reports only when what the TV shows has changed. */
+    private var reported: TvMessage.Status? = null
+
     private data class Ride(
         val placement: OverlayPlacement,
         val steps: List<OverlayStep>,
@@ -85,7 +88,8 @@ class TvCompanion(
             }
             is HubMessage.OverlayFrame -> {
                 ride = ride?.copy(frame = message) ?: return
-                draw()
+                // The permission can be granted or revoked mid-ride.
+                report(onlyIfChanged = true)
             }
             HubMessage.RideEnded -> {
                 ride = null
@@ -96,12 +100,18 @@ class TvCompanion(
         }
     }
 
-    /** Draws what the ride asks for and tells the Ride Hub what the TV now shows. */
-    private suspend fun report() {
+    /**
+     * Draws what the ride asks for and tells the Ride Hub what the TV now
+     * shows; with [onlyIfChanged], only when that differs from the last status.
+     */
+    private suspend fun report(onlyIfChanged: Boolean = false) {
         val permission = draw()
         val placement = ride?.placement ?: OverlayPlacement()
         val shown = _overlay.value is TelemetryOverlay.Showing
-        link.send(TvMessage.Status(playlist, OverlayStatus(permission, placement.side, visible = shown)))
+        val status = TvMessage.Status(playlist, OverlayStatus(permission, placement.side, visible = shown))
+        if (onlyIfChanged && status == reported) return
+        reported = status
+        link.send(status)
     }
 
     /** Updates the overlay from the ride; returns whether the overlay permission is granted. */

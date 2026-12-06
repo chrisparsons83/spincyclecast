@@ -190,6 +190,33 @@ class TvCompanionTest {
         awaitOverlayStatus(link, OverlayStatus(permission = true, OverlaySide.Left, visible = true))
     }
 
+    @Test
+    fun `the overlay permission granted mid-ride shows the overlay at the next frame and the Ride Hub is told`() = runBlocking {
+        overlayPermission = false
+        val link = connect()
+        link.send(HubMessage.RideStarted())
+        awaitOverlayStatus(link, OverlayStatus(permission = false, OverlaySide.Right, visible = false))
+
+        overlayPermission = true
+        link.send(HubMessage.OverlayFrame(watts = 150))
+
+        awaitOverlay(showing(HubMessage.OverlayFrame(watts = 150)))
+        awaitOverlayStatus(link, OverlayStatus(permission = true, OverlaySide.Right, visible = true))
+    }
+
+    @Test
+    fun `the overlay permission revoked mid-ride hides the overlay at the next frame and the Ride Hub is told`() = runBlocking {
+        val link = connect()
+        link.send(HubMessage.RideStarted())
+        awaitOverlayStatus(link, OverlayStatus(permission = true, OverlaySide.Right, visible = true))
+
+        overlayPermission = false
+        link.send(HubMessage.OverlayFrame(watts = 150))
+
+        awaitOverlay(TelemetryOverlay.Hidden)
+        awaitOverlayStatus(link, OverlayStatus(permission = false, OverlaySide.Right, visible = false))
+    }
+
     private val steps = listOf(
         OverlayStep(0, 480, WattRange(80, 95), colorArgb = 0xFF3B7DD8.toInt()),
         OverlayStep(480, 2400, WattRange(133, 147), colorArgb = 0xFFF2C14E.toInt()),
