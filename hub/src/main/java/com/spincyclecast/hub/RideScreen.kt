@@ -4,14 +4,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -25,7 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,11 +45,13 @@ import com.spincyclecast.hub.ride.SignalState
 import com.spincyclecast.hub.ride.StepCue
 import com.spincyclecast.hub.ride.StepReadout
 import com.spincyclecast.hub.telemetry.ConnectionState
+import com.spincyclecast.hub.tv.TvOverlay
 import com.spincyclecast.hub.tv.TvStatus
 import com.spincyclecast.hub.workout.CadenceBand
 import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WattBand
 import com.spincyclecast.hub.workout.WorkoutStep
+import com.spincyclecast.shared.OverlaySide
 import com.spincyclecast.shared.PlaylistStatus
 import java.util.Locale
 
@@ -52,6 +61,9 @@ fun RideScreen(
     riding: RideHubState.Riding,
     tvStatus: TvStatus,
     tvPlaylistStatus: PlaylistStatus?,
+    overlay: TvOverlay,
+    onDockOverlay: (OverlaySide) -> Unit,
+    onToggleOverlay: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onEndRide: () -> Unit,
@@ -68,6 +80,9 @@ fun RideScreen(
         numbers, secondsRidden, paused, signal, ride.steps, cue, tvStatus, onPause, onResume, onEndRide, modifier,
         tvPlaylistStatus = tvPlaylistStatus,
         playlist = playlist,
+        overlay = overlay,
+        onDockOverlay = onDockOverlay,
+        onToggleOverlay = onToggleOverlay,
     )
 }
 
@@ -79,7 +94,9 @@ fun RideScreen(
  * one-line step readout with its knob hint, time in band and one cue. A chip
  * says whether the ride is reaching the TV Companion and playing the Ride
  * Queue there, and a line says what became of the queue on its way to YouTube.
- * Keeps the display on.
+ * The overlay pad's arrows dock the Telemetry Overlay to their side and its
+ * centre shows or hides it, greyed out while the TV lacks the overlay
+ * permission. Keeps the display on.
  */
 @Composable
 fun RideScreen(
@@ -98,6 +115,10 @@ fun RideScreen(
     tvPlaylistStatus: PlaylistStatus? = null,
     /** Where writing the Ride Queue to YouTube has got to. */
     playlist: RidePlaylist = RidePlaylist.NoQueue(),
+    /** Where the Telemetry Overlay is, for the overlay pad. */
+    overlay: TvOverlay = TvOverlay(OverlaySide.Right, visible = true),
+    onDockOverlay: (OverlaySide) -> Unit = {},
+    onToggleOverlay: () -> Unit = {},
 ) {
     ScreenOrientation(Orientation.Landscape)
     KeepScreenOn()
@@ -114,6 +135,13 @@ fun RideScreen(
                     TvChip(tvStatus, tvPlaylistStatus)
                 }
                 RideQueueNotice(playlist)
+                if (overlay.permissionMissing) {
+                    Text(
+                        stringResource(R.string.tv_overlay_permission_missing),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Readout(stringResource(R.string.watts), numbers.watts?.toString(), lost = signal.bikeLost)
                     Readout(
@@ -131,6 +159,7 @@ fun RideScreen(
                     if (paused) PausedChip()
                 }
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    OverlayPad(overlay, onDockOverlay, onToggleOverlay, Modifier.fillMaxHeight().width(280.dp))
                     Button(
                         onClick = if (paused) onResume else onPause,
                         modifier = Modifier.weight(2f).fillMaxHeight(),
@@ -317,6 +346,74 @@ private fun TvChip(status: TvStatus, playlist: PlaylistStatus?) {
             Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             style = MaterialTheme.typography.titleMedium,
         )
+    }
+}
+
+/**
+ * Four arrows that dock the Telemetry Overlay to their side, the one it is on
+ * marked, around a centre button that shows or hides it.
+ */
+@Composable
+private fun OverlayPad(
+    overlay: TvOverlay,
+    onDock: (OverlaySide) -> Unit,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    @Composable
+    fun Arrow(side: OverlaySide, modifier: Modifier) {
+        val selected = overlay.side == side
+        val description = stringResource(
+            when (side) {
+                OverlaySide.Left -> R.string.dock_overlay_left
+                OverlaySide.Right -> R.string.dock_overlay_right
+                OverlaySide.Top -> R.string.dock_overlay_top
+                OverlaySide.Bottom -> R.string.dock_overlay_bottom
+            },
+        )
+        val arrow = when (side) {
+            OverlaySide.Left -> "◀"
+            OverlaySide.Right -> "▶"
+            OverlaySide.Top -> "▲"
+            OverlaySide.Bottom -> "▼"
+        }
+        val colors = if (selected) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
+        Button(
+            onClick = { onDock(side) },
+            colors = colors,
+            contentPadding = PaddingValues(0.dp),
+            modifier = modifier.semantics {
+                contentDescription = description
+                this.selected = selected
+            },
+        ) {
+            Text(arrow, style = MaterialTheme.typography.headlineMedium)
+        }
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val cell = Modifier.fillMaxHeight()
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
+            Arrow(OverlaySide.Top, cell.width(88.dp))
+        }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Arrow(OverlaySide.Left, cell.width(64.dp))
+            OutlinedButton(
+                onClick = onToggle,
+                enabled = !overlay.permissionMissing,
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                modifier = cell.weight(1f),
+            ) {
+                Text(
+                    stringResource(if (overlay.visible) R.string.hide_overlay else R.string.show_overlay),
+                    style = MaterialTheme.typography.titleSmall,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Arrow(OverlaySide.Right, cell.width(64.dp))
+        }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
+            Arrow(OverlaySide.Bottom, cell.width(88.dp))
+        }
     }
 }
 

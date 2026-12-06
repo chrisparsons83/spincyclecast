@@ -39,8 +39,25 @@ WSL with mirrored networking.
 - [ ] Phone and Onn on the same Wi-Fi.
 - [ ] Start a ride on the phone (a simulated one from debug settings will do).
       The Ride Screen's chip reads "TV: connected" within a few seconds.
-- [ ] A strip on the right of the TV shows live watts and changes every second.
-- [ ] End the ride: the strip goes away.
+- [ ] A strip on the right of the TV shows the Step, Watts, Bike and Body
+      cards, and the numbers change every second.
+- [ ] Press each arrow on the Ride Screen's overlay pad: the overlay docks to
+      that side, as a full-height strip left or right and a full-width band
+      top or bottom (the step profile squashed into a thin bar), and the pad
+      marks the side the TV reports.
+- [ ] Press the pad's centre: the overlay hides and the button reads "Show
+      overlay"; press it again and it comes back on the same side.
+- [ ] End the ride: the overlay goes away. Start another: it starts on the
+      side last docked to.
+- [ ] From the couch, ride a Workout and a Free Ride and check every card
+      reads at a glance: time left in the step (yellow in its last 10 s), the
+      step and its band, the mini profile with its marker, the next step,
+      watts coloured under/in/over, knob and cadence with their hints, HR and
+      kcal. A Free Ride shows no profile and elapsed time as the big number.
+- [ ] Revoke the permission (`adb shell appops set com.spincyclecast.tv
+      SYSTEM_ALERT_WINDOW deny`) and start a ride: the Ride Screen says "TV
+      needs the overlay permission" and the show/hide button is greyed out.
+      Grant it again (step 3) afterwards.
 - [ ] Power-cycle the Onn (unplug it), don't open the app, and start another
       ride: the chip still reads "TV: connected" and the strip shows, so the
       TV Companion started at boot.
@@ -58,7 +75,7 @@ WSL with mirrored networking.
       which is gone from the library.
 - [ ] Start a ride with no queue: YouTube isn't opened and no playlist is made.
 
-If the strip never shows but the chip reads "TV: connected", run step 3 again:
+If the overlay never shows but the chip reads "TV: connected", run step 3 again:
 `adb logcat -s TvCompanion` says when the permission is missing. Without it,
 YouTube can't be opened from the background either, and the chip reads "TV
 couldn't open the Ride Queue".

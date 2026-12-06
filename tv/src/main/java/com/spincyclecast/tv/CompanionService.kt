@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
@@ -22,7 +23,7 @@ import java.io.IOException
  * YouTube's TV app.
  */
 class CompanionService : LifecycleService() {
-    private val companion by lazy { TvCompanion(AndroidYouTubePlayer(this)) }
+    private val companion by lazy { TvCompanion(AndroidYouTubePlayer(this), overlayPermission = { Settings.canDrawOverlays(this) }) }
     private lateinit var overlay: OverlayWindow
     private lateinit var advertiser: NsdAdvertiser
 

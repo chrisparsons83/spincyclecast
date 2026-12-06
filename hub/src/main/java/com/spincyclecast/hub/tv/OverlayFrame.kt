@@ -1,8 +1,95 @@
 package com.spincyclecast.hub.tv
 
+import androidx.compose.ui.graphics.toArgb
+import com.spincyclecast.hub.intensityColor
 import com.spincyclecast.hub.ride.RideInProgress
+import com.spincyclecast.hub.workout.StepKind
+import com.spincyclecast.hub.workout.WattBand
+import com.spincyclecast.hub.workout.WorkoutStep
+import com.spincyclecast.shared.CurrentStep
+import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
+import com.spincyclecast.shared.NextStep
+import com.spincyclecast.shared.OverlayStep
+import com.spincyclecast.shared.WattRange
+import kotlin.math.roundToInt
 
-/** What the Telemetry Overlay shows for [ride] this second, worked out here so the TV never disagrees with the Ride Screen. */
-fun overlayFrame(ride: RideInProgress): HubMessage.OverlayFrame =
-    HubMessage.OverlayFrame(watts = ride.recorder.live.value.watts)
+/**
+ * What the Telemetry Overlay shows for [ride] this second, worked out here so
+ * the TV never disagrees with the Ride Screen. Steps are named with
+ * [stepName], numbered among the steps of their kind ("Interval 3/6").
+ *
+ * Watts are averaged over the last 3 s and coloured against the step's band;
+ * cadence against its cadence band; the knob under or over only when the watts
+ * are out of band and the knob is on that side of its hint, as the knob cue
+ * asks; HR against the Endurance HR band on Endurance rides only.
+ */
+fun overlayFrame(ride: RideInProgress, stepName: (StepKind) -> String): HubMessage.OverlayFrame {
+    val live = ride.recorder.live.value
+    val elapsed = ride.recorder.secondsRidden.value
+    val soFar = ride.soFar.value
+    val steps = ride.steps
+    val index = steps.indexOfFirst { elapsed >= it.startSecond && elapsed < it.endSecond }.takeIf { it >= 0 }
+    val step = index?.let(steps::get)
+    val watts = live.watts?.let { soFar.recentWatts ?: it }
+    val hint = ride.cue.value?.knobHint?.takeIf { step != null }
+    return HubMessage.OverlayFrame(
+        watts = watts,
+        wattsFit = step?.let { fit(watts?.toDouble(), it.watts.low, it.watts.high) },
+        averageWatts = soFar.averageWatts,
+        step = step?.let { CurrentStep(name(steps, index, stepName), index, it.watts.range(), it.endSecond - elapsed) },
+        nextStep = index?.let { steps.getOrNull(it + 1) }?.let { next ->
+            NextStep(name(steps, index + 1, stepName), next.watts.range(), next.lengthSeconds)
+        },
+        knob = live.resistance,
+        knobHint = hint?.knob,
+        knobFit = step?.let { knobFit(watts, live.resistance, hint?.knob, it.watts) },
+        cadenceRpm = live.cadenceRpm?.roundToInt(),
+        cadenceHintRpm = hint?.cadenceRpm,
+        cadenceFit = step?.let { fit(live.cadenceRpm, it.cadence.lowRpm, it.cadence.highRpm) },
+        heartRateBpm = live.heartRateBpm,
+        heartRateFit = ride.enduranceHrBand?.let { fit(live.heartRateBpm?.toDouble(), it.lowBpm, it.highBpm) },
+        kcal = soFar.kcal,
+        elapsedSeconds = elapsed,
+        remainingSeconds = steps.lastOrNull()?.let { (it.endSecond - elapsed).coerceAtLeast(0) },
+    )
+}
+
+/**
+ * [ride]'s steps for the Step card's mini profile, coloured by intensity as
+ * on the Ride Hub's step profiles; none for a Free Ride.
+ */
+fun overlaySteps(ride: RideInProgress): List<OverlayStep> {
+    val steadyWatts = ride.nudgedSteadyWatts ?: return emptyList()
+    return ride.steps.map { step ->
+        val middle = (step.watts.low + step.watts.high) / 2.0
+        OverlayStep(step.startSecond, step.endSecond, step.watts.range(), intensityColor(middle / steadyWatts).toArgb())
+    }
+}
+
+/** The step at [index] named as the rider reads it, numbered when its kind has more than one step. */
+private fun name(steps: List<WorkoutStep>, index: Int, stepName: (StepKind) -> String): String {
+    val kind = steps[index].kind
+    val ofKind = steps.count { it.kind == kind }
+    if (ofKind == 1) return stepName(kind)
+    val number = steps.take(index + 1).count { it.kind == kind }
+    return "${stepName(kind)} $number/$ofKind"
+}
+
+private fun fit(value: Double?, low: Int, high: Int): Fit? = when {
+    value == null -> null
+    value < low -> Fit.Under
+    value > high -> Fit.Over
+    else -> Fit.In
+}
+
+private fun knobFit(watts: Int?, knob: Int?, hint: Int?, band: WattBand): Fit? {
+    if (watts == null || knob == null || hint == null) return null
+    return when {
+        watts < band.low && knob < hint -> Fit.Under
+        watts > band.high && knob > hint -> Fit.Over
+        else -> Fit.In
+    }
+}
+
+private fun WattBand.range() = WattRange(low, high)

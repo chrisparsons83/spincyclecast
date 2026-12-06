@@ -7,7 +7,7 @@ package com.spincyclecast.shared
  * changes shape.
  */
 object LinkProtocol {
-    const val VERSION: Int = 2
+    const val VERSION: Int = 3
 
     /** The DNS-SD service type the TV Companion advertises its link under, over NSD. */
     const val NSD_SERVICE_TYPE: String = "_spincyclecast._tcp"

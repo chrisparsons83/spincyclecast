@@ -30,6 +30,7 @@ import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.AndroidBikeRadio
 import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.telemetry.StrapStatus
+import com.spincyclecast.hub.tv.TvOverlay
 import java.time.Clock
 
 class MainActivity : ComponentActivity() {
@@ -90,6 +91,8 @@ class MainActivity : ComponentActivity() {
             val bikeSetupDone by riderViewModel.bikeSetupDone.collectAsStateWithLifecycle()
             val tvStatus by (application as RideHubApplication).tvLink.status.collectAsStateWithLifecycle()
             val tvPlaylistStatus by (application as RideHubApplication).tvLink.playlistStatus.collectAsStateWithLifecycle()
+            val tvLink = (application as RideHubApplication).tvLink
+            val tvOverlay by tvLink.overlay.collectAsStateWithLifecycle(initialValue = TvOverlay(overlaySide, visible = true))
             // Collecting keeps the bike connected while the app is on screen.
             val bike by environment.bikeStatus.collectAsStateWithLifecycle(initialValue = BikeStatus.Idle)
             // The strap is optional: collecting keeps it connected too, and nothing waits for it.
@@ -240,6 +243,9 @@ class MainActivity : ComponentActivity() {
                             current,
                             tvStatus,
                             tvPlaylistStatus,
+                            overlay = tvOverlay,
+                            onDockOverlay = tvLink::dock,
+                            onToggleOverlay = tvLink::toggleOverlay,
                             onPause = viewModel::pause,
                             onResume = viewModel::resume,
                             onEndRide = viewModel::endRide,
