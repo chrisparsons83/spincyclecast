@@ -6,7 +6,9 @@ import kotlin.test.assertNull
 
 /**
  * The FTMS Indoor Bike Data parser against captured packets. The 26-byte
- * `0x09FE` frames are the ones the IC Bike SE sends (research/bowflex-ble).
+ * `0x09FE` frame is one the IC Bike SE sent (research/bowflex-ble); the
+ * capture holds no other frame shapes, so the rest are that frame with
+ * fields edited, or built by the FTMS flags.
  */
 class IndoorBikeDataTest {
 

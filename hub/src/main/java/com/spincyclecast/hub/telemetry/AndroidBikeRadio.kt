@@ -94,10 +94,13 @@ class AndroidBikeRadio(context: Context) : BikeRadio {
                     close()
                     return
                 }
-                val ftms = gatt.getService(Ftms.SERVICE)
-                trySend(BikeLinkEvent.Connected(servesFtms = ftms != null))
-                val indoorBikeData = ftms?.getCharacteristic(Ftms.INDOOR_BIKE_DATA) ?: return
-                subscribe(gatt, indoorBikeData)
+                // FTMS without Indoor Bike Data, or without a way to subscribe to it, would
+                // never send a reading, so it counts as proprietary-only rather than connected.
+                val indoorBikeData = gatt.getService(Ftms.SERVICE)
+                    ?.getCharacteristic(Ftms.INDOOR_BIKE_DATA)
+                    ?.takeIf { it.getDescriptor(Ftms.CLIENT_CHARACTERISTIC_CONFIGURATION) != null }
+                trySend(BikeLinkEvent.Connected(servesFtms = indoorBikeData != null))
+                if (indoorBikeData != null) subscribe(gatt, indoorBikeData)
             }
 
             override fun onCharacteristicChanged(

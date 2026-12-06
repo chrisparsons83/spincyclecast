@@ -1,6 +1,6 @@
 package com.spincyclecast.hub.telemetry
 
-import com.spincyclecast.hub.settings.RememberedDevice
+import com.spincyclecast.hub.settings.RememberedBike
 import com.spincyclecast.hub.settings.RiderSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,6 +27,12 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Where the bike's connection stands, for the wizard, settings and the ride. */
 sealed interface BikeStatus {
+    /** Whether a ride on the real source can start: only with the bike connected. */
+    val readyToRide: Boolean get() = this is Connected
+
+    /** Whether the rider must act before the bike can connect. */
+    val needsRider: Boolean get() = this is PermissionNeeded || this is BluetoothOff || this is ProprietaryOnly
+
     /** Nobody needs the bike right now, so the Ride Hub isn't connected to it. */
     data object Idle : BikeStatus
 
@@ -39,16 +45,16 @@ sealed interface BikeStatus {
     data object Searching : BikeStatus
 
     /** Connecting to the remembered bike, or reconnecting after the link drops. */
-    data class Connecting(val bike: RememberedDevice) : BikeStatus
+    data class Connecting(val bike: RememberedBike) : BikeStatus
 
     /** Connected with FTMS, Indoor Bike Data arriving. */
-    data class Connected(val bike: RememberedDevice) : BikeStatus
+    data class Connected(val bike: RememberedBike) : BikeStatus
 
     /**
      * Connected to `ICSE`, but the bike offers no FTMS: the rider must
      * power-cycle it and check the console's Auto Connect HR is off.
      */
-    data class ProprietaryOnly(val bike: RememberedDevice) : BikeStatus
+    data class ProprietaryOnly(val bike: RememberedBike) : BikeStatus
 }
 
 /**
@@ -78,7 +84,7 @@ class BikeConnection(
     /** Each Indoor Bike Data frame as a reading, stamped when it arrived. */
     val readings: SharedFlow<BikeReading> = _readings.asSharedFlow()
 
-    private val keepers = MutableStateFlow(0)
+    private val holdCount = MutableStateFlow(0)
 
     init {
         scope.launch { runWhileKept() }
@@ -86,11 +92,11 @@ class BikeConnection(
 
     /** Keeps the bike connected until cancelled. */
     suspend fun keepConnected(): Nothing {
-        keepers.update { it + 1 }
+        holdCount.update { it + 1 }
         try {
             awaitCancellation()
         } finally {
-            keepers.update { it - 1 }
+            holdCount.update { it - 1 }
         }
     }
 
@@ -102,7 +108,7 @@ class BikeConnection(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun runWhileKept() {
-        keepers
+        holdCount
             .map { it > 0 }
             .distinctUntilChanged()
             // Linger, so moving from the wizard to the ride doesn't drop the link.
@@ -131,11 +137,11 @@ class BikeConnection(
         while (true) {
             awaitRadio()
             _status.value = BikeStatus.Searching
-            val found = radio.scan(Ftms.BIKE_NAME)
+            val found = radio.scan(BIKE_ADVERTISED_NAME)
                 .catch { }
-                .firstOrNull { it.name == Ftms.BIKE_NAME }
+                .firstOrNull { it.name == BIKE_ADVERTISED_NAME }
             if (found != null) {
-                settings.setRememberedBike(RememberedDevice(found.address, found.name))
+                settings.setRememberedBike(RememberedBike(found.address, found.name))
                 return
             }
             delay(RECONNECT_AFTER)
@@ -143,7 +149,7 @@ class BikeConnection(
     }
 
     /** Connects to [bike] and reconnects whenever the link drops, until cancelled. */
-    private suspend fun stayConnected(bike: RememberedDevice): Nothing {
+    private suspend fun stayConnected(bike: RememberedBike): Nothing {
         while (true) {
             awaitRadio()
             _status.value = BikeStatus.Connecting(bike)

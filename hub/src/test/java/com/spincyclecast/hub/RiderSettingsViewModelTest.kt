@@ -5,7 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.settings.MemoryRiderSettings
-import com.spincyclecast.hub.settings.RememberedDevice
+import com.spincyclecast.hub.settings.RememberedBike
 import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.telemetry.TestWallClock
@@ -75,10 +75,10 @@ class RiderSettingsViewModelTest {
         Dispatchers.setMain(dispatcher)
         runTest(dispatcher) {
             val settings = MemoryRiderSettings()
-            settings.rememberedBike.value = RememberedDevice("C4:7F:51:00:12:34", "ICSE")
+            settings.rememberedBike.value = RememberedBike("C4:7F:51:00:12:34", "ICSE")
             val viewModel = RiderSettingsViewModel(MutableStateFlow(null), settings)
             runCurrent()
-            assertEquals(RememberedDevice("C4:7F:51:00:12:34", "ICSE"), viewModel.rememberedBike.value)
+            assertEquals(RememberedBike("C4:7F:51:00:12:34", "ICSE"), viewModel.rememberedBike.value)
 
             viewModel.forgetBike()
             runCurrent()

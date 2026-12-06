@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
             val queue by queueViewModel.queue.collectAsStateWithLifecycle()
             val youTubeSignedIn by youTubeAccount.signedIn.collectAsStateWithLifecycle()
             val rememberedBike by riderViewModel.rememberedBike.collectAsStateWithLifecycle()
+            val bikeSetupDone by riderViewModel.bikeSetupDone.collectAsStateWithLifecycle()
             // Collecting keeps the bike connected while the app is on screen.
             val bike by environment.bikeStatus.collectAsStateWithLifecycle(initialValue = BikeStatus.Idle)
             // The bike connection notices the grant on its own.
@@ -202,6 +203,8 @@ class MainActivity : ComponentActivity() {
                                         pickedFamily = pickedFamily,
                                         bike = bike,
                                         onAllowBluetooth = allowBluetooth,
+                                        bikeSetupDone = bikeSetupDone,
+                                        onBikeSetupDone = riderViewModel::finishBikeSetup,
                                         queueBuilder = { rideLengthSeconds, onDone ->
                                             RideQueueBuilderScreen(
                                                 sources = queueSources,

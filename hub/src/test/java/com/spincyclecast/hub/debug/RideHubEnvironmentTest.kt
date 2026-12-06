@@ -8,7 +8,7 @@ import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.ride.RideSummary
 import com.spincyclecast.hub.ride.rideSummary
 import com.spincyclecast.hub.settings.MemoryRiderSettings
-import com.spincyclecast.hub.settings.RememberedDevice
+import com.spincyclecast.hub.settings.RememberedBike
 import com.spincyclecast.hub.storage.Pause
 import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDatabases
@@ -311,7 +311,7 @@ class RideHubEnvironmentTest {
     /** Puts the remembered bike in range and connects to it, as the wizard on screen does. */
     private suspend fun TestScope.connectBike(environment: RideHubEnvironment) {
         radio.devices.value = listOf(FakeBikeRadio.Device(BIKE_ADDRESS, "ICSE"))
-        riderSettings.setRememberedBike(RememberedDevice(BIKE_ADDRESS, "ICSE"))
+        riderSettings.setRememberedBike(RememberedBike(BIKE_ADDRESS, "ICSE"))
         watchBike(environment)
         advanceTimeBy(3.seconds)
         runCurrent()

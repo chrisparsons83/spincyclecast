@@ -31,18 +31,21 @@ enum class RadioReadiness { Ready, PermissionNeeded, BluetoothOff }
 data class FoundDevice(val address: String, val name: String)
 
 sealed interface BikeLinkEvent {
-    /** The link is up and its services are known; without FTMS the bike is in proprietary-only mode. */
+    /**
+     * The link is up and its services are known. Without FTMS Indoor Bike
+     * Data to subscribe to, the bike is in proprietary-only mode.
+     */
     data class Connected(val servesFtms: Boolean) : BikeLinkEvent
 
     /** One Indoor Bike Data notification, as received. */
     class IndoorBikeDataFrame(val frame: ByteArray) : BikeLinkEvent
 }
 
+/** The name the IC Bike SE advertises, which is how it is found. */
+const val BIKE_ADVERTISED_NAME = "ICSE"
+
 /** The bike's GATT numbers the Ride Hub uses. */
 object Ftms {
-    /** The name the IC Bike SE advertises. */
-    const val BIKE_NAME = "ICSE"
-
     val SERVICE: UUID = bluetoothUuid(0x1826)
     val INDOOR_BIKE_DATA: UUID = bluetoothUuid(0x2AD2)
 

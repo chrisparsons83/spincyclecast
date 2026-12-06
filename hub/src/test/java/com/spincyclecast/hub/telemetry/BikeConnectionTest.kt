@@ -1,7 +1,7 @@
 package com.spincyclecast.hub.telemetry
 
 import com.spincyclecast.hub.settings.MemoryRiderSettings
-import com.spincyclecast.hub.settings.RememberedDevice
+import com.spincyclecast.hub.settings.RememberedBike
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -26,7 +26,7 @@ class BikeConnectionTest {
     @Test
     fun `a remembered bike is connected to on later rides without scanning`() = runTest {
         radio.devices.value = listOf(FakeBikeRadio.Device(BIKE, "ICSE"))
-        settings.rememberedBike.value = RememberedDevice(BIKE, "ICSE")
+        settings.rememberedBike.value = RememberedBike(BIKE, "ICSE")
         val bike = bikeConnection()
 
         backgroundScope.launch { bike.watch().collect {} }
@@ -34,7 +34,7 @@ class BikeConnectionTest {
 
         assertEquals(0, radio.scans)
         assertEquals(BIKE, radio.connectedTo)
-        assertEquals(BikeStatus.Connected(RememberedDevice(BIKE, "ICSE")), bike.status.value)
+        assertEquals(BikeStatus.Connected(RememberedBike(BIKE, "ICSE")), bike.status.value)
     }
 
     @Test
@@ -49,7 +49,7 @@ class BikeConnectionTest {
         advanceTimeBy(3_000)
 
         assertEquals(2, radio.scans)
-        assertEquals(BikeStatus.Connected(RememberedDevice(BIKE, "ICSE")), bike.status.value)
+        assertEquals(BikeStatus.Connected(RememberedBike(BIKE, "ICSE")), bike.status.value)
     }
 
     @Test
@@ -64,7 +64,7 @@ class BikeConnectionTest {
         runCurrent()
 
         assertEquals(1, radio.scans)
-        assertEquals(RememberedDevice(NEW_BIKE, "ICSE"), settings.rememberedBike.value)
+        assertEquals(RememberedBike(NEW_BIKE, "ICSE"), settings.rememberedBike.value)
         assertEquals(NEW_BIKE, radio.connectedTo)
     }
 
@@ -84,7 +84,7 @@ class BikeConnectionTest {
 
             radio.readiness = RadioReadiness.Ready
             advanceTimeBy(1_500)
-            assertEquals(BikeStatus.Connected(RememberedDevice(BIKE, "ICSE")), bike.status.value)
+            assertEquals(BikeStatus.Connected(RememberedBike(BIKE, "ICSE")), bike.status.value)
         }
 
     @Test
@@ -106,7 +106,7 @@ class BikeConnectionTest {
 
     private fun rememberBikeInRange() {
         radio.devices.value = listOf(FakeBikeRadio.Device(BIKE, "ICSE"))
-        settings.rememberedBike.value = RememberedDevice(BIKE, "ICSE")
+        settings.rememberedBike.value = RememberedBike(BIKE, "ICSE")
     }
 
     private fun TestScope.bikeConnection() =

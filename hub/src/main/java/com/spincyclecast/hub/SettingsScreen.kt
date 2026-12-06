@@ -26,7 +26,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.settings.HrBand
-import com.spincyclecast.hub.settings.RememberedDevice
+import com.spincyclecast.hub.settings.RememberedBike
 import com.spincyclecast.hub.storage.SteadyWattsChange
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.workout.WORKOUT_LENGTHS_MINUTES
@@ -54,7 +54,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     /** The bike found on first use; null until found or once forgotten. */
-    rememberedBike: RememberedDevice? = null,
+    rememberedBike: RememberedBike? = null,
     onForgetBike: () -> Unit = {},
 ) {
     ScreenOrientation(Orientation.Portrait)
@@ -206,7 +206,7 @@ private fun SettingsScreenPreview() {
             youTubeSignedIn = true,
             onSignInToYouTube = {},
             onBack = {},
-            rememberedBike = RememberedDevice("C4:7F:51:00:12:34", "ICSE"),
+            rememberedBike = RememberedBike("C4:7F:51:00:12:34", "ICSE"),
         )
     }
 }

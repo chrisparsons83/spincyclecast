@@ -95,6 +95,9 @@ fun WizardScreen(
     /** The bike's connection on the real source; null on a Sandbox source, which needs no bike. */
     bike: BikeStatus? = null,
     onAllowBluetooth: () -> Unit = {},
+    /** Whether the one-time bike setup (Auto Connect HR off) is done; it is asked for on the real source until it is. */
+    bikeSetupDone: Boolean = true,
+    onBikeSetupDone: () -> Unit = {},
 ) {
     ScreenOrientation(Orientation.Portrait)
     // Null is Free Ride; the family picked in History, else the Weekly Plan's, starts selected.
@@ -150,6 +153,8 @@ fun WizardScreen(
                 onOpenHistory = onOpenHistory,
                 bike = bike,
                 onAllowBluetooth = onAllowBluetooth,
+                bikeSetupDone = bikeSetupDone,
+                onBikeSetupDone = onBikeSetupDone,
             )
             step == WizardStep.Shape && shape != null -> ShapeStep(
                 family = chosen,
@@ -205,6 +210,8 @@ private fun FamilyStep(
     onOpenHistory: () -> Unit,
     bike: BikeStatus?,
     onAllowBluetooth: () -> Unit,
+    bikeSetupDone: Boolean,
+    onBikeSetupDone: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -222,6 +229,7 @@ private fun FamilyStep(
             }
             TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings)) }
         }
+        if (bike != null && !bikeSetupDone) BikeSetupCard(onDone = onBikeSetupDone)
         BikeStatusCard(bike, onAllowBluetooth)
         StartPromptCard(weeklyPlan, onClick = onOpenHistory)
         ChoiceCard(

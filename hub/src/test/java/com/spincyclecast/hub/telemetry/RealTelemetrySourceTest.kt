@@ -1,7 +1,7 @@
 package com.spincyclecast.hub.telemetry
 
 import com.spincyclecast.hub.settings.MemoryRiderSettings
-import com.spincyclecast.hub.settings.RememberedDevice
+import com.spincyclecast.hub.settings.RememberedBike
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -40,8 +40,8 @@ class RealTelemetrySourceTest {
         radio.send(FRAME_66_RPM_12_20_W)
         runCurrent()
 
-        assertEquals(RememberedDevice(BIKE, "ICSE"), settings.rememberedBike.value)
-        assertEquals(BikeStatus.Connected(RememberedDevice(BIKE, "ICSE")), bike.status.value)
+        assertEquals(RememberedBike(BIKE, "ICSE"), settings.rememberedBike.value)
+        assertEquals(BikeStatus.Connected(RememberedBike(BIKE, "ICSE")), bike.status.value)
         assertEquals(
             listOf(
                 ConnectionChange(0.milliseconds, TelemetryDevice.Bike, ConnectionState.Connected),
@@ -76,13 +76,13 @@ class RealTelemetrySourceTest {
     @Test
     fun `a bike connected without FTMS is in proprietary-only mode and gives no readings`() = runTest {
         radio.devices.value = listOf(FakeBikeRadio.Device(BIKE, "ICSE", servesFtms = false))
-        settings.rememberedBike.value = RememberedDevice(BIKE, "ICSE")
+        settings.rememberedBike.value = RememberedBike(BIKE, "ICSE")
         val bike = bikeConnection()
         val source = RealTelemetrySource(bike, TestClock(testScheduler))
         val events = record(source)
         runCurrent()
 
-        assertEquals(BikeStatus.ProprietaryOnly(RememberedDevice(BIKE, "ICSE")), bike.status.value)
+        assertEquals(BikeStatus.ProprietaryOnly(RememberedBike(BIKE, "ICSE")), bike.status.value)
         assertEquals(emptyList(), events, "the bike stays Disconnected for the ride")
         assertFalse(source.readyToStart(), "a ride can't start on it")
     }
@@ -104,7 +104,7 @@ class RealTelemetrySourceTest {
 
     private fun rememberBikeInRange() {
         radio.devices.value = listOf(FakeBikeRadio.Device(BIKE, "ICSE"))
-        settings.rememberedBike.value = RememberedDevice(BIKE, "ICSE")
+        settings.rememberedBike.value = RememberedBike(BIKE, "ICSE")
     }
 
     private fun TestScope.bikeConnection() =

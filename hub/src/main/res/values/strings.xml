@@ -251,6 +251,7 @@
     <!-- The bike over FTMS -->
     <string name="bike_setup_title">Set up your bike</string>
     <string name="bike_setup_auto_connect_hr">On the console, turn off Auto Connect HR. Pairing your HR Strap to the console knocks the bike out of standard mode; your strap connects to the phone instead.</string>
+    <string name="bike_setup_done">Done: it\'s off</string>
     <string name="bike_searching">Looking for your bike (ICSE)… pedal to wake it.</string>
     <string name="bike_connecting">Connecting to the bike… pedal to wake it.</string>
     <string name="bike_connected">Bike connected</string>

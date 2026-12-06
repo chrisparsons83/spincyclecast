@@ -22,7 +22,7 @@ import androidx.compose.ui.test.performScrollTo
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.DefaultLengths
-import com.spincyclecast.hub.settings.RememberedDevice
+import com.spincyclecast.hub.settings.RememberedBike
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.workout.ShapeRotation
@@ -34,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The wizard as the rider taps through it, ending on step 4 (videos) with Start ride last. */
 @RunWith(RobolectricTestRunner::class)
@@ -48,6 +49,7 @@ class WizardScreenTest {
     private var historyOpened = 0
     private var bike by mutableStateOf<BikeStatus?>(null)
     private var bluetoothAsked = 0
+    private var bikeSetupDone by mutableStateOf(false)
 
     private fun showWizard(queue: List<QueuedVideo>, pickedFamily: WorkoutFamily? = null) {
         compose.setContent {
@@ -72,6 +74,8 @@ class WizardScreenTest {
                     pickedFamily = pickedFamily,
                     bike = bike,
                     onAllowBluetooth = { bluetoothAsked++ },
+                    bikeSetupDone = bikeSetupDone,
+                    onBikeSetupDone = { bikeSetupDone = true },
                     queueBuilder = { rideLengthSeconds, onDone ->
                         builderOpen = true
                         Button(onClick = {
@@ -170,8 +174,21 @@ class WizardScreenTest {
     }
 
     @Test
+    fun `the Auto Connect HR setup stays up once the bike connects, until the rider says it is done`() {
+        bike = BikeStatus.Connected(ICSE)
+        showWizard(queue = emptyList())
+
+        compose.onNodeWithText("Auto Connect HR", substring = true).performScrollTo().assertIsDisplayed()
+        tap("Done: it's off")
+
+        assertTrue(bikeSetupDone)
+        compose.onAllNodesWithText("Auto Connect HR", substring = true).assertCountEquals(0)
+    }
+
+    @Test
     fun `a bike in proprietary-only mode asks the rider to power-cycle it and check Auto Connect HR`() {
         bike = BikeStatus.ProprietaryOnly(ICSE)
+        bikeSetupDone = true
         showWizard(queue = emptyList())
 
         compose.onNodeWithText("Power-cycle the bike", substring = true).performScrollTo().assertIsDisplayed()
@@ -200,6 +217,6 @@ class WizardScreenTest {
     }
 
     private companion object {
-        val ICSE = RememberedDevice("C4:7F:51:00:12:34", "ICSE")
+        val ICSE = RememberedBike("C4:7F:51:00:12:34", "ICSE")
     }
 }

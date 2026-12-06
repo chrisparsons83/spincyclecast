@@ -21,7 +21,7 @@ class RealTelemetrySource(
         launch { bike.keepConnected() }
         launch { bike.readings.collect { send(it) } }
         bike.status
-            .map { if (it is BikeStatus.Connected) ConnectionState.Connected else ConnectionState.Disconnected }
+            .map { if (it.readyToRide) ConnectionState.Connected else ConnectionState.Disconnected }
             .distinctUntilChanged()
             // Every device starts out Disconnected, so only a change from there is news.
             .dropWhile { it == ConnectionState.Disconnected }
@@ -29,5 +29,5 @@ class RealTelemetrySource(
     }
 
     /** A ride on the real source needs the bike connected to start. */
-    override fun readyToStart(): Boolean = bike.status.value is BikeStatus.Connected
+    override fun readyToStart(): Boolean = bike.status.value.readyToRide
 }

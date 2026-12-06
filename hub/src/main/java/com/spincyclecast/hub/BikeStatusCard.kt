@@ -16,18 +16,34 @@ import androidx.compose.ui.unit.dp
 import com.spincyclecast.hub.telemetry.BikeStatus
 
 /** Whether a ride can start with the bike in [this] state; null is a Sandbox source, which needs no bike. */
-internal fun BikeStatus?.allowsStart(): Boolean = this == null || this is BikeStatus.Connected
+internal fun BikeStatus?.allowsStart(): Boolean = this?.readyToRide ?: true
 
 /**
- * What the rider needs to know or do before the bike is ready: the one-time
- * setup (Auto Connect HR off) while the bike is first looked for, the
- * Bluetooth permission, proprietary-only mode, or that it is connecting.
- * Shows nothing once the bike is connected, or on a Sandbox source.
+ * The one-time bike setup: turn off the console's Auto Connect HR, so pairing
+ * the HR Strap to the console never knocks the bike out of standard mode.
+ * Shown until the rider says it is done.
+ */
+@Composable
+fun BikeSetupCard(onDone: () -> Unit, modifier: Modifier = Modifier) {
+    Card(modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.bike_setup_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.bike_setup_auto_connect_hr), style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onDone) { Text(stringResource(R.string.bike_setup_done)) }
+        }
+    }
+}
+
+/**
+ * What the rider needs to know or do before the bike is ready: that it is
+ * being looked for, the Bluetooth permission, proprietary-only mode, or that
+ * it is connecting. Shows nothing once the bike is connected, or on a Sandbox
+ * source.
  */
 @Composable
 fun BikeStatusCard(bike: BikeStatus?, onAllowBluetooth: () -> Unit, modifier: Modifier = Modifier) {
     if (bike.allowsStart()) return
-    val problem = bike is BikeStatus.ProprietaryOnly || bike is BikeStatus.BluetoothOff || bike is BikeStatus.PermissionNeeded
+    val problem = bike?.needsRider == true
     Card(
         modifier.fillMaxWidth(),
         colors = if (problem) {
@@ -38,11 +54,8 @@ fun BikeStatusCard(bike: BikeStatus?, onAllowBluetooth: () -> Unit, modifier: Mo
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (bike) {
-                BikeStatus.Searching -> {
-                    Text(stringResource(R.string.bike_setup_title), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.bike_setup_auto_connect_hr), style = MaterialTheme.typography.bodyMedium)
+                BikeStatus.Searching ->
                     Text(stringResource(R.string.bike_searching), style = MaterialTheme.typography.bodyMedium)
-                }
                 BikeStatus.PermissionNeeded -> {
                     Text(stringResource(R.string.bike_permission_needed), style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = onAllowBluetooth) { Text(stringResource(R.string.allow_bluetooth)) }

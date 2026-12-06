@@ -3,6 +3,7 @@ package com.spincyclecast.hub.settings
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -41,9 +42,15 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
         preferences[LAST_OVERLAY_SIDE]?.let { name -> OverlaySide.entries.find { it.name == name } } ?: OverlaySide.Right
     }
 
-    override val rememberedBike: Flow<RememberedDevice?> = preferences.map { preferences ->
+    override val rememberedBike: Flow<RememberedBike?> = preferences.map { preferences ->
         val address = preferences[BIKE_ADDRESS] ?: return@map null
-        RememberedDevice(address, preferences[BIKE_NAME].orEmpty())
+        RememberedBike(address, preferences[BIKE_NAME].orEmpty())
+    }
+
+    override val bikeSetupDone: Flow<Boolean> = preferences.map { it[BIKE_SETUP_DONE] ?: false }
+
+    override suspend fun setBikeSetupDone() {
+        dataStore.edit { it[BIKE_SETUP_DONE] = true }
     }
 
     override suspend fun setEnduranceHrBand(band: HrBand) {
@@ -64,7 +71,7 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
         dataStore.edit { it[LAST_OVERLAY_SIDE] = side.name }
     }
 
-    override suspend fun setRememberedBike(device: RememberedDevice?) {
+    override suspend fun setRememberedBike(device: RememberedBike?) {
         dataStore.edit {
             if (device == null) {
                 it.remove(BIKE_ADDRESS)
@@ -87,5 +94,6 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
         private val LAST_OVERLAY_SIDE = stringPreferencesKey("last_overlay_side")
         private val BIKE_ADDRESS = stringPreferencesKey("bike_address")
         private val BIKE_NAME = stringPreferencesKey("bike_name")
+        private val BIKE_SETUP_DONE = booleanPreferencesKey("bike_setup_done")
     }
 }
