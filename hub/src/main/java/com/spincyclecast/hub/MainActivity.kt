@@ -27,6 +27,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.spincyclecast.hub.ride.RidePlan
+import com.spincyclecast.hub.storage.WorkoutFamily
 import java.time.Clock
 import java.util.Locale
 
@@ -86,6 +87,11 @@ class MainActivity : ComponentActivity() {
             val signInToYouTube = rememberYouTubeSignIn(youTubeAccount, onSignedIn = queueViewModel::onSignedIn)
             var showDebugSettings by rememberSaveable { mutableStateOf(false) }
             var showSettings by rememberSaveable { mutableStateOf(false) }
+            var showHistory by rememberSaveable { mutableStateOf(false) }
+            // The family History's Start button picked, for the wizard to open with.
+            var pickedFamily by rememberSaveable { mutableStateOf<WorkoutFamily?>(null) }
+            val history by viewModel.history.collectAsStateWithLifecycle()
+            val openedRide by viewModel.openedRide.collectAsStateWithLifecycle()
             // The plan waiting on the notification permission answer.
             var pendingPlan by remember { mutableStateOf<RidePlan?>(null) }
             // The ride notification needs the permission, but a ride starts with or without it.
@@ -94,6 +100,7 @@ class MainActivity : ComponentActivity() {
                 pendingPlan = null
             }
             val startRide = { plan: RidePlan ->
+                pickedFamily = null
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     pendingPlan = plan
                     askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -101,6 +108,7 @@ class MainActivity : ComponentActivity() {
                     viewModel.startRide(plan)
                 }
             }
+            val ride = openedRide
             MaterialTheme {
                 if (showDebugSettings) {
                     LaunchedEffect(Unit) { debugViewModel.refreshReplayRides() }
@@ -124,6 +132,35 @@ class MainActivity : ComponentActivity() {
                         onSignInToYouTube = signInToYouTube,
                         onBack = { showSettings = false },
                     )
+                } else if (state == RideHubState.Start && ride != null) {
+                    // Until the ride detail screen arrives, a ride opens as its saved summary.
+                    SummaryScreen(
+                        summary = ride.summary,
+                        offersDiscard = false,
+                        workoutFamily = ride.workoutFamily,
+                        workoutShape = ride.workoutShape,
+                        steps = ride.steps,
+                        nudgedSteadyWatts = ride.nudgedSteadyWatts,
+                        steadyWattsOffer = ride.steadyWattsOffer,
+                        notEvidence = null,
+                        onAnswerSteadyWattsOffer = {},
+                        onDone = viewModel::closeRide,
+                        onDelete = viewModel::deleteOpenedRide,
+                    )
+                } else if (showHistory && state == RideHubState.Start) {
+                    LaunchedEffect(Unit) { viewModel.loadHistory() }
+                    when (val current = history) {
+                        null -> Loading()
+                        else -> HistoryScreen(
+                            history = current,
+                            onStartRide = { family ->
+                                pickedFamily = family
+                                showHistory = false
+                            },
+                            onOpenRide = viewModel::openRide,
+                            onBack = { showHistory = false },
+                        )
+                    }
                 } else {
                     when (val current = state) {
                         null -> Loading()
@@ -148,6 +185,11 @@ class MainActivity : ComponentActivity() {
                                         onStartRide = startRide,
                                         onOpenSettings = { showSettings = true },
                                         onOpenDebugSettings = { showDebugSettings = true },
+                                        onOpenHistory = {
+                                            pickedFamily = null
+                                            showHistory = true
+                                        },
+                                        pickedFamily = pickedFamily,
                                         queueBuilder = { rideLengthSeconds, onDone ->
                                             RideQueueBuilderScreen(
                                                 sources = queueSources,

@@ -137,6 +137,7 @@ class RideHubEnvironment(
             steadyWatts = steadyWatts::current,
             changeSteadyWatts = steadyWatts::change,
             hrBand = { riderSettings.enduranceHrBand.first() },
+            steadyWattsChanges = { steadyWatts.changes.first() },
         )
         _debug.value = DebugState(choice = choice, replayRides = replayRides())
         if (persist) settings.setTelemetrySource(choice)

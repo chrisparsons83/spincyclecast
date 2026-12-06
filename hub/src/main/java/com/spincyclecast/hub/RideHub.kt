@@ -1,5 +1,7 @@
 package com.spincyclecast.hub
 
+import com.spincyclecast.hub.history.History
+import com.spincyclecast.hub.history.history
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.KnobHintTable
 import com.spincyclecast.hub.ride.NoRideAlerter
@@ -13,6 +15,7 @@ import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDao
 import com.spincyclecast.hub.storage.RideStatus
+import com.spincyclecast.hub.storage.SteadyWattsChange
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.storage.workoutSteps
@@ -93,6 +96,8 @@ class RideHub(
     private val changeSteadyWatts: suspend (watts: Int, reason: SteadyWattsChangeReason) -> Unit = { _, _ -> },
     /** The Endurance HR band in force, saved on each Workout ride. */
     private val hrBand: suspend () -> HrBand = { HrBand.Default },
+    /** The Steady Watts change log, for History's fitness chart. */
+    private val steadyWattsChanges: suspend () -> List<SteadyWattsChange> = { emptyList() },
 ) {
     private val _state = MutableStateFlow<RideHubState>(RideHubState.Start)
     val state: StateFlow<RideHubState> = _state.asStateFlow()
@@ -155,6 +160,30 @@ class RideHub(
     /** The rider's week against the Weekly Plan, from the finished rides in history. */
     suspend fun weeklyPlan(): WeeklyPlan =
         weeklyPlan(rides.ridesWithStatus(RideStatus.Complete), LocalDate.now(wallClock))
+
+    /** The History page, worked out from the finished rides and the Steady Watts log. */
+    suspend fun history(): History = changing.withLock {
+        history(
+            rides.ridesWithStatus(RideStatus.Complete),
+            steadyWattsChanges(),
+            LocalDate.now(wallClock),
+            wallClock.zone,
+        )
+    }
+
+    /**
+     * A finished ride as History opens it, with its saved summary and any
+     * offer and answer; null when there is no such ride. The Ride Hub stays
+     * at the start.
+     */
+    suspend fun savedRide(rideId: Long): RideHubState.Ended? = changing.withLock {
+        val ride = rides.ride(rideId)?.takeIf { it.status == RideStatus.Complete } ?: return@withLock null
+        val summary = ride.summary ?: return@withLock null
+        rideView(ride, summary, ride.steadyWattsOffer, notEvidence = null).copy(offersDiscard = false)
+    }
+
+    /** Deletes a finished ride opened from History, along with its Samples and pauses, before returning. */
+    suspend fun deleteSavedRide(rideId: Long) = changing.withLock { rides.delete(rideId) }
 
     /** Stops the ride clock and the Samples; a no-op unless a ride is under way. */
     fun pause() = withRide { it.pause() }
@@ -221,19 +250,27 @@ class RideHub(
      * summarised, with the advisor's offer saved on the ride.
      */
     private suspend fun endedState(rideId: Long, summary: RideSummary): RideHubState.Ended {
-        val ride = rides.ride(rideId)
-        val advice = ride?.let { advise(it) }
-        return RideHubState.Ended(
-            rideId = rideId,
-            summary = summary,
-            workoutFamily = ride?.workoutFamily,
-            workoutShape = ride?.workoutShape,
-            steps = rides.workoutSteps(rideId),
-            nudgedSteadyWatts = ride?.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
-            steadyWattsOffer = advice?.offer,
-            notEvidence = advice?.notEvidence,
-        )
+        val ride = rides.ride(rideId) ?: return RideHubState.Ended(rideId, summary)
+        val advice = advise(ride)
+        return rideView(ride, summary, advice.offer, advice.notEvidence)
     }
+
+    /** The summary screen's view of [ride] with [summary]. */
+    private suspend fun rideView(
+        ride: Ride,
+        summary: RideSummary,
+        offer: SteadyWattsOffer?,
+        notEvidence: NotEvidence?,
+    ) = RideHubState.Ended(
+        rideId = ride.id,
+        summary = summary,
+        workoutFamily = ride.workoutFamily,
+        workoutShape = ride.workoutShape,
+        steps = rides.workoutSteps(ride.id),
+        nudgedSteadyWatts = ride.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
+        steadyWattsOffer = offer,
+        notEvidence = notEvidence,
+    )
 
     /** Asks the advisor about [ride], just finished, and saves any offer on the ride. */
     private suspend fun advise(ride: Ride): SteadyWattsAdvice {

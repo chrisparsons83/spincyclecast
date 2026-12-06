@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -39,7 +40,9 @@ class WizardScreenTest {
     private val started = mutableListOf<RidePlan>()
     private var builderOpen by mutableStateOf(false)
 
-    private fun showWizard(queue: List<QueuedVideo>) {
+    private var historyOpened = 0
+
+    private fun showWizard(queue: List<QueuedVideo>, pickedFamily: WorkoutFamily? = null) {
         compose.setContent {
             MaterialTheme {
                 WizardScreen(
@@ -58,6 +61,8 @@ class WizardScreenTest {
                     onStartRide = { started += it },
                     onOpenSettings = {},
                     onOpenDebugSettings = {},
+                    onOpenHistory = { historyOpened++ },
+                    pickedFamily = pickedFamily,
                     queueBuilder = { rideLengthSeconds, onDone ->
                         builderOpen = true
                         Button(onClick = { builderOpen = false; onDone() }) { Text("Builder for $rideLengthSeconds s: Done") }
@@ -116,5 +121,23 @@ class WizardScreenTest {
         assertEquals(0, compose.onAllNodesWithText("shorter than the ride", substring = true).fetchSemanticsNodes().size)
         tap("Start ride")
         assertEquals(listOf<RidePlan>(RidePlan.FreeRide), started)
+    }
+
+    @Test
+    fun `the History icon and the Start Prompt both open History`() {
+        showWizard(emptyList())
+
+        compose.onNodeWithContentDescription("Open History").performClick()
+        compose.onNodeWithText("This week").performScrollTo().performClick()
+
+        assertEquals(2, historyOpened)
+    }
+
+    @Test
+    fun `a family picked from History opens the wizard past step 1 with that family`() {
+        showWizard(emptyList(), pickedFamily = WorkoutFamily.Hills)
+
+        compose.onNodeWithText("Choose a shape").assertIsDisplayed()
+        compose.onNodeWithText("Hills").assertIsDisplayed()
     }
 }

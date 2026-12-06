@@ -112,7 +112,7 @@ private fun nextIntensity(history: List<Ride>): WorkoutFamily {
 }
 
 /** Completed weeks in a row at four rides or more, ending with the week before [weekStart]. */
-private fun weeksInARow(completed: List<Ride>, weekStart: LocalDate): Int {
+fun weeksInARow(completed: List<Ride>, weekStart: LocalDate): Int {
     val ridesByWeek = completed.groupingBy { it.localDate().weekStart() }.eachCount()
     var weeks = 0
     var week = weekStart.minusWeeks(1)
@@ -123,10 +123,11 @@ private fun weeksInARow(completed: List<Ride>, weekStart: LocalDate): Int {
     return weeks
 }
 
-private fun Ride.localDate(): LocalDate = startedAt.atZone(ZoneId.of(timeZone)).toLocalDate()
+/** The ride's start date in the time zone it was ridden in, which decides its week. */
+fun Ride.localDate(): LocalDate = startedAt.atZone(ZoneId.of(timeZone)).toLocalDate()
 
 /** The Monday that starts this date's week. */
-private fun LocalDate.weekStart(): LocalDate = minusDays((dayOfWeek.value - 1).toLong())
+fun LocalDate.weekStart(): LocalDate = minusDays((dayOfWeek.value - 1).toLong())
 
 /** The intensity families in rotation order. */
 private val INTENSITY_ROTATION = listOf(WorkoutFamily.Intervals, WorkoutFamily.Hills, WorkoutFamily.Variance)
@@ -134,5 +135,6 @@ private val INTENSITY_ROTATION = listOf(WorkoutFamily.Intervals, WorkoutFamily.H
 private const val DAYS_IN_WEEK = 7
 private const val ENDURANCE_RIDES_PER_WEEK = 2
 private const val INTENSITY_RIDES_PER_WEEK = 2
-private const val RIDES_PER_WEEK = ENDURANCE_RIDES_PER_WEEK + INTENSITY_RIDES_PER_WEEK
+/** The rides a week asks for; a week with this many or more is hit. */
+const val RIDES_PER_WEEK = ENDURANCE_RIDES_PER_WEEK + INTENSITY_RIDES_PER_WEEK
 private const val GAP_DAYS = 7

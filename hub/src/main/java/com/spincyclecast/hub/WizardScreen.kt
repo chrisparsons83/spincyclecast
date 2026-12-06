@@ -35,6 +35,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -68,6 +70,10 @@ import java.time.format.TextStyle
  * Ride and Endurance skip the shape step, and Free Ride, which has no length,
  * goes straight to step 4. "Add or change videos" shows [queueBuilder] in
  * place of the wizard, which keeps its place until the builder is done.
+ *
+ * The 📈 icon and the Start Prompt on step 1 open History; a [pickedFamily]
+ * from History's Start button opens the wizard on the step after step 1 with
+ * that family chosen.
  */
 @Composable
 fun WizardScreen(
@@ -80,13 +86,15 @@ fun WizardScreen(
     onStartRide: (RidePlan) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDebugSettings: () -> Unit,
+    onOpenHistory: () -> Unit,
     queueBuilder: @Composable (rideLengthSeconds: Int?, onDone: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
+    pickedFamily: WorkoutFamily? = null,
 ) {
     ScreenOrientation(Orientation.Portrait)
-    // Null is Free Ride; the Weekly Plan's family starts selected.
-    var family by rememberSaveable { mutableStateOf<WorkoutFamily?>(weeklyPlan.suggestedFamily) }
-    var step by rememberSaveable { mutableStateOf(WizardStep.Family) }
+    // Null is Free Ride; the family picked in History, else the Weekly Plan's, starts selected.
+    var family by rememberSaveable { mutableStateOf<WorkoutFamily?>(pickedFamily ?: weeklyPlan.suggestedFamily) }
+    var step by rememberSaveable { mutableStateOf(if (pickedFamily == null) WizardStep.Family else pickedFamily.stepAfterFamily()) }
     // Null until the rider swaps: the next shape in the family's rotation.
     var chosenShape by rememberSaveable { mutableStateOf<WorkoutShape?>(null) }
     // Null until the rider changes it: the family's default length.
@@ -129,15 +137,10 @@ fun WizardScreen(
                     }
                     family = it
                 },
-                onNext = {
-                    step = when {
-                        chosen == null -> WizardStep.Videos
-                        WorkoutShape.of(chosen).isEmpty() -> WizardStep.LengthAndNudge
-                        else -> WizardStep.Shape
-                    }
-                },
+                onNext = { step = chosen.stepAfterFamily() },
                 onOpenSettings = onOpenSettings,
                 onOpenDebugSettings = onOpenDebugSettings,
+                onOpenHistory = onOpenHistory,
             )
             step == WizardStep.Shape && shape != null -> ShapeStep(
                 family = chosen,
@@ -166,6 +169,13 @@ fun WizardScreen(
 
 private enum class WizardStep { Family, Shape, LengthAndNudge, Videos }
 
+/** Where Next on step 1 goes with this family chosen; null is Free Ride. */
+private fun WorkoutFamily?.stepAfterFamily(): WizardStep = when {
+    this == null -> WizardStep.Videos
+    WorkoutShape.of(this).isEmpty() -> WizardStep.LengthAndNudge
+    else -> WizardStep.Shape
+}
+
 /**
  * Step 1: the week's Start Prompt, then Free Ride and the Workout Families,
  * each with a small step profile: a family with shapes shows the next one in
@@ -183,6 +193,7 @@ private fun FamilyStep(
     onNext: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDebugSettings: () -> Unit,
+    onOpenHistory: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -194,9 +205,13 @@ private fun FamilyStep(
                 style = MaterialTheme.typography.headlineLarge,
                 modifier = Modifier.weight(1f),
             )
+            val openHistory = stringResource(R.string.open_history)
+            TextButton(onClick = onOpenHistory, modifier = Modifier.semantics { contentDescription = openHistory }) {
+                Text(HISTORY_ICON, style = MaterialTheme.typography.titleLarge)
+            }
             TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings)) }
         }
-        StartPromptCard(weeklyPlan)
+        StartPromptCard(weeklyPlan, onOpenHistory)
         ChoiceCard(
             title = stringResource(R.string.free_ride),
             description = stringResource(R.string.free_ride_description),
@@ -231,14 +246,18 @@ private fun FamilyStep(
     }
 }
 
+/** History's icon on step 1. */
+private const val HISTORY_ICON = "📈"
+
 /**
  * Step 1's Start Prompt: the week's status, the rides done this week and one
- * line of advice, so the suggested family makes sense at a glance.
+ * line of advice, so the suggested family makes sense at a glance; tapping it
+ * opens History.
  */
 @Composable
-private fun StartPromptCard(plan: WeeklyPlan) {
+private fun StartPromptCard(plan: WeeklyPlan, onOpenHistory: () -> Unit) {
     val prompt = startPrompt(LocalContext.current, plan)
-    OutlinedCard(Modifier.fillMaxWidth()) {
+    OutlinedCard(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 stringResource(R.string.this_week),
@@ -559,6 +578,7 @@ private fun WizardScreenPreview() {
             onStartRide = {},
             onOpenSettings = {},
             onOpenDebugSettings = {},
+            onOpenHistory = {},
             queueBuilder = { _, _ -> },
         )
     }
