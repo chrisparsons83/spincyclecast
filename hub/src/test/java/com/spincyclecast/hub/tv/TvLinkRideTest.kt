@@ -33,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -43,6 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -330,6 +332,24 @@ class TvLinkRideTest {
     }
 
     @Test
+    fun `the Ride Hub backs off while the TV Companion stays away, one more failure at each retry`() = runBlocking {
+        val tv = tvCompanion()
+        dropTv(tv)
+        val attempts = CopyOnWriteArrayList<Int>()
+        val link = tvLink(TvFinder { flowOf(tv) }) { attempt ->
+            attempts += attempt
+            50.milliseconds
+        }
+        scope.launch { link.follow(rideHub.state) }
+
+        rideHub.startRide(RidePlan.FreeRide, scope)
+
+        withTimeout(5.seconds) { while (attempts.size < 4) delay(20.milliseconds) }
+        assertEquals(listOf(0, 1, 2, 3), attempts.take(4))
+        rideHub.endRide()
+    }
+
+    @Test
     fun `a TV Companion found mid-ride joins late with the ride as it stands`() = runBlocking {
         val found = MutableStateFlow<TvAddress?>(null)
         val link = tvLink(TvFinder { found })
@@ -373,6 +393,27 @@ class TvLinkRideTest {
     }
 
     @Test
+    fun `an HR Strap Signal Lost reaches the TV Companion as a banner and a lost strap, with the bike still reading`() = runBlocking {
+        script = simulatedRide {
+            segment(2.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
+            segment(30.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30)
+        }
+        val tv = tvCompanion()
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+
+        rideHub.startRide(RidePlan.FreeRide, scope)
+
+        await(timeout = 15.seconds) { messages -> messages.any { it is HubMessage.OverlayFrame && it.heartRateLost } }
+        val lost = received.value.filterIsInstance<HubMessage.OverlayFrame>().first { it.heartRateLost }
+        assertEquals(null, lost.heartRateBpm)
+        assertEquals(false, lost.bikeLost)
+        assertEquals(150, lost.watts)
+        assertTrue(lost.banner!!.startsWith("HR"), "the Ride Screen's own words: ${lost.banner}")
+        rideHub.endRide()
+    }
+
+    @Test
     fun `pausing the ride marks the frames paused and resuming clears it`() = runBlocking {
         val tv = tvCompanion()
         val link = tvLink(TvFinder { flowOf(tv) })
@@ -388,12 +429,12 @@ class TvLinkRideTest {
         rideHub.endRide()
     }
 
-    private fun tvLink(finder: TvFinder) = TvLink(
+    private fun tvLink(finder: TvFinder, retryDelay: (Int) -> Duration = { 50.milliseconds }) = TvLink(
         finder,
         settings,
         stepName = { context.getString(stepNameRes(it)) },
         signalBanner = { signalBannerText(it, context.resources) },
-        retryDelay = { 50.milliseconds },
+        retryDelay = retryDelay,
     )
 
     /** Waits for the TV Companion to have the ride and say what it shows. */
