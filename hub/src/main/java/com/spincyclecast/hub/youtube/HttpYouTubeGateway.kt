@@ -121,7 +121,36 @@ class HttpYouTubeGateway(
                 .map { it.toVideoDetails() }
         }
 
-    private suspend fun get(resource: String, vararg query: Pair<String, String?>): JSONObject {
+    override suspend fun createPrivatePlaylist(title: String): String {
+        val playlist = JSONObject()
+            .put("snippet", JSONObject().put("title", title))
+            .put("status", JSONObject().put("privacyStatus", "private"))
+        return send("POST", "playlists", playlist, "part" to "snippet,status").getString("id")
+    }
+
+    override suspend fun addToPlaylist(playlistId: String, videoId: String) {
+        val item = JSONObject().put(
+            "snippet",
+            JSONObject()
+                .put("playlistId", playlistId)
+                .put("resourceId", JSONObject().put("kind", "youtube#video").put("videoId", videoId)),
+        )
+        send("POST", "playlistItems", item, "part" to "snippet")
+    }
+
+    override suspend fun deletePlaylist(playlistId: String) {
+        try {
+            send("DELETE", "playlists", body = null, "id" to playlistId)
+        } catch (_: NotFound) {
+            // Already gone, as the rider may have deleted it in YouTube.
+        }
+    }
+
+    private suspend fun get(resource: String, vararg query: Pair<String, String?>): JSONObject =
+        send("GET", resource, body = null, *query)
+
+    /** Sends [method] to [resource] with [body] as JSON; an answer with no body reads as an empty object. */
+    private suspend fun send(method: String, resource: String, body: JSONObject?, vararg query: Pair<String, String?>): JSONObject {
         val token = accessToken() ?: throw YouTubeSignInNeeded()
         val url = buildString {
             append(API_ROOT).append(resource).append('?')
@@ -129,9 +158,10 @@ class HttpYouTubeGateway(
                 "$key=${URLEncoder.encode(value, Charsets.UTF_8.name())}"
             }
         }
-        val response = withContext(ioDispatcher) { transport.get(url, token) }
+        val response = withContext(ioDispatcher) { transport.send(YouTubeRequest(method, url, body?.toString()), token) }
         when (response.code) {
             HttpURLConnection.HTTP_OK -> Unit
+            HttpURLConnection.HTTP_NO_CONTENT -> return JSONObject()
             HttpURLConnection.HTTP_UNAUTHORIZED -> {
                 onTokenRefused(token)
                 throw YouTubeSignInNeeded()
@@ -223,22 +253,31 @@ class HttpYouTubeGateway(
     }
 }
 
+/** One HTTP request to the API: GET, POST or DELETE, with a JSON [body] for a POST. */
+data class YouTubeRequest(val method: String, val url: String, val body: String? = null)
+
 /** One HTTP answer: its status code and body. */
 data class YouTubeResponse(val code: Int, val body: String)
 
-/** Sends a GET with a bearer token. */
+/** Sends a request with a bearer token. */
 fun interface YouTubeTransport {
-    fun get(url: String, accessToken: String): YouTubeResponse
+    fun send(request: YouTubeRequest, accessToken: String): YouTubeResponse
 }
 
 private object UrlConnectionTransport : YouTubeTransport {
-    override fun get(url: String, accessToken: String): YouTubeResponse {
-        val connection = URL(url).openConnection() as HttpURLConnection
+    override fun send(request: YouTubeRequest, accessToken: String): YouTubeResponse {
+        val connection = URL(request.url).openConnection() as HttpURLConnection
         try {
+            connection.requestMethod = request.method
             connection.setRequestProperty("Authorization", "Bearer $accessToken")
             connection.setRequestProperty("Accept", "application/json")
             connection.connectTimeout = TIMEOUT_MILLIS
             connection.readTimeout = TIMEOUT_MILLIS
+            if (request.body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.outputStream.use { it.write(request.body.toByteArray(Charsets.UTF_8)) }
+            }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()

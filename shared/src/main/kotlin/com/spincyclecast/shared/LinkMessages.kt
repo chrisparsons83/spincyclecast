@@ -17,10 +17,26 @@ sealed interface HubMessage {
     @SerialName("hello")
     data class Hello(val protocolVersion: Int) : HubMessage
 
-    /** A ride has started: the TV Companion shows the Telemetry Overlay. */
+    /**
+     * A ride has started: the TV Companion shows the Telemetry Overlay and
+     * opens [playlistId], the YouTube playlist holding the ride's Ride Queue,
+     * unless it is already playing it. Sent again to a TV Companion that
+     * joins late.
+     */
     @Serializable
     @SerialName("rideStarted")
-    data object RideStarted : HubMessage
+    data class RideStarted(
+        /** Null while the playlist is still being written, or when no Ride Queue was built. */
+        val playlistId: String? = null,
+    ) : HubMessage
+
+    /**
+     * The ride's playlist, written after the ride started: the TV Companion
+     * opens it unless it is already playing it.
+     */
+    @Serializable
+    @SerialName("openPlaylist")
+    data class OpenPlaylist(val playlistId: String) : HubMessage
 
     /**
      * Exactly what the Telemetry Overlay shows this second, computed on the
@@ -47,6 +63,26 @@ sealed interface TvMessage {
     @Serializable
     @SerialName("hello")
     data class Hello(val protocolVersion: Int) : TvMessage
+
+    /**
+     * What the TV shows, sent on every change. The Ride Hub treats it as the
+     * truth about the TV.
+     */
+    @Serializable
+    @SerialName("status")
+    data class Status(val playlist: PlaylistStatus) : TvMessage
+}
+
+/** Whether the ride's playlist is playing in YouTube's TV app. */
+enum class PlaylistStatus {
+    /** No playlist to open: no Ride Queue was built, or it isn't written yet. */
+    None,
+
+    /** YouTube's TV app was asked to play it. */
+    Opened,
+
+    /** YouTube's TV app couldn't be opened on it. */
+    Failed,
 }
 
 /** The JSON both ends write and read. */

@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicReference
  * a time talks to. A new connection replaces the one before it, and there is
  * no auth. It answers each Ride Hub's Hello with its own protocol version and
  * hands [onMessage] everything a Ride Hub on the same version sends after it,
- * one message at a time and in order.
+ * one message at a time and in order. [send] answers that Ride Hub.
  */
 class LinkServer(
     private val onMessage: suspend (HubMessage) -> Unit,
@@ -31,6 +31,9 @@ class LinkServer(
 ) {
     private var server: EmbeddedServer<*, *>? = null
     private val current = AtomicReference<WebSocketSession?>(null)
+
+    /** The connected Ride Hub, once it has said hello on the same protocol version. */
+    private val answering = AtomicReference<WebSocketSession?>(null)
     private val delivering = Mutex()
 
     /** Starts listening on any free port, which NSD advertises; returns the port it listens on. */
@@ -42,6 +45,15 @@ class LinkServer(
         started.startSuspend(wait = false)
         server = started
         return started.engine.resolvedConnectors().first().port
+    }
+
+    /**
+     * Sends [message] to the Ride Hub connected on the same protocol version;
+     * dropped when there is none, or when the link fails meanwhile.
+     */
+    suspend fun send(message: TvMessage) {
+        val session = answering.get() ?: return
+        runCatching { session.sendMessage(message) }
     }
 
     /** Stops listening and drops the Ride Hub. */
@@ -61,6 +73,7 @@ class LinkServer(
                     message is HubMessage.Hello -> {
                         session.sendMessage(TvMessage.Hello(protocolVersion))
                         sameVersion = message.protocolVersion == protocolVersion
+                        if (sameVersion) answering.set(session)
                     }
                     // A Ride Hub on another version may mean something else by the same words.
                     sameVersion -> delivering.withLock { onMessage(message) }
@@ -68,6 +81,7 @@ class LinkServer(
             }
         } finally {
             current.compareAndSet(session, null)
+            answering.compareAndSet(session, null)
         }
     }
 

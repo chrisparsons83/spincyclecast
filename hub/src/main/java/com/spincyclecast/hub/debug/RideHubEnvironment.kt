@@ -2,6 +2,7 @@ package com.spincyclecast.hub.debug
 
 import com.spincyclecast.hub.RideHub
 import com.spincyclecast.hub.RideHubState
+import com.spincyclecast.hub.queue.RidePlaylists
 import com.spincyclecast.hub.ride.NoRideAlerter
 import com.spincyclecast.hub.ride.RideAlerter
 import com.spincyclecast.hub.ride.recomputeSummaries
@@ -79,6 +80,12 @@ class RideHubEnvironment(
     /** Database files and whole-history queries run off the main thread; tests pass their dispatcher. */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val alerter: RideAlerter = NoRideAlerter,
+    /**
+     * Writes each ride's Ride Queue to the rider's YouTube account, Sandbox
+     * rides included, so they rehearse the TV end to end; null leaves YouTube
+     * alone. A ride with no queue writes nothing.
+     */
+    private val ridePlaylists: RidePlaylists? = null,
 ) {
     private val _rideHub = MutableStateFlow<RideHub?>(null)
 
@@ -172,6 +179,7 @@ class RideHubEnvironment(
             changeSteadyWatts = steadyWatts::change,
             hrBand = { riderSettings.enduranceHrBand.first() },
             steadyWattsChanges = { steadyWatts.changes.first() },
+            ridePlaylists = ridePlaylists,
         )
         _debug.value = DebugState(choice = choice, replayRides = replayRides())
         if (persist) settings.setTelemetrySource(choice)

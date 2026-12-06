@@ -38,6 +38,12 @@ data class Ride(
     @Embedded(prefix = "summary_") val summary: RideSummary? = null,
     /** The change to Steady Watts offered after the ride, with the rider's answer; null when none was offered. */
     @Embedded(prefix = "offer_") val steadyWattsOffer: SteadyWattsOffer? = null,
+    /**
+     * The private YouTube playlist holding the ride's Ride Queue, kept so it
+     * can be deleted once a later ride has written its own; null when none was
+     * written or it has been deleted.
+     */
+    val playlistId: String? = null,
 )
 
 enum class RideMode { FreeRide, Workout }

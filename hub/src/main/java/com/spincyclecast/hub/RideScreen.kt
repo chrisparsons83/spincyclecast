@@ -23,16 +23,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spincyclecast.hub.queue.RidePlaylist
 import com.spincyclecast.hub.ride.Change
 import com.spincyclecast.hub.ride.Direction
 import com.spincyclecast.hub.ride.KnobHint
 import com.spincyclecast.hub.ride.LiveNumbers
-import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.SignalState
 import com.spincyclecast.hub.ride.StepCue
 import com.spincyclecast.hub.ride.StepReadout
@@ -42,24 +43,32 @@ import com.spincyclecast.hub.workout.CadenceBand
 import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WattBand
 import com.spincyclecast.hub.workout.WorkoutStep
+import com.spincyclecast.shared.PlaylistStatus
 import java.util.Locale
 
 /** The Ride Screen (landscape) for a ride being recorded. */
 @Composable
 fun RideScreen(
-    ride: RideInProgress,
+    riding: RideHubState.Riding,
     tvStatus: TvStatus,
+    tvPlaylist: PlaylistStatus?,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onEndRide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val ride = riding.ride
+    val playlist by riding.playlist.collectAsStateWithLifecycle()
     val numbers by ride.recorder.live.collectAsStateWithLifecycle()
     val secondsRidden by ride.recorder.secondsRidden.collectAsStateWithLifecycle()
     val paused by ride.recorder.paused.collectAsStateWithLifecycle()
     val signal by ride.recorder.signal.collectAsStateWithLifecycle()
     val cue by ride.cue.collectAsStateWithLifecycle()
-    RideScreen(numbers, secondsRidden, paused, signal, ride.steps, cue, tvStatus, onPause, onResume, onEndRide, modifier)
+    RideScreen(
+        numbers, secondsRidden, paused, signal, ride.steps, cue, tvStatus, onPause, onResume, onEndRide, modifier,
+        tvPlaylist = tvPlaylist,
+        playlist = playlist,
+    )
 }
 
 /**
@@ -68,7 +77,9 @@ fun RideScreen(
  * while paused. A full-width bar warns when the bike or HR Strap is Signal Lost, and
  * that device's numbers show no value with a small red mark. A Workout adds a
  * one-line step readout with its knob hint, time in band and one cue. A chip
- * says whether the ride is reaching the TV Companion. Keeps the display on.
+ * says whether the ride is reaching the TV Companion and playing the Ride
+ * Queue there, and a line says what became of the queue on its way to YouTube.
+ * Keeps the display on.
  */
 @Composable
 fun RideScreen(
@@ -83,6 +94,10 @@ fun RideScreen(
     onResume: () -> Unit,
     onEndRide: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether the TV Companion has the ride's playlist playing; null when it hasn't said. */
+    tvPlaylist: PlaylistStatus? = null,
+    /** Where writing the Ride Queue to YouTube has got to. */
+    playlist: RidePlaylist = RidePlaylist.NoQueue(),
 ) {
     ScreenOrientation(Orientation.Landscape)
     KeepScreenOn()
@@ -96,8 +111,9 @@ fun RideScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { if (steps.isNotEmpty()) StepReadoutLine(cue) }
-                    TvChip(tvStatus)
+                    TvChip(tvStatus, tvPlaylist)
                 }
+                RideQueueNotice(playlist)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Readout(stringResource(R.string.watts), numbers.watts?.toString(), lost = signal.bikeLost)
                     Readout(
@@ -254,10 +270,33 @@ private fun changeText(change: Change): String = when (change) {
     }
 }
 
-/** Whether the ride is reaching the TV Companion; the ride never waits for it. */
+/** What became of the Ride Queue on its way to YouTube, when there is anything to tell. */
 @Composable
-private fun TvChip(status: TvStatus) {
-    val problem = status == TvStatus.UpdateNeeded
+private fun RideQueueNotice(playlist: RidePlaylist) {
+    val lines = buildList {
+        if (playlist.dropped.isNotEmpty()) {
+            val count = playlist.dropped.size
+            add(
+                pluralStringResource(
+                    R.plurals.ride_queue_dropped, count, count, playlist.dropped.joinToString(", ") { it.title },
+                ),
+            )
+        }
+        if (playlist is RidePlaylist.Failed) add(stringResource(R.string.ride_queue_not_saved))
+    }
+    if (lines.isEmpty()) return
+    Column {
+        lines.forEach { line ->
+            Text(line, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+/** Whether the ride is reaching the TV Companion, and playing the Ride Queue there; the ride never waits for it. */
+@Composable
+private fun TvChip(status: TvStatus, playlist: PlaylistStatus?) {
+    val playlistFailed = status == TvStatus.Connected && playlist == PlaylistStatus.Failed
+    val problem = status == TvStatus.UpdateNeeded || playlistFailed
     Surface(
         color = if (problem) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
         contentColor = if (problem) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
@@ -267,7 +306,11 @@ private fun TvChip(status: TvStatus) {
             stringResource(
                 when (status) {
                     TvStatus.NotFound -> R.string.tv_not_found
-                    TvStatus.Connected -> R.string.tv_connected
+                    TvStatus.Connected -> when (playlist) {
+                        PlaylistStatus.Opened -> R.string.tv_playing_queue
+                        PlaylistStatus.Failed -> R.string.tv_queue_failed
+                        PlaylistStatus.None, null -> R.string.tv_connected
+                    }
                     TvStatus.UpdateNeeded -> R.string.tv_update_needed
                 },
             ),

@@ -28,6 +28,8 @@ WSL with mirrored networking.
 ## 3. Overlay permission
 
 - [ ] `adb shell appops set com.spincyclecast.tv SYSTEM_ALERT_WINDOW allow`
+- [ ] YouTube's own TV app is signed in on the Onn with the rider's Premium
+      account, the same account the Ride Hub signs in to.
 - [ ] Open **TV Companion** from the Onn's apps row. It starts listening for the
       Ride Hub and shows "Overlay permission: granted". Opening it once is
       only needed after an install, since it starts by itself at boot.
@@ -45,5 +47,18 @@ WSL with mirrored networking.
 - [ ] With the Onn off, start a ride: the chip reads "TV: not found" and the ride
       records as normal.
 
+- [ ] Build a Ride Queue of two or three ordinary videos (no live streams) and
+      start a ride with it. Within a few seconds a private playlist named like
+      "Ride · Dec 3, 6:40 pm" appears in the rider's YouTube library, YouTube's
+      TV app opens on it behind the strip, and the chip reads "TV: playing the
+      Ride Queue".
+- [ ] It plays with no ads (Premium), and each video follows the last in the
+      order queued.
+- [ ] Start the next ride with a queue: its playlist replaces the last one,
+      which is gone from the library.
+- [ ] Start a ride with no queue: YouTube isn't opened and no playlist is made.
+
 If the strip never shows but the chip reads "TV: connected", run step 3 again:
-`adb logcat -s TvCompanion` says when the permission is missing.
+`adb logcat -s TvCompanion` says when the permission is missing. Without it,
+YouTube can't be opened from the background either, and the chip reads "TV
+couldn't open the Ride Queue".
