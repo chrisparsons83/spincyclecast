@@ -6,16 +6,14 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.nsd.NsdManager
-import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.util.Log
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
-import com.spincyclecast.shared.LinkProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /**
  * The `specialUse` foreground service the TV Companion runs in from boot: it
@@ -25,7 +23,7 @@ import kotlinx.coroutines.withContext
 class CompanionService : LifecycleService() {
     private val companion = TvCompanion()
     private lateinit var overlay: OverlayWindow
-    private var advertising: NsdManager.RegistrationListener? = null
+    private lateinit var advertiser: NsdAdvertiser
 
     override fun onCreate() {
         super.onCreate()
@@ -36,9 +34,16 @@ class CompanionService : LifecycleService() {
             startForeground(NOTIFICATION_ID, notification())
         }
         overlay = OverlayWindow(this)
+        advertiser = NsdAdvertiser(this)
         lifecycleScope.launch {
-            val port = withContext(Dispatchers.IO) { companion.start() }
-            advertise(port)
+            val port = try {
+                withContext(Dispatchers.IO) { companion.start() }
+            } catch (e: IOException) {
+                Log.e(LOG_TAG, "Couldn't start listening for the Ride Hub", e)
+                stopSelf()
+                return@launch
+            }
+            advertiser.advertise(port)
         }
         lifecycleScope.launch { companion.overlay.collect(overlay::show) }
     }
@@ -50,34 +55,10 @@ class CompanionService : LifecycleService() {
     }
 
     override fun onDestroy() {
-        advertising?.let { runCatching { getSystemService(NsdManager::class.java).unregisterService(it) } }
+        advertiser.stop()
         companion.stop()
         overlay.show(TelemetryOverlay.Hidden)
         super.onDestroy()
-    }
-
-    /** Advertises the link on [port] over NSD, so the Ride Hub can find it. */
-    private fun advertise(port: Int) {
-        val service = NsdServiceInfo().apply {
-            serviceName = getString(R.string.app_name)
-            serviceType = LinkProtocol.NSD_SERVICE_TYPE
-            setPort(port)
-        }
-        val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(service: NsdServiceInfo) {
-                Log.i(TAG, "Advertising the link as ${service.serviceName} on port $port")
-            }
-
-            override fun onRegistrationFailed(service: NsdServiceInfo, errorCode: Int) {
-                Log.e(TAG, "Couldn't advertise the link: error $errorCode")
-            }
-
-            override fun onServiceUnregistered(service: NsdServiceInfo) = Unit
-
-            override fun onUnregistrationFailed(service: NsdServiceInfo, errorCode: Int) = Unit
-        }
-        getSystemService(NsdManager::class.java).registerService(service, NsdManager.PROTOCOL_DNS_SD, listener)
-        advertising = listener
     }
 
     private fun notification(): Notification {
@@ -93,7 +74,6 @@ class CompanionService : LifecycleService() {
     }
 
     companion object {
-        private const val TAG = "TvCompanion"
         private const val CHANNEL_ID = "link"
         private const val NOTIFICATION_ID = 1
 

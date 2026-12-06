@@ -1,7 +1,6 @@
 package com.spincyclecast.shared.link
 
 import com.spincyclecast.shared.HubMessage
-import com.spincyclecast.shared.LinkJson
 import com.spincyclecast.shared.LinkProtocol
 import com.spincyclecast.shared.TvMessage
 import io.ktor.client.HttpClient
@@ -9,9 +8,7 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocketSession
-import io.ktor.websocket.Frame
 import io.ktor.websocket.close
-import io.ktor.websocket.readText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -41,7 +38,7 @@ class LinkClient(private val protocolVersion: Int = LinkProtocol.VERSION) : Clos
         val socket = http.webSocketSession(host = host, port = port, path = LINK_PATH)
         try {
             val tvVersion = withTimeoutOrNull(HELLO_TIMEOUT) {
-                socket.send(Frame.Text(LinkJson.encode(HubMessage.Hello(protocolVersion))))
+                socket.sendMessage(HubMessage.Hello(protocolVersion))
                 awaitHello(socket)
             } ?: throw IOException("The TV Companion didn't answer the hello")
             if (tvVersion != protocolVersion) {
@@ -59,7 +56,7 @@ class LinkClient(private val protocolVersion: Int = LinkProtocol.VERSION) : Clos
 
     private suspend fun awaitHello(socket: DefaultClientWebSocketSession): Int {
         for (frame in socket.incoming) {
-            val message = (frame as? Frame.Text)?.let { LinkJson.decodeTv(it.readText()) }
+            val message = frame.tvMessage()
             if (message is TvMessage.Hello) return message.protocolVersion
         }
         throw IOException("The TV Companion closed the link before saying hello")
@@ -81,7 +78,7 @@ class LinkSession internal constructor(private val socket: DefaultClientWebSocke
     }
 
     /** Sends [message]; throws once the link has closed. */
-    suspend fun send(message: HubMessage) = socket.send(Frame.Text(LinkJson.encode(message)))
+    suspend fun send(message: HubMessage) = socket.sendMessage(message)
 
     /** Returns once the link has closed, from either end. */
     suspend fun awaitClosed() = reading.join()

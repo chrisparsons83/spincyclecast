@@ -16,6 +16,10 @@ _Avoid_: receiver, TV app, Cast receiver
 The live ride numbers drawn on top of the TV's full-screen video, grouped into cards and docked to one side of the screen (a strip on the left or right, a band on the top or bottom); the rider moves it to another side, shows it or hides it from the Ride Hub mid-ride.
 _Avoid_: sidebar, HUD, panel
 
+**Overlay Frame**:
+Exactly what the Telemetry Overlay shows for one second of a ride, worked out on the Ride Hub and sent to the TV Companion once a second, so the TV never disagrees with the Ride Screen.
+_Avoid_: tick, update, telemetry packet
+
 **Ride Screen**:
 The Ride Hub's landscape screen during every ride, whether or not the Telemetry Overlay is showing: large controls (overlay side and visibility, pause, skip video, end) with the live numbers kept to one compact row, since the rider watches the TV.
 _Avoid_: dashboard, phone overlay

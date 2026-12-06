@@ -32,7 +32,7 @@ class OverlayWindow(private val context: Context) {
 
     private fun add(): TextView? {
         if (!Settings.canDrawOverlays(context)) {
-            Log.w(TAG, "No overlay permission; grant it with adb (see docs/tv-companion-setup.md)")
+            Log.w(LOG_TAG, "No overlay permission; grant it with adb (see docs/tv-companion-setup.md)")
             return null
         }
         val view = TextView(context).apply {
@@ -61,7 +61,6 @@ class OverlayWindow(private val context: Context) {
     }
 
     private companion object {
-        const val TAG = "TvCompanion"
         const val STRIP_WIDTH = 0.2
         const val NO_VALUE = "--"
     }

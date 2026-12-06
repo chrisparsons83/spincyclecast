@@ -1,7 +1,6 @@
 package com.spincyclecast.shared.link
 
 import com.spincyclecast.shared.HubMessage
-import com.spincyclecast.shared.LinkJson
 import com.spincyclecast.shared.LinkProtocol
 import com.spincyclecast.shared.TvMessage
 import io.ktor.server.application.install
@@ -13,10 +12,8 @@ import io.ktor.server.websocket.DefaultWebSocketServerSession
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.CloseReason
-import io.ktor.websocket.Frame
 import io.ktor.websocket.WebSocketSession
 import io.ktor.websocket.close
-import io.ktor.websocket.readText
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicReference
@@ -36,9 +33,9 @@ class LinkServer(
     private val current = AtomicReference<WebSocketSession?>(null)
     private val delivering = Mutex()
 
-    /** Starts listening on [port], any free one by default; returns the port it listens on. */
-    suspend fun start(port: Int = 0): Int {
-        val started = embeddedServer(CIO, port = port) {
+    /** Starts listening on any free port, which NSD advertises; returns the port it listens on. */
+    suspend fun start(): Int {
+        val started = embeddedServer(CIO, port = 0) {
             install(WebSockets)
             routing { webSocket(LINK_PATH) { serve(this) } }
         }
@@ -59,10 +56,10 @@ class LinkServer(
         try {
             for (frame in session.incoming) {
                 if (current.get() !== session) break
-                val message = (frame as? Frame.Text)?.let { LinkJson.decodeHub(it.readText()) } ?: continue
+                val message = frame.hubMessage() ?: continue
                 when {
                     message is HubMessage.Hello -> {
-                        session.send(Frame.Text(LinkJson.encode(TvMessage.Hello(protocolVersion))))
+                        session.sendMessage(TvMessage.Hello(protocolVersion))
                         sameVersion = message.protocolVersion == protocolVersion
                     }
                     // A Ride Hub on another version may mean something else by the same words.

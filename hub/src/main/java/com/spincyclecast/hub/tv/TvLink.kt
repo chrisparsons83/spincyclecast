@@ -64,12 +64,12 @@ class TvLink(
             .distinctUntilChanged()
             .collectLatest { ride ->
                 _status.value = TvStatus.NotFound
-                if (ride != null) sendRide(ride)
+                if (ride != null) sendToWhicheverTvIsFound(ride)
             }
     }
 
     /** Sends [ride] to whichever TV Companion is found, until the ride ends. */
-    private suspend fun sendRide(ride: RideInProgress) {
+    private suspend fun sendToWhicheverTvIsFound(ride: RideInProgress) {
         finder.find().collectLatest { address ->
             _status.value = TvStatus.NotFound
             if (address != null) sendRide(ride, address)
@@ -78,29 +78,29 @@ class TvLink(
 
     /** Sends [ride] to the TV Companion at [address] until the ride ends or the link closes. */
     private suspend fun sendRide(ride: RideInProgress, address: TvAddress) {
-        val handshake = try {
-            client.connect(address.host, address.port)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return
-        }
+        val handshake = ignoringLinkFailures { client.connect(address.host, address.port) } ?: return
         when (handshake) {
             is Handshake.Mismatch -> _status.value = TvStatus.UpdateNeeded
             is Handshake.Connected -> {
                 _status.value = TvStatus.Connected
                 try {
-                    sendFrames(ride, handshake.session)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // The link dropped; the ride carries on without the TV.
+                    // When the link drops, the ride carries on without the TV.
+                    ignoringLinkFailures { sendFrames(ride, handshake.session) }
                 } finally {
                     _status.value = TvStatus.NotFound
                     endRide(handshake.session)
                 }
             }
         }
+    }
+
+    /** Runs [block], giving null when the link fails; cancellation still goes through. */
+    private inline fun <T> ignoringLinkFailures(block: () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     private suspend fun sendFrames(ride: RideInProgress, session: LinkSession) = coroutineScope {

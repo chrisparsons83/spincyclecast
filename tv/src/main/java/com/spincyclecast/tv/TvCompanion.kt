@@ -7,6 +7,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+/** The tag the TV Companion logs under: `adb logcat -s TvCompanion`. */
+const val LOG_TAG = "TvCompanion"
+
 /** What the Telemetry Overlay shows. */
 sealed interface TelemetryOverlay {
     data object Hidden : TelemetryOverlay
@@ -26,8 +29,8 @@ class TvCompanion {
 
     private val link = LinkServer(onMessage = ::onMessage)
 
-    /** Listens for the Ride Hub on [port], any free one by default; returns the port it listens on. */
-    suspend fun start(port: Int = 0): Int = link.start(port)
+    /** Listens for the Ride Hub on any free port; returns the port it listens on. */
+    suspend fun start(): Int = link.start()
 
     fun stop() = link.stop()
 
