@@ -14,10 +14,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -37,7 +38,7 @@ sealed interface BikeStatus {
     /** First use, or after "forget device": scanning for a bike named `ICSE`. */
     data object Searching : BikeStatus
 
-    /** Connecting to the remembered bike, or reconnecting after a dropout. */
+    /** Connecting to the remembered bike, or reconnecting after the link drops. */
     data class Connecting(val bike: RememberedDevice) : BikeStatus
 
     /** Connected with FTMS, Indoor Bike Data arriving. */
@@ -121,12 +122,24 @@ class BikeConnection(
             }
     }
 
-    /** Scans until a bike named `ICSE` is heard, and remembers it. */
+    /**
+     * Scans until a bike named `ICSE` is heard, and remembers it. A scan that
+     * fails or ends without hearing it (Bluetooth switched off mid-scan) is
+     * tried again after a pause, as a dropped link is.
+     */
     private suspend fun findBike() {
-        awaitRadio()
-        _status.value = BikeStatus.Searching
-        val found = radio.scan(Ftms.BIKE_NAME).first { it.name == Ftms.BIKE_NAME }
-        settings.setRememberedBike(RememberedDevice(found.address, found.name))
+        while (true) {
+            awaitRadio()
+            _status.value = BikeStatus.Searching
+            val found = radio.scan(Ftms.BIKE_NAME)
+                .catch { }
+                .firstOrNull { it.name == Ftms.BIKE_NAME }
+            if (found != null) {
+                settings.setRememberedBike(RememberedDevice(found.address, found.name))
+                return
+            }
+            delay(RECONNECT_AFTER)
+        }
     }
 
     /** Connects to [bike] and reconnects whenever the link drops, until cancelled. */
@@ -134,7 +147,8 @@ class BikeConnection(
         while (true) {
             awaitRadio()
             _status.value = BikeStatus.Connecting(bike)
-            radio.connect(bike.address).collect { event ->
+            // A link that fails, as one that drops, is tried again after a pause.
+            radio.connect(bike.address).catch { }.collect { event ->
                 when (event) {
                     is BikeLinkEvent.Connected ->
                         _status.value =

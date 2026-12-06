@@ -11,14 +11,14 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * The real Telemetry Source's bike half, against a fake BLE radio: finding
- * the bike by its `ICSE` name, remembering it, reconnecting after dropouts,
- * proprietary-only mode and forgetting the bike.
+ * The real Telemetry Source's bike half, against a fake BLE radio: readings
+ * from the bike found by its `ICSE` name, the Bike's Connection Changes as
+ * the link drops and comes back, proprietary-only mode, and needing the bike
+ * to start a ride. The connection itself is in [BikeConnectionTest].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RealTelemetrySourceTest {
@@ -52,21 +52,7 @@ class RealTelemetrySourceTest {
     }
 
     @Test
-    fun `a remembered bike is connected to on later rides without scanning`() = runTest {
-        radio.devices.value = listOf(FakeBikeRadio.Device(BIKE, "ICSE"))
-        settings.rememberedBike.value = RememberedDevice(BIKE, "ICSE")
-        val bike = bikeConnection()
-
-        record(RealTelemetrySource(bike, TestClock(testScheduler)))
-        runCurrent()
-
-        assertEquals(0, radio.scans)
-        assertEquals(BIKE, radio.connectedTo)
-        assertEquals(BikeStatus.Connected(RememberedDevice(BIKE, "ICSE")), bike.status.value)
-    }
-
-    @Test
-    fun `after a dropout the bike reconnects on its own and its readings resume`() = runTest {
+    fun `after the link drops the bike reconnects on its own and its readings resume`() = runTest {
         rememberBikeInRange()
         val events = record(RealTelemetrySource(bikeConnection(), TestClock(testScheduler)))
         runCurrent()
@@ -116,58 +102,6 @@ class RealTelemetrySourceTest {
         assertTrue(source.readyToStart())
     }
 
-    @Test
-    fun `forgetting the bike drops it and scans for one afresh`() = runTest {
-        rememberBikeInRange()
-        val bike = bikeConnection()
-        backgroundScope.launch { bike.watch().collect {} }
-        runCurrent()
-        radio.devices.value = listOf(FakeBikeRadio.Device(NEW_BIKE, "ICSE"))
-
-        settings.setRememberedBike(null)
-        runCurrent()
-
-        assertEquals(1, radio.scans)
-        assertEquals(RememberedDevice(NEW_BIKE, "ICSE"), settings.rememberedBike.value)
-        assertEquals(NEW_BIKE, radio.connectedTo)
-    }
-
-    @Test
-    fun `without the Bluetooth permission or with Bluetooth off the rider is told, and it connects once allowed`() =
-        runTest {
-            rememberBikeInRange()
-            radio.readiness = RadioReadiness.PermissionNeeded
-            val bike = bikeConnection()
-            backgroundScope.launch { bike.watch().collect {} }
-            runCurrent()
-            assertEquals(BikeStatus.PermissionNeeded, bike.status.value)
-
-            radio.readiness = RadioReadiness.BluetoothOff
-            advanceTimeBy(1_500)
-            assertEquals(BikeStatus.BluetoothOff, bike.status.value)
-
-            radio.readiness = RadioReadiness.Ready
-            advanceTimeBy(1_500)
-            assertEquals(BikeStatus.Connected(RememberedDevice(BIKE, "ICSE")), bike.status.value)
-        }
-
-    @Test
-    fun `the bike is let go a few seconds after nothing needs it`() = runTest {
-        rememberBikeInRange()
-        val bike = bikeConnection()
-        val watching = backgroundScope.launch { bike.watch().collect {} }
-        runCurrent()
-        assertEquals(BIKE, radio.connectedTo)
-
-        watching.cancel()
-        advanceTimeBy(1_000)
-        assertEquals(BIKE, radio.connectedTo, "a moment's gap keeps the link")
-        advanceTimeBy(5_000)
-
-        assertNull(radio.connectedTo)
-        assertEquals(BikeStatus.Idle, bike.status.value)
-    }
-
     private fun rememberBikeInRange() {
         radio.devices.value = listOf(FakeBikeRadio.Device(BIKE, "ICSE"))
         settings.rememberedBike.value = RememberedDevice(BIKE, "ICSE")
@@ -186,7 +120,6 @@ class RealTelemetrySourceTest {
     private companion object {
         const val BIKE = "C4:7F:51:00:12:34"
         const val STRAP = "E8:11:22:33:44:55"
-        const val NEW_BIKE = "C4:7F:51:00:56:78"
 
         /** Captured on an IC Bike SE: 66 rpm, resistance 12, 20 W. */
         val FRAME_66_RPM_12_20_W = byteArrayOf(

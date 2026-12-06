@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.flow
 
 /**
  * A BLE neighbourhood for tests: devices in range, a bike that can be asleep,
- * in proprietary-only mode or dropping its link, and Indoor Bike Data frames
+ * in proprietary-only mode or dropping its link, scans that fail, and Indoor Bike Data frames
  * sent on demand.
  */
 class FakeBikeRadio(var readiness: RadioReadiness = RadioReadiness.Ready) : BikeRadio {
@@ -16,6 +16,9 @@ class FakeBikeRadio(var readiness: RadioReadiness = RadioReadiness.Ready) : Bike
 
     /** The devices in range; a scan hears every one, whatever its name. */
     val devices = MutableStateFlow<List<Device>>(emptyList())
+
+    /** How many of the next scans fail, as the platform's scanner sometimes does. */
+    var failingScans = 0
 
     /** How many scans have run. */
     var scans = 0
@@ -31,6 +34,10 @@ class FakeBikeRadio(var readiness: RadioReadiness = RadioReadiness.Ready) : Bike
 
     override fun scan(name: String): Flow<FoundDevice> = flow {
         scans++
+        if (failingScans > 0) {
+            failingScans--
+            throw IllegalStateException("BLE scan failed")
+        }
         devices.collect { inRange -> for (device in inRange) emit(FoundDevice(device.address, device.name)) }
     }
 
