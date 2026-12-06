@@ -488,6 +488,8 @@ class QueueBuilderTest {
         val meter = CoverageMeter(queue, rideLengthSeconds = 45 * 60)
 
         assertEquals(listOf("endgame", "rooks"), meter.videosAfterLive.map { it.videoId })
+        assertEquals(listOf(600, 2100, 0, 0, 0), meter.segmentSeconds, "what follows a live stream never plays, so fills nothing")
+        assertEquals(45 * 60, meter.queuedSeconds)
         assertEquals(emptyList(), CoverageMeter(listOf(video("opening", 10), stream("news", fallbackChannel = true)), 45 * 60).videosAfterLive)
     }
 

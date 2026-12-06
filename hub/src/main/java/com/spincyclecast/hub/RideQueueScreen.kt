@@ -354,6 +354,7 @@ fun CoverageMeterView(meter: CoverageMeter, modifier: Modifier = Modifier) {
             drawRect(track, size = size)
             var x = 0f
             for ((index, meterSegment) in meter.segments.withIndex()) {
+                if (meterSegment.seconds == 0) continue
                 val width = size.width * meterSegment.seconds / total
                 val bar = Size((width - gap).coerceAtLeast(1f), size.height)
                 drawRect(if (index % 2 == 0) segment else alternate, topLeft = Offset(x, 0f), size = bar)

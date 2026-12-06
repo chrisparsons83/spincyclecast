@@ -24,16 +24,23 @@ fun Video.toQueuedVideo() = QueuedVideo(
 /**
  * The coverage meter: queued time against the ride's length, one segment per
  * queued video counting its full length. A live stream has no length: it fills
- * whatever is left of the ride, so a queue holding one is never short, and the
- * Fallback Channel's stream is the hatched segment at the end. A Free Ride has
- * no length, so its queue is never short.
+ * whatever is left of the ride, so a queue holding one is never short, and
+ * whatever is queued after it fills nothing, as it never plays. The Fallback
+ * Channel's stream is the hatched segment at the end. A Free Ride has no
+ * length, so its queue is never short.
  */
 data class CoverageMeter(val queue: List<QueuedVideo>, val rideLengthSeconds: Int?) {
     val segments: List<MeterSegment>
         get() {
             var played = 0
+            var liveReached = false
             return queue.map { video ->
-                val seconds = if (video.live) (rideLengthSeconds?.minus(played) ?: 0).coerceAtLeast(0) else video.durationSeconds
+                val seconds = when {
+                    liveReached -> 0
+                    video.live -> (rideLengthSeconds?.minus(played) ?: 0).coerceAtLeast(0)
+                    else -> video.durationSeconds
+                }
+                if (video.live) liveReached = true
                 played += seconds
                 MeterSegment(seconds, hatched = video.fallbackChannel)
             }
