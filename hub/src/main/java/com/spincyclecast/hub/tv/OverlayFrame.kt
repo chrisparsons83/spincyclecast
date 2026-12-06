@@ -29,7 +29,7 @@ fun overlayFrame(ride: RideInProgress, stepName: (StepKind) -> String): HubMessa
     val elapsed = ride.recorder.secondsRidden.value
     val soFar = ride.soFar.value
     val steps = ride.steps
-    val index = steps.indexOfFirst { elapsed >= it.startSecond && elapsed < it.endSecond }.takeIf { it >= 0 }
+    val index = ride.stepIndexAt(elapsed)
     val step = index?.let(steps::get)
     val watts = live.watts?.let { soFar.recentWatts ?: it }
     val hint = ride.cue.value?.knobHint?.takeIf { step != null }
@@ -37,9 +37,9 @@ fun overlayFrame(ride: RideInProgress, stepName: (StepKind) -> String): HubMessa
         watts = watts,
         wattsFit = step?.let { fit(watts?.toDouble(), it.watts.low, it.watts.high) },
         averageWatts = soFar.averageWatts,
-        step = step?.let { CurrentStep(name(steps, index, stepName), index, it.watts.range(), it.endSecond - elapsed) },
+        step = step?.let { CurrentStep(numberedStepName(steps, index, stepName), index, it.watts.range(), it.endSecond - elapsed) },
         nextStep = index?.let { steps.getOrNull(it + 1) }?.let { next ->
-            NextStep(name(steps, index + 1, stepName), next.watts.range(), next.lengthSeconds)
+            NextStep(numberedStepName(steps, index + 1, stepName), next.watts.range(), next.lengthSeconds)
         },
         knob = live.resistance,
         knobHint = hint?.knob,
@@ -68,7 +68,7 @@ fun overlaySteps(ride: RideInProgress): List<OverlayStep> {
 }
 
 /** The step at [index] named as the rider reads it, numbered when its kind has more than one step. */
-private fun name(steps: List<WorkoutStep>, index: Int, stepName: (StepKind) -> String): String {
+private fun numberedStepName(steps: List<WorkoutStep>, index: Int, stepName: (StepKind) -> String): String {
     val kind = steps[index].kind
     val ofKind = steps.count { it.kind == kind }
     if (ofKind == 1) return stepName(kind)

@@ -63,6 +63,9 @@ class RideInProgress private constructor(
 
     private var openPause: Pause? = null
 
+    /** Which of [steps] is ridden at [second]; null for a Free Ride or once the steps are done. */
+    fun stepIndexAt(second: Int): Int? = steps.indexOfFirst { second >= it.startSecond && second < it.endSecond }.takeIf { it >= 0 }
+
     /** Keeps the rider's pause and the bike auto-pause from both opening a Pause at once. */
     private val pausing = Mutex()
 

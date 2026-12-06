@@ -67,7 +67,7 @@ class OverlayWindow(private val context: Context) {
 
     private fun layoutFor(side: OverlaySide): WindowManager.LayoutParams {
         val screen = context.resources.displayMetrics
-        val strip = side == OverlaySide.Left || side == OverlaySide.Right
+        val strip = side.isStrip
         return WindowManager.LayoutParams(
             if (strip) (screen.widthPixels * STRIP_WIDTH).roundToInt() else WindowManager.LayoutParams.MATCH_PARENT,
             if (strip) WindowManager.LayoutParams.MATCH_PARENT else (screen.heightPixels * BAND_HEIGHT).roundToInt(),

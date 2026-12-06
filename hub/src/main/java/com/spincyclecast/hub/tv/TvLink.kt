@@ -97,7 +97,7 @@ class TvLink(
         if (shown == null) {
             TvOverlay(wanted.side, wanted.visible)
         } else {
-            TvOverlay(shown.side, shown.visible, permissionMissing = !shown.permission)
+            TvOverlay(shown.side, shown.visible, permissionMissing = !shown.permissionGranted)
         }
     }
 

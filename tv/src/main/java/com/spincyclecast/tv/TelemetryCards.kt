@@ -45,7 +45,7 @@ import java.util.Locale
 @Composable
 fun TelemetryCards(overlay: TelemetryOverlay.Showing, modifier: Modifier = Modifier) {
     val frame = overlay.frame
-    val strip = overlay.side == OverlaySide.Left || overlay.side == OverlaySide.Right
+    val strip = overlay.side.isStrip
     val cards: List<@Composable (Modifier) -> Unit> = listOf(
         { StepCard(frame, overlay.steps, profileHeight = if (strip) 40.dp else 8.dp, it) },
         { WattsCard(frame, it) },

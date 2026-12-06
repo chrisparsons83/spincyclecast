@@ -120,7 +120,7 @@ class TvCompanionTest {
         link.send(HubMessage.RideStarted(steps = steps, overlay = OverlayPlacement(OverlaySide.Top, visible = true)))
 
         awaitOverlay(TelemetryOverlay.Showing(OverlaySide.Top, steps, HubMessage.OverlayFrame()))
-        awaitOverlayStatus(link, OverlayStatus(permission = true, OverlaySide.Top, visible = true))
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = true, OverlaySide.Top, visible = true))
     }
 
     @Test
@@ -133,7 +133,7 @@ class TvCompanionTest {
         for (side in listOf(OverlaySide.Left, OverlaySide.Bottom, OverlaySide.Top, OverlaySide.Right)) {
             link.send(HubMessage.PlaceOverlay(OverlayPlacement(side, visible = true)))
             awaitOverlay(TelemetryOverlay.Showing(side, steps, HubMessage.OverlayFrame(watts = 150)))
-            awaitOverlayStatus(link, OverlayStatus(permission = true, side, visible = true))
+            awaitOverlayStatus(link, OverlayStatus(permissionGranted = true, side, visible = true))
         }
     }
 
@@ -145,12 +145,12 @@ class TvCompanionTest {
 
         link.send(HubMessage.PlaceOverlay(OverlayPlacement(OverlaySide.Left, visible = false)))
         awaitOverlay(TelemetryOverlay.Hidden)
-        awaitOverlayStatus(link, OverlayStatus(permission = true, OverlaySide.Left, visible = false))
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = true, OverlaySide.Left, visible = false))
         link.send(HubMessage.OverlayFrame(watts = 160))
         link.send(HubMessage.PlaceOverlay(OverlayPlacement(OverlaySide.Left, visible = true)))
 
         awaitOverlay(showing(HubMessage.OverlayFrame(watts = 160), side = OverlaySide.Left))
-        awaitOverlayStatus(link, OverlayStatus(permission = true, OverlaySide.Left, visible = true))
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = true, OverlaySide.Left, visible = true))
     }
 
     @Test
@@ -159,7 +159,7 @@ class TvCompanionTest {
 
         link.send(HubMessage.RideStarted(overlay = OverlayPlacement(OverlaySide.Bottom, visible = false)))
 
-        awaitOverlayStatus(link, OverlayStatus(permission = true, OverlaySide.Bottom, visible = false))
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = true, OverlaySide.Bottom, visible = false))
         assertEquals(TelemetryOverlay.Hidden, companion.overlay.value)
     }
 
@@ -169,10 +169,10 @@ class TvCompanionTest {
         val link = connect()
 
         link.send(HubMessage.RideStarted(overlay = OverlayPlacement(OverlaySide.Left, visible = true)))
-        awaitOverlayStatus(link, OverlayStatus(permission = false, OverlaySide.Left, visible = false))
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = false, OverlaySide.Left, visible = false))
         link.send(HubMessage.PlaceOverlay(OverlayPlacement(OverlaySide.Top, visible = true)))
 
-        awaitOverlayStatus(link, OverlayStatus(permission = false, OverlaySide.Top, visible = false))
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = false, OverlaySide.Top, visible = false))
         assertEquals(TelemetryOverlay.Hidden, companion.overlay.value)
     }
 
@@ -181,13 +181,13 @@ class TvCompanionTest {
         overlayPermission = false
         val link = connect()
         link.send(HubMessage.RideStarted())
-        awaitOverlayStatus(link, OverlayStatus(permission = false, OverlaySide.Right, visible = false))
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = false, OverlaySide.Right, visible = false))
 
         overlayPermission = true
         link.send(HubMessage.PlaceOverlay(OverlayPlacement(OverlaySide.Left, visible = true)))
 
         awaitOverlay(showing(side = OverlaySide.Left))
-        awaitOverlayStatus(link, OverlayStatus(permission = true, OverlaySide.Left, visible = true))
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = true, OverlaySide.Left, visible = true))
     }
 
     @Test
@@ -195,26 +195,26 @@ class TvCompanionTest {
         overlayPermission = false
         val link = connect()
         link.send(HubMessage.RideStarted())
-        awaitOverlayStatus(link, OverlayStatus(permission = false, OverlaySide.Right, visible = false))
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = false, OverlaySide.Right, visible = false))
 
         overlayPermission = true
         link.send(HubMessage.OverlayFrame(watts = 150))
 
         awaitOverlay(showing(HubMessage.OverlayFrame(watts = 150)))
-        awaitOverlayStatus(link, OverlayStatus(permission = true, OverlaySide.Right, visible = true))
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = true, OverlaySide.Right, visible = true))
     }
 
     @Test
     fun `the overlay permission revoked mid-ride hides the overlay at the next frame and the Ride Hub is told`() = runBlocking {
         val link = connect()
         link.send(HubMessage.RideStarted())
-        awaitOverlayStatus(link, OverlayStatus(permission = true, OverlaySide.Right, visible = true))
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = true, OverlaySide.Right, visible = true))
 
         overlayPermission = false
         link.send(HubMessage.OverlayFrame(watts = 150))
 
         awaitOverlay(TelemetryOverlay.Hidden)
-        awaitOverlayStatus(link, OverlayStatus(permission = false, OverlaySide.Right, visible = false))
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = false, OverlaySide.Right, visible = false))
     }
 
     private val steps = listOf(

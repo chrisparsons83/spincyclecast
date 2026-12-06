@@ -363,20 +363,13 @@ private fun OverlayPad(
     @Composable
     fun Arrow(side: OverlaySide, modifier: Modifier) {
         val selected = overlay.side == side
-        val description = stringResource(
-            when (side) {
-                OverlaySide.Left -> R.string.dock_overlay_left
-                OverlaySide.Right -> R.string.dock_overlay_right
-                OverlaySide.Top -> R.string.dock_overlay_top
-                OverlaySide.Bottom -> R.string.dock_overlay_bottom
-            },
-        )
-        val arrow = when (side) {
-            OverlaySide.Left -> "◀"
-            OverlaySide.Right -> "▶"
-            OverlaySide.Top -> "▲"
-            OverlaySide.Bottom -> "▼"
+        val (arrow, descriptionRes) = when (side) {
+            OverlaySide.Left -> "◀" to R.string.dock_overlay_left
+            OverlaySide.Right -> "▶" to R.string.dock_overlay_right
+            OverlaySide.Top -> "▲" to R.string.dock_overlay_top
+            OverlaySide.Bottom -> "▼" to R.string.dock_overlay_bottom
         }
+        val description = stringResource(descriptionRes)
         val colors = if (selected) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
         Button(
             onClick = { onDock(side) },

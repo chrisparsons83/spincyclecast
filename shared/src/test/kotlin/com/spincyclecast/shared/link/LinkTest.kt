@@ -72,9 +72,9 @@ class LinkTest {
         session.send(HubMessage.RideEnded)
         awaitReceived(1)
 
-        server.send(TvMessage.Status(PlaylistStatus.Opened, OverlayStatus(permission = true, OverlaySide.Right, visible = true)))
+        server.send(TvMessage.Status(PlaylistStatus.Opened, OverlayStatus(permissionGranted = true, OverlaySide.Right, visible = true)))
 
-        assertEquals(TvMessage.Status(PlaylistStatus.Opened, OverlayStatus(permission = true, OverlaySide.Right, visible = true)), withTimeout(5.seconds) { session.status.first { it != null } })
+        assertEquals(TvMessage.Status(PlaylistStatus.Opened, OverlayStatus(permissionGranted = true, OverlaySide.Right, visible = true)), withTimeout(5.seconds) { session.status.first { it != null } })
     }
 
     private fun client(protocolVersion: Int = LinkProtocol.VERSION) = LinkClient(protocolVersion).also { clients += it }

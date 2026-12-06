@@ -114,10 +114,10 @@ data class OverlayPlacement(val side: OverlaySide = OverlaySide.Right, val visib
 
 /**
  * What the TV shows of the Telemetry Overlay: docked to [side], and [visible]
- * only while a ride asks for it and the overlay [permission] is granted.
+ * only while a ride asks for it and the overlay permission is granted.
  */
 @Serializable
-data class OverlayStatus(val permission: Boolean, val side: OverlaySide, val visible: Boolean)
+data class OverlayStatus(val permissionGranted: Boolean, val side: OverlaySide, val visible: Boolean)
 
 /** A target, in whole watts. */
 @Serializable
