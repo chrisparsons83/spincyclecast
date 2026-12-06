@@ -6,7 +6,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,7 +22,9 @@ import androidx.compose.ui.test.assertTextEquals
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.DefaultLengths
+import com.spincyclecast.hub.settings.RememberedDevice
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.workout.ShapeRotation
 import com.spincyclecast.hub.workout.WeekStatus
 import com.spincyclecast.hub.workout.WeeklyPlan
@@ -41,6 +46,8 @@ class WizardScreenTest {
     private var builderOpen by mutableStateOf(false)
 
     private var historyOpened = 0
+    private var bike by mutableStateOf<BikeStatus?>(null)
+    private var bluetoothAsked = 0
 
     private fun showWizard(queue: List<QueuedVideo>, pickedFamily: WorkoutFamily? = null) {
         compose.setContent {
@@ -63,6 +70,8 @@ class WizardScreenTest {
                     onOpenDebugSettings = {},
                     onOpenHistory = { historyOpened++ },
                     pickedFamily = pickedFamily,
+                    bike = bike,
+                    onAllowBluetooth = { bluetoothAsked++ },
                     queueBuilder = { rideLengthSeconds, onDone ->
                         builderOpen = true
                         Button(onClick = { builderOpen = false; onDone() }) { Text("Builder for $rideLengthSeconds s: Done") }
@@ -139,5 +148,55 @@ class WizardScreenTest {
 
         compose.onNodeWithText("Choose a shape").assertIsDisplayed()
         compose.onNodeWithText("Hills").assertIsDisplayed()
+    }
+
+    @Test
+    fun `first use on the real source tells the rider to turn off Auto Connect HR, and Start waits for the bike`() {
+        bike = BikeStatus.Searching
+        showWizard(queue = emptyList())
+
+        compose.onNodeWithText("Auto Connect HR", substring = true).performScrollTo().assertIsDisplayed()
+        tap("Free Ride")
+        tap("Next")
+        compose.onNodeWithText("Start ride").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Connect the bike to start", substring = true).performScrollTo().assertIsDisplayed()
+
+        bike = BikeStatus.Connected(ICSE)
+        compose.onNodeWithText("Start ride").performScrollTo().assertIsEnabled().performClick()
+        assertEquals(listOf<RidePlan>(RidePlan.FreeRide), started)
+    }
+
+    @Test
+    fun `a bike in proprietary-only mode asks the rider to power-cycle it and check Auto Connect HR`() {
+        bike = BikeStatus.ProprietaryOnly(ICSE)
+        showWizard(queue = emptyList())
+
+        compose.onNodeWithText("Power-cycle the bike", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Auto Connect HR", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `without the Bluetooth permission the rider can allow it from the wizard`() {
+        bike = BikeStatus.PermissionNeeded
+        showWizard(queue = emptyList())
+
+        tap("Allow Bluetooth")
+
+        assertEquals(1, bluetoothAsked)
+    }
+
+    @Test
+    fun `a Sandbox source shows no bike and starts without one`() {
+        showWizard(queue = emptyList())
+
+        compose.onAllNodesWithText("Auto Connect HR", substring = true).assertCountEquals(0)
+        tap("Free Ride")
+        tap("Next")
+        compose.onAllNodesWithText("Connect the bike", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Start ride").performScrollTo().assertIsEnabled()
+    }
+
+    private companion object {
+        val ICSE = RememberedDevice("C4:7F:51:00:12:34", "ICSE")
     }
 }

@@ -8,18 +8,22 @@ import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.ride.RideSummary
 import com.spincyclecast.hub.ride.rideSummary
 import com.spincyclecast.hub.settings.MemoryRiderSettings
+import com.spincyclecast.hub.settings.RememberedDevice
 import com.spincyclecast.hub.storage.Pause
 import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.RideDatabases
 import com.spincyclecast.hub.storage.RideMode
 import com.spincyclecast.hub.storage.RideStatus
 import com.spincyclecast.hub.storage.Sample
-import com.spincyclecast.hub.telemetry.RealTelemetrySource
+import com.spincyclecast.hub.telemetry.BikeConnection
+import com.spincyclecast.hub.telemetry.BikeStatus
+import com.spincyclecast.hub.telemetry.FakeBikeRadio
 import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -55,6 +59,8 @@ class RideHubEnvironmentTest {
     private val databases = RideDatabases(context, realFile, sandboxFile, dispatcher)
     private val settings = MemoryDebugSettings(TelemetrySourceChoice.Real)
     private var environment: RideHubEnvironment? = null
+    private val radio = FakeBikeRadio()
+    private val riderSettings = MemoryRiderSettings()
 
     @AfterTest
     fun tearDown() {
@@ -138,6 +144,7 @@ class RideHubEnvironmentTest {
 
         select(environment, TelemetrySourceChoice.Simulated)
         select(environment, TelemetrySourceChoice.Real)
+        connectBike(environment)
 
         startFreeRide(environment)
         advanceTimeBy(2.seconds)
@@ -246,6 +253,71 @@ class RideHubEnvironmentTest {
         endRide(environment)
     }
 
+    @Test
+    fun `on the real source a ride cannot start until the bike is connected`() = runTest(dispatcher) {
+        val environment = ready()
+        watchBike(environment)
+
+        startFreeRide(environment)
+        runCurrent()
+        assertEquals(RideHubState.Start, currentHub(environment).state.value, "no bike, no ride")
+
+        connectBike(environment)
+        startFreeRide(environment)
+        runCurrent()
+        assertIs<RideHubState.Riding>(currentHub(environment).state.value)
+        endRide(environment)
+    }
+
+    @Test
+    fun `a real ride records the bike's watts, cadence and resistance`() = runTest(dispatcher) {
+        val environment = ready()
+        connectBike(environment)
+
+        startFreeRide(environment)
+        runCurrent()
+        repeat(4) {
+            radio.send(FRAME_66_RPM_12_20_W)
+            advanceTimeBy(500)
+            runCurrent()
+        }
+        endRide(environment)
+
+        val ride = databases.real().rides().allRides().single()
+        assertEquals(
+            listOf(Triple(20, 66.0, 12), Triple(20, 66.0, 12)),
+            databases.real().rides().samples(ride.id).map { Triple(it.watts, it.cadenceRpm, it.resistance) },
+        )
+    }
+
+    @Test
+    fun `a Sandbox source needs no bike`() = runTest(dispatcher) {
+        val environment = ready()
+        select(environment, TelemetrySourceChoice.Simulated)
+        val statuses = mutableListOf<BikeStatus?>()
+        backgroundScope.launch { environment.bikeStatus.collect { statuses += it } }
+        runCurrent()
+
+        assertEquals(listOf<BikeStatus?>(null), statuses)
+        assertEquals(0, radio.scans, "the bike is not looked for")
+    }
+
+    /** Keeps the bike connection up, as the wizard on screen does. */
+    private fun TestScope.watchBike(environment: RideHubEnvironment) {
+        backgroundScope.launch { environment.bikeStatus.collect {} }
+        runCurrent()
+    }
+
+    /** Puts the remembered bike in range and connects to it, as the wizard on screen does. */
+    private suspend fun TestScope.connectBike(environment: RideHubEnvironment) {
+        radio.devices.value = listOf(FakeBikeRadio.Device(BIKE_ADDRESS, "ICSE"))
+        riderSettings.setRememberedBike(RememberedDevice(BIKE_ADDRESS, "ICSE"))
+        watchBike(environment)
+        advanceTimeBy(3.seconds)
+        runCurrent()
+        assertEquals(BIKE_ADDRESS, radio.connectedTo, "the bike is connected")
+    }
+
     private suspend fun seedRealRide(): Long {
         val rides = databases.real().rides()
         val rideId = rides.insert(
@@ -285,11 +357,11 @@ class RideHubEnvironmentTest {
         val environment = RideHubEnvironment(
             databases = databases,
             settings = settings,
-            riderSettings = MemoryRiderSettings(),
+            riderSettings = riderSettings,
             clock = TestClock(testScheduler),
             wallClock = TestWallClock(testScheduler),
             scope = this,
-            realSource = { RealTelemetrySource() },
+            bike = BikeConnection(radio, riderSettings, TestClock(testScheduler), backgroundScope),
             ioDispatcher = dispatcher,
         )
         this@RideHubEnvironmentTest.environment = environment
@@ -316,6 +388,14 @@ class RideHubEnvironmentTest {
     private fun currentHub(environment: RideHubEnvironment): RideHub =
         assertNotNull(environment.rideHub.value, "the environment has a Ride Hub")
 }
+
+private const val BIKE_ADDRESS = "C4:7F:51:00:12:34"
+
+/** Captured on an IC Bike SE: 66 rpm, resistance 12, 20 W. */
+private val FRAME_66_RPM_12_20_W = listOf(
+    0xfe, 0x09, 0x2f, 0x05, 0x0b, 0x04, 0x84, 0x00, 0x6d, 0x00, 0xb9, 0x01, 0x00,
+    0x0c, 0x00, 0x14, 0x00, 0x0f, 0x00, 0x02, 0x00, 0x55, 0x00, 0x01, 0x99, 0x00,
+).map { it.toByte() }.toByteArray()
 
 private class MemoryDebugSettings(initial: TelemetrySourceChoice) : DebugSettings {
     private val choice = MutableStateFlow(initial)

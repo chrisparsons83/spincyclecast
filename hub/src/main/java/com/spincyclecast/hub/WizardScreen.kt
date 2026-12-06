@@ -57,6 +57,7 @@ import com.spincyclecast.hub.workout.WorkoutStep
 import com.spincyclecast.hub.workout.fitsIn
 import com.spincyclecast.hub.workout.shortestLengthMinutes
 import com.spincyclecast.hub.workout.NUDGE_STEP_WATTS
+import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.workout.WORKOUT_LENGTHS_MINUTES
 import com.spincyclecast.hub.workout.generateWorkout
 import com.spincyclecast.shared.OverlaySide
@@ -91,6 +92,9 @@ fun WizardScreen(
     queueBuilder: @Composable (rideLengthSeconds: Int?, onDone: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     pickedFamily: WorkoutFamily? = null,
+    /** The bike's connection on the real source; null on a Sandbox source, which needs no bike. */
+    bike: BikeStatus? = null,
+    onAllowBluetooth: () -> Unit = {},
 ) {
     ScreenOrientation(Orientation.Portrait)
     // Null is Free Ride; the family picked in History, else the Weekly Plan's, starts selected.
@@ -121,6 +125,8 @@ fun WizardScreen(
                 queue = queue,
                 rideLengthSeconds = rideLengthSeconds,
                 overlaySide = overlaySide,
+                bike = bike,
+                onAllowBluetooth = onAllowBluetooth,
                 onChangeVideos = { buildingQueue = true },
                 onBack = { step = if (chosen == null) WizardStep.Family else WizardStep.LengthAndNudge },
                 onStart = { onStartRide(plan) },
@@ -142,6 +148,8 @@ fun WizardScreen(
                 onOpenSettings = onOpenSettings,
                 onOpenDebugSettings = onOpenDebugSettings,
                 onOpenHistory = onOpenHistory,
+                bike = bike,
+                onAllowBluetooth = onAllowBluetooth,
             )
             step == WizardStep.Shape && shape != null -> ShapeStep(
                 family = chosen,
@@ -195,6 +203,8 @@ private fun FamilyStep(
     onOpenSettings: () -> Unit,
     onOpenDebugSettings: () -> Unit,
     onOpenHistory: () -> Unit,
+    bike: BikeStatus?,
+    onAllowBluetooth: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -212,6 +222,7 @@ private fun FamilyStep(
             }
             TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings)) }
         }
+        BikeStatusCard(bike, onAllowBluetooth)
         StartPromptCard(weeklyPlan, onClick = onOpenHistory)
         ChoiceCard(
             title = stringResource(R.string.free_ride),
@@ -509,6 +520,8 @@ private fun VideosStep(
     queue: List<QueuedVideo>,
     rideLengthSeconds: Int?,
     overlaySide: OverlaySide,
+    bike: BikeStatus?,
+    onAllowBluetooth: () -> Unit,
     onChangeVideos: () -> Unit,
     onBack: () -> Unit,
     onStart: () -> Unit,
@@ -552,9 +565,21 @@ private fun VideosStep(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // The TV link arrives with the TV Companion; until then the TV is never connected.
             AssistChip(onClick = {}, label = { Text(stringResource(R.string.tv_not_connected)) })
+            if (bike is BikeStatus.Connected) {
+                AssistChip(onClick = {}, label = { Text(stringResource(R.string.bike_connected)) })
+            }
             AssistChip(onClick = {}, label = { Text(stringResource(R.string.overlay_starts_on, overlaySideName(overlaySide))) })
         }
-        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+        BikeStatusCard(bike, onAllowBluetooth)
+        if (!bike.allowsStart()) {
+            Text(
+                stringResource(R.string.bike_needed_to_start),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        // On the real source the bike is required to start a ride.
+        Button(onClick = onStart, enabled = bike.allowsStart(), modifier = Modifier.fillMaxWidth().height(64.dp)) {
             Text(stringResource(R.string.start_ride), style = MaterialTheme.typography.titleLarge)
         }
     }

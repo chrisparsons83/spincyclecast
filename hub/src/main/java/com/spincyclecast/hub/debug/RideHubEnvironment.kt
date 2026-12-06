@@ -9,6 +9,8 @@ import com.spincyclecast.hub.settings.RiderSettings
 import com.spincyclecast.hub.storage.RideDatabases
 import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.storage.RideMode
+import com.spincyclecast.hub.telemetry.BikeConnection
+import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.telemetry.DemoRide
 import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.RealTelemetrySource
@@ -19,10 +21,16 @@ import com.spincyclecast.hub.workout.SteadyWattsLog
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,7 +70,8 @@ class RideHubEnvironment(
     private val clock: MonotonicClock,
     private val wallClock: Clock,
     private val scope: CoroutineScope,
-    private val realSource: () -> TelemetrySource = { RealTelemetrySource() },
+    /** The real bike, which the real Telemetry Source reads from. */
+    private val bike: BikeConnection,
     /** Database files and whole-history queries run off the main thread; tests pass their dispatcher. */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val alerter: RideAlerter = NoRideAlerter,
@@ -83,6 +92,16 @@ class RideHubEnvironment(
     private val _debug = MutableStateFlow(DebugState())
 
     val debug: StateFlow<DebugState> = _debug.asStateFlow()
+
+    /**
+     * The bike's connection while the real source is chosen, keeping the bike
+     * connected while collected; null on a Sandbox source, which needs no bike.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val bikeStatus: Flow<BikeStatus?> = _debug
+        .map { it.choice == TelemetrySourceChoice.Real }
+        .distinctUntilChanged()
+        .flatMapLatest { real -> if (real) bike.watch() else flowOf(null) }
 
     private var active: RideHubDatabase? = null
     private val changing = Mutex()
@@ -150,7 +169,7 @@ class RideHubEnvironment(
     }
 
     private fun newTelemetrySource(choice: TelemetrySourceChoice): () -> TelemetrySource = when (choice) {
-        TelemetrySourceChoice.Real -> realSource
+        TelemetrySourceChoice.Real -> ({ RealTelemetrySource(bike, clock) })
         TelemetrySourceChoice.Simulated -> ({ SimulatedTelemetrySource(DemoRide, clock) })
         is TelemetrySourceChoice.Replay -> {
             // Read the source ride only when the ride starts, and only ever read.

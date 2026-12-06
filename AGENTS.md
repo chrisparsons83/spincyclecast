@@ -12,8 +12,9 @@ Navigation for agents working in this repo.
 - Ride Hub: `hub/src/main/java/com/spincyclecast/hub/ride/` owns the ride
   lifecycle and recording, `workout/` the Workout generator, the Steady Watts
   change log and the Steady Watts advisor, `settings/` the rider's settings,
-  `storage/` the Room schema, `telemetry/` the Telemetry Sources, `debug/` the
-  Telemetry Source choice and the switch between real history and the Sandbox,
+  `storage/` the Room schema, `telemetry/` the Telemetry Sources and the
+  bike radio (the only door to the bike over BLE, read-only, faked in tests),
+  `debug/` the Telemetry Source choice and the switch between real history and the Sandbox,
   `youtube/` the YouTube gateway (the only door to the Data API, faked in
   tests) and the rider's sign-in, `queue/` the Ride Queue builder and coverage
   meter, `history/` the History page's numbers worked out from stored rides

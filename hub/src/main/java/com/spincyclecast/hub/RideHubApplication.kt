@@ -6,6 +6,8 @@ import com.spincyclecast.hub.debug.RideHubEnvironment
 import com.spincyclecast.hub.settings.DataStoreRiderSettings
 import com.spincyclecast.hub.settings.RiderSettings
 import com.spincyclecast.hub.storage.RideDatabases
+import com.spincyclecast.hub.telemetry.AndroidBikeRadio
+import com.spincyclecast.hub.telemetry.BikeConnection
 import com.spincyclecast.hub.telemetry.SystemMonotonicClock
 import com.spincyclecast.hub.youtube.YouTubeAccount
 import com.spincyclecast.hub.youtube.YouTubeGateway
@@ -39,6 +41,7 @@ class RideHubApplication : Application() {
             clock = SystemMonotonicClock,
             wallClock = Clock.systemDefaultZone(),
             scope = appScope,
+            bike = BikeConnection(AndroidBikeRadio(this), riderSettings, SystemMonotonicClock, appScope),
             alerter = AndroidRideAlerter(this),
         )
     }

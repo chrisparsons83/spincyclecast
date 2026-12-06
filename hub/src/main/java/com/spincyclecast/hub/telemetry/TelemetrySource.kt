@@ -14,6 +14,9 @@ interface TelemetrySource {
      * until the source says otherwise.
      */
     val events: Flow<TelemetryEvent>
+
+    /** Whether a ride can start on this source now; the real source needs its bike connected. */
+    fun readyToStart(): Boolean = true
 }
 
 /** The devices a Telemetry Source reports on. */

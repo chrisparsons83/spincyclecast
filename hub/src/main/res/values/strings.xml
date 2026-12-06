@@ -247,4 +247,21 @@
     <string name="overlay_side_right">on the right</string>
     <string name="overlay_side_top">at the top</string>
     <string name="overlay_side_bottom">at the bottom</string>
+
+    <!-- The bike over FTMS -->
+    <string name="bike_setup_title">Set up your bike</string>
+    <string name="bike_setup_auto_connect_hr">On the console, turn off Auto Connect HR. Pairing your HR Strap to the console knocks the bike out of standard mode; your strap connects to the phone instead.</string>
+    <string name="bike_searching">Looking for your bike (ICSE)… pedal to wake it.</string>
+    <string name="bike_connecting">Connecting to the bike… pedal to wake it.</string>
+    <string name="bike_connected">Bike connected</string>
+    <string name="bike_permission_needed">The Ride Hub needs the Nearby devices permission to find and read the bike.</string>
+    <string name="allow_bluetooth">Allow Bluetooth</string>
+    <string name="bike_bluetooth_off">Turn on Bluetooth to connect to the bike.</string>
+    <string name="bike_proprietary_only_title">The bike isn\'t sending its standard data</string>
+    <string name="bike_proprietary_only">It is connected without FTMS. Power-cycle the bike and check the console\'s Auto Connect HR is off.</string>
+    <string name="bike_needed_to_start">Connect the bike to start the ride.</string>
+    <string name="devices">Devices</string>
+    <string name="bike_remembered">Bike: %1$s (%2$s)</string>
+    <string name="no_bike_remembered">No bike remembered: the Ride Hub looks for one when you next choose a ride.</string>
+    <string name="forget_device">Forget device</string>
 </resources>

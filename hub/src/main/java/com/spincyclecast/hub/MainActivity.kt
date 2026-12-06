@@ -28,6 +28,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.hub.telemetry.AndroidBikeRadio
+import com.spincyclecast.hub.telemetry.BikeStatus
 import java.time.Clock
 import java.util.Locale
 
@@ -84,6 +86,12 @@ class MainActivity : ComponentActivity() {
             val queueSources by queueViewModel.sources.collectAsStateWithLifecycle()
             val queue by queueViewModel.queue.collectAsStateWithLifecycle()
             val youTubeSignedIn by youTubeAccount.signedIn.collectAsStateWithLifecycle()
+            val rememberedBike by riderViewModel.rememberedBike.collectAsStateWithLifecycle()
+            // Collecting keeps the bike connected while the app is on screen.
+            val bike by environment.bikeStatus.collectAsStateWithLifecycle(initialValue = BikeStatus.Idle)
+            // The bike connection notices the grant on its own.
+            val askForBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
+            val allowBluetooth = { askForBluetooth.launch(AndroidBikeRadio.PERMISSIONS.toTypedArray()) }
             val signInToYouTube = rememberYouTubeSignIn(youTubeAccount, onSignedIn = queueViewModel::onSignedIn)
             var showDebugSettings by rememberSaveable { mutableStateOf(false) }
             var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -131,6 +139,8 @@ class MainActivity : ComponentActivity() {
                         youTubeSignedIn = youTubeSignedIn,
                         onSignInToYouTube = signInToYouTube,
                         onBack = { showSettings = false },
+                        rememberedBike = rememberedBike,
+                        onForgetBike = riderViewModel::forgetBike,
                     )
                 } else if (state == RideHubState.Start && ride != null) {
                     // Until the ride detail screen arrives, a ride opens as its saved summary.
@@ -190,6 +200,8 @@ class MainActivity : ComponentActivity() {
                                             showHistory = true
                                         },
                                         pickedFamily = pickedFamily,
+                                        bike = bike,
+                                        onAllowBluetooth = allowBluetooth,
                                         queueBuilder = { rideLengthSeconds, onDone ->
                                             RideQueueBuilderScreen(
                                                 sources = queueSources,
