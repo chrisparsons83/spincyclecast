@@ -1,21 +1,32 @@
 package com.spincyclecast.hub
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.RidePlaylist
 import com.spincyclecast.hub.ride.LiveNumbers
 import com.spincyclecast.hub.ride.SignalState
+import com.spincyclecast.hub.tv.TvOverlay
 import com.spincyclecast.hub.tv.TvStatus
+import com.spincyclecast.shared.OverlaySide
 import com.spincyclecast.shared.PlaylistStatus
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
-/** The Ride Screen's TV chip and what it says about the Ride Queue. */
+/** The Ride Screen's TV chip, what it says about the Ride Queue, and the overlay pad. */
 @RunWith(RobolectricTestRunner::class)
 class RideScreenTest {
 
@@ -73,9 +84,60 @@ class RideScreenTest {
         compose.onNodeWithText("Couldn't save the Ride Queue to YouTube").assertIsDisplayed()
     }
 
+    @Test
+    fun `each arrow of the overlay pad docks the overlay to its side`() {
+        val docked = mutableListOf<OverlaySide>()
+        show(TvStatus.Connected, onDockOverlay = { docked += it })
+
+        listOf("left", "top", "right", "bottom").forEach { compose.onNodeWithContentDescription("Dock the overlay $it").performClick() }
+
+        assertEquals(listOf(OverlaySide.Left, OverlaySide.Top, OverlaySide.Right, OverlaySide.Bottom), docked)
+    }
+
+    @Test
+    fun `the pad marks the side the overlay is on`() {
+        show(TvStatus.Connected, overlay = TvOverlay(OverlaySide.Top, visible = true))
+
+        compose.onNodeWithContentDescription("Dock the overlay top").assertIsSelected()
+        compose.onNodeWithContentDescription("Dock the overlay right").assertIsNotSelected()
+    }
+
+    @Test
+    fun `the centre of the pad hides a showing overlay and shows a hidden one`() {
+        var toggles = 0
+        var overlay by mutableStateOf(TvOverlay(OverlaySide.Right, visible = true))
+        show(TvStatus.Connected, overlay = { overlay }, onToggleOverlay = { toggles++ })
+
+        compose.onNodeWithText("Hide overlay").performClick()
+        overlay = TvOverlay(OverlaySide.Right, visible = false)
+        compose.onNodeWithText("Show overlay").performClick()
+
+        assertEquals(2, toggles)
+    }
+
+    @Test
+    fun `the show and hide toggle greys out while the TV lacks the overlay permission`() {
+        show(TvStatus.Connected, overlay = TvOverlay(OverlaySide.Right, visible = false, permissionMissing = true))
+
+        compose.onNodeWithText("Show overlay").assertIsNotEnabled()
+        compose.onNodeWithText("TV needs the overlay permission").assertIsDisplayed()
+    }
+
+    private fun show(
+        tvStatus: TvStatus,
+        overlay: TvOverlay,
+    ) = show(tvStatus, overlay = { overlay })
+
     private fun video(title: String) = QueuedVideo(title, title, "Chess Club", 600, live = false, fallbackChannel = false)
 
-    private fun show(tvStatus: TvStatus, tvPlaylistStatus: PlaylistStatus? = null, playlist: RidePlaylist = RidePlaylist.NoQueue()) {
+    private fun show(
+        tvStatus: TvStatus,
+        tvPlaylistStatus: PlaylistStatus? = null,
+        playlist: RidePlaylist = RidePlaylist.NoQueue(),
+        overlay: () -> TvOverlay = { TvOverlay(OverlaySide.Right, visible = true) },
+        onDockOverlay: (OverlaySide) -> Unit = {},
+        onToggleOverlay: () -> Unit = {},
+    ) {
         compose.setContent {
             MaterialTheme {
                 RideScreen(
@@ -88,6 +150,9 @@ class RideScreenTest {
                     tvStatus = tvStatus,
                     tvPlaylistStatus = tvPlaylistStatus,
                     playlist = playlist,
+                    overlay = overlay(),
+                    onDockOverlay = onDockOverlay,
+                    onToggleOverlay = onToggleOverlay,
                     onPause = {},
                     onResume = {},
                     onEndRide = {},

@@ -2,7 +2,12 @@ package com.spincyclecast.hub.tv
 
 import com.spincyclecast.hub.RideHubState
 import com.spincyclecast.hub.queue.RidePlaylist
+import com.spincyclecast.hub.settings.RiderSettings
+import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.shared.HubMessage
+import com.spincyclecast.shared.OverlayPlacement
+import com.spincyclecast.shared.OverlaySide
+import com.spincyclecast.shared.OverlayStatus
 import com.spincyclecast.shared.PlaylistStatus
 import com.spincyclecast.shared.link.Handshake
 import com.spincyclecast.shared.link.LinkClient
@@ -16,8 +21,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,6 +44,13 @@ enum class TvStatus {
     UpdateNeeded,
 }
 
+/**
+ * What the Ride Screen's overlay pad shows: where the TV says the Telemetry
+ * Overlay is once it has said, else where the ride wants it. The show/hide
+ * toggle greys out while [permissionMissing].
+ */
+data class TvOverlay(val side: OverlaySide, val visible: Boolean, val permissionMissing: Boolean = false)
+
 /** Where a TV Companion's link listens. */
 data class TvAddress(val host: String, val port: Int)
 
@@ -47,13 +63,19 @@ fun interface TvFinder {
 /**
  * The Ride Hub's side of the link to the TV Companion. During each ride it
  * looks for the TV Companion and, once both have said hello on the same
- * protocol version, sends the ride start with the ride's playlist, the
- * playlist again if it is written later, an Overlay Frame every second and
- * the ride end. The ride never waits for it: with no TV Companion found the
- * ride runs on the Ride Screen alone.
+ * protocol version, sends the ride start with the ride's playlist, steps and
+ * where the Telemetry Overlay goes, the playlist again if it is written
+ * later, each move of the overlay, an Overlay Frame every second and the ride
+ * end. The ride never waits for it: with no TV Companion found the ride runs
+ * on the Ride Screen alone.
+ *
+ * Each ride starts with the overlay showing on the side last docked to, kept
+ * in [settings]; steps are named with [stepName].
  */
 class TvLink(
     private val finder: TvFinder,
+    private val settings: RiderSettings,
+    private val stepName: (StepKind) -> String,
     private val client: LinkClient = LinkClient(),
 ) {
     private val _status = MutableStateFlow(TvStatus.NotFound)
@@ -64,6 +86,27 @@ class TvLink(
     /** Whether the TV Companion has the ride's playlist playing, as it last said; null when it hasn't said. */
     val playlistStatus: StateFlow<PlaylistStatus?> = _playlistStatus.asStateFlow()
 
+    /** Where the ride wants the Telemetry Overlay, as the rider last placed it. */
+    private val placement = MutableStateFlow(OverlayPlacement())
+
+    /** What the TV Companion last said it shows of the overlay; null when it hasn't said. */
+    private val tvOverlay = MutableStateFlow<OverlayStatus?>(null)
+
+    /** What the Ride Screen's overlay pad shows. */
+    val overlay: Flow<TvOverlay> = combine(placement, tvOverlay) { wanted, shown ->
+        if (shown == null) {
+            TvOverlay(wanted.side, wanted.visible)
+        } else {
+            TvOverlay(shown.side, shown.visible, permissionMissing = !shown.permissionGranted)
+        }
+    }
+
+    /** Docks the Telemetry Overlay to [side] for the rest of the ride, and every ride after it. */
+    fun dock(side: OverlaySide) = placement.update { it.copy(side = side) }
+
+    /** Shows the Telemetry Overlay if hidden, hides it if showing. */
+    fun toggleOverlay() = placement.update { it.copy(visible = !it.visible) }
+
     /** Sends each ride in [states] to the TV Companion, until cancelled. */
     suspend fun follow(states: Flow<RideHubState?>) {
         states
@@ -71,8 +114,17 @@ class TvLink(
             .distinctUntilChanged()
             .collectLatest { ride ->
                 _status.value = TvStatus.NotFound
-                if (ride != null) sendToWhicheverTvIsFound(ride)
+                if (ride != null) follow(ride)
             }
+    }
+
+    /** Places the overlay where the last ride left it, remembers each side it moves to, and sends [ride] to the TV. */
+    private suspend fun follow(ride: RideHubState.Riding) = coroutineScope {
+        placement.value = OverlayPlacement(settings.lastOverlaySide.first(), visible = true)
+        launch {
+            placement.map { it.side }.distinctUntilChanged().drop(1).collect { settings.setLastOverlaySide(it) }
+        }
+        sendToWhicheverTvIsFound(ride)
     }
 
     /** Sends [ride] to whichever TV Companion is found, until the ride ends. */
@@ -96,6 +148,7 @@ class TvLink(
                 } finally {
                     _status.value = TvStatus.NotFound
                     _playlistStatus.value = null
+                    tvOverlay.value = null
                     endRide(handshake.session)
                 }
             }
@@ -114,7 +167,16 @@ class TvLink(
     private suspend fun sendFrames(riding: RideHubState.Riding, session: LinkSession) = coroutineScope {
         val sending = launch {
             var sentPlaylist = riding.playlist.value.readyId()
-            session.send(HubMessage.RideStarted(sentPlaylist))
+            var sentPlacement = placement.value
+            session.send(HubMessage.RideStarted(sentPlaylist, overlaySteps(riding.ride), sentPlacement))
+            launch {
+                placement.collect {
+                    if (it != sentPlacement) {
+                        sentPlacement = it
+                        session.send(HubMessage.PlaceOverlay(it))
+                    }
+                }
+            }
             launch {
                 riding.playlist.collect { playlist ->
                     val id = playlist.readyId()
@@ -124,9 +186,14 @@ class TvLink(
                     }
                 }
             }
-            launch { session.status.collect { _playlistStatus.value = it?.playlist } }
+            launch {
+                session.status.collect {
+                    _playlistStatus.value = it?.playlist
+                    tvOverlay.value = it?.overlay
+                }
+            }
             while (true) {
-                session.send(overlayFrame(riding.ride))
+                session.send(overlayFrame(riding.ride, stepName))
                 delay(FRAME_INTERVAL)
             }
         }

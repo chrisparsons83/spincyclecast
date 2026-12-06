@@ -242,6 +242,13 @@
     <string name="youtube_signed_in">Signed in</string>
     <string name="youtube_signed_out">Not signed in</string>
     <string name="tv_not_connected">TV not connected</string>
+    <string name="dock_overlay_left">Dock the overlay left</string>
+    <string name="dock_overlay_right">Dock the overlay right</string>
+    <string name="dock_overlay_top">Dock the overlay top</string>
+    <string name="dock_overlay_bottom">Dock the overlay bottom</string>
+    <string name="hide_overlay">Hide overlay</string>
+    <string name="show_overlay">Show overlay</string>
+    <string name="tv_overlay_permission_missing">TV needs the overlay permission</string>
     <string name="overlay_starts_on">Telemetry Overlay starts %1$s</string>
     <string name="overlay_side_left">on the left</string>
     <string name="overlay_side_right">on the right</string>

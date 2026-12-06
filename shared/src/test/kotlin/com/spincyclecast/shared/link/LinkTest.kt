@@ -2,6 +2,8 @@ package com.spincyclecast.shared.link
 
 import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.LinkProtocol
+import com.spincyclecast.shared.OverlaySide
+import com.spincyclecast.shared.OverlayStatus
 import com.spincyclecast.shared.PlaylistStatus
 import com.spincyclecast.shared.TvMessage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,9 +72,9 @@ class LinkTest {
         session.send(HubMessage.RideEnded)
         awaitReceived(1)
 
-        server.send(TvMessage.Status(PlaylistStatus.Opened))
+        server.send(TvMessage.Status(PlaylistStatus.Opened, OverlayStatus(permissionGranted = true, OverlaySide.Right, visible = true)))
 
-        assertEquals(TvMessage.Status(PlaylistStatus.Opened), withTimeout(5.seconds) { session.status.first { it != null } })
+        assertEquals(TvMessage.Status(PlaylistStatus.Opened, OverlayStatus(permissionGranted = true, OverlaySide.Right, visible = true)), withTimeout(5.seconds) { session.status.first { it != null } })
     }
 
     private fun client(protocolVersion: Int = LinkProtocol.VERSION) = LinkClient(protocolVersion).also { clients += it }

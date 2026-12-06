@@ -8,6 +8,7 @@ import com.spincyclecast.hub.storage.RideDao
 import com.spincyclecast.hub.storage.RideMode
 import com.spincyclecast.hub.storage.RideStatus
 import com.spincyclecast.hub.storage.Sample
+import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.storage.workoutSteps
 import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.TelemetrySource
@@ -36,6 +37,10 @@ class RideInProgress private constructor(
     val recorder: RideRecorder,
     /** The Workout's frozen steps; none for a Free Ride. */
     val steps: List<WorkoutStep>,
+    /** The Steady Watts the steps were scaled from, nudge included; null for a Free Ride. */
+    val nudgedSteadyWatts: Int?,
+    /** The Endurance HR band an Endurance ride is ridden to; null for any other ride. */
+    val enduranceHrBand: HrBand?,
     /** The Cue engine for a Workout; null for a Free Ride, which has no targets. */
     private val cueEngine: CueEngine?,
     initialSamples: List<Sample>,
@@ -51,7 +56,15 @@ class RideInProgress private constructor(
     /** The current step's readout and cue: the phone's fallback when the TV isn't there. */
     val cue: StateFlow<StepCue?> = _cue.asStateFlow()
 
+    private val _soFar = MutableStateFlow(rideSoFar(recorded))
+
+    /** The ride's recent and average watts and its kcal, from the Samples recorded so far. */
+    val soFar: StateFlow<RideSoFar> = _soFar.asStateFlow()
+
     private var openPause: Pause? = null
+
+    /** Which of [steps] is ridden at [second]; null for a Free Ride or once the steps are done. */
+    fun stepIndexAt(second: Int): Int? = steps.indexOfFirst { second >= it.startSecond && second < it.endSecond }.takeIf { it >= 0 }
 
     /** Keeps the rider's pause and the bike auto-pause from both opening a Pause at once. */
     private val pausing = Mutex()
@@ -64,6 +77,7 @@ class RideInProgress private constructor(
             write = { sample ->
                 rides.insert(sample)
                 recorded += sample
+                _soFar.value = rideSoFar(recorded)
                 _cue.value = cueEngine?.cue(recorded, recorder.live.value, sample.secondOffset + 1)
             },
         )
@@ -130,6 +144,8 @@ class RideInProgress private constructor(
                 rideId = rideId,
                 recorder = recorder,
                 steps = emptyList(),
+                nudgedSteadyWatts = null,
+                enduranceHrBand = null,
                 cueEngine = null,
                 initialSamples = emptyList(),
                 rides = rides,
@@ -179,6 +195,8 @@ class RideInProgress private constructor(
                 rideId = rideId,
                 recorder = recorder,
                 steps = steps,
+                nudgedSteadyWatts = steadyWatts + plan.nudgeWatts,
+                enduranceHrBand = hrBand.takeIf { plan.family == WorkoutFamily.Endurance },
                 cueEngine = CueEngine(steps, plan.family, hrBand, knobHints),
                 initialSamples = emptyList(),
                 rides = rides,
@@ -217,16 +235,14 @@ class RideInProgress private constructor(
             }
             val recorder = RideRecorder(source, clock, alerter, startingSecond = secondsRidden)
             val steps = rides.workoutSteps(rideId)
-            val cueEngine = if (steps.isEmpty()) {
-                null
-            } else {
-                val band = HrBand(ride.hrBandLowBpm ?: HrBand.Default.lowBpm, ride.hrBandHighBpm ?: HrBand.Default.highBpm)
-                CueEngine(steps, ride.workoutFamily, band, knobHints)
-            }
+            val band = HrBand(ride.hrBandLowBpm ?: HrBand.Default.lowBpm, ride.hrBandHighBpm ?: HrBand.Default.highBpm)
+            val cueEngine = if (steps.isEmpty()) null else CueEngine(steps, ride.workoutFamily, band, knobHints)
             return RideInProgress(
                 rideId = rideId,
                 recorder = recorder,
                 steps = steps,
+                nudgedSteadyWatts = ride.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
+                enduranceHrBand = band.takeIf { ride.workoutFamily == WorkoutFamily.Endurance },
                 cueEngine = cueEngine,
                 initialSamples = samples,
                 rides = rides,
