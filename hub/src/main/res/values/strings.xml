@@ -191,6 +191,26 @@
     <string name="feed_failed">Couldn\'t reach YouTube.</string>
     <string name="feed_empty">No uploads to show.</string>
     <string name="retry">Retry</string>
+    <string name="source_feed">Feed</string>
+    <string name="source_channels">Channels</string>
+    <string name="source_playlists">Playlists</string>
+    <string name="source_liked">Liked</string>
+    <string name="source_search">Search</string>
+    <string name="search_youtube">Search YouTube</string>
+    <string name="search_channel">Search this channel</string>
+    <string name="search">Search</string>
+    <string name="search_hint">Each search, and each further page of its results, uses one of YouTube\'s 100 a day.</string>
+    <string name="more_results">More results</string>
+    <string name="search_limit_reached">Today\'s 100 YouTube searches are used up; they come back tomorrow.</string>
+    <string name="channels_empty">No subscriptions.</string>
+    <string name="playlists_empty">No playlists of your own.</string>
+    <string name="playlists_loading">Loading your playlists…</string>
+    <string name="loading_videos">Loading videos…</string>
+    <string name="listing_empty">No videos to show.</string>
+    <plurals name="playlist_video_count">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
     <string name="add">Add</string>
     <string name="queued">Queued</string>
     <string name="remove">Remove</string>

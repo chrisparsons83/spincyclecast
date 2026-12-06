@@ -3,6 +3,7 @@ package com.spincyclecast.hub
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
+import android.telephony.TelephonyManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -27,6 +28,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.spincyclecast.hub.ride.RidePlan
 import java.time.Clock
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,7 +38,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val queueViewModel: RideQueueViewModel = viewModel(
                 factory = viewModelFactory {
-                    initializer { RideQueueViewModel((application as RideHubApplication).youTube, Clock.systemDefaultZone()) }
+                    initializer {
+                        RideQueueViewModel(
+                            (application as RideHubApplication).youTube,
+                            Clock.systemDefaultZone(),
+                            region = riderCountry(),
+                        )
+                    }
                 },
             )
             val viewModel: RideHubViewModel = viewModel(
@@ -72,11 +80,10 @@ class MainActivity : ComponentActivity() {
             val shapeRotation by viewModel.shapeRotation.collectAsStateWithLifecycle()
             val weeklyPlan by viewModel.weeklyPlan.collectAsStateWithLifecycle()
             val overlaySide by riderViewModel.lastOverlaySide.collectAsStateWithLifecycle()
-            val feed by queueViewModel.feed.collectAsStateWithLifecycle()
-            val feedFilter by queueViewModel.filter.collectAsStateWithLifecycle()
+            val queueSources by queueViewModel.sources.collectAsStateWithLifecycle()
             val queue by queueViewModel.queue.collectAsStateWithLifecycle()
             val youTubeSignedIn by youTubeAccount.signedIn.collectAsStateWithLifecycle()
-            val signInToYouTube = rememberYouTubeSignIn(youTubeAccount, onSignedIn = queueViewModel::refreshFeed)
+            val signInToYouTube = rememberYouTubeSignIn(youTubeAccount, onSignedIn = queueViewModel::onSignedIn)
             var showDebugSettings by rememberSaveable { mutableStateOf(false) }
             var showSettings by rememberSaveable { mutableStateOf(false) }
             // The plan waiting on the notification permission answer.
@@ -143,16 +150,11 @@ class MainActivity : ComponentActivity() {
                                         onOpenDebugSettings = { showDebugSettings = true },
                                         queueBuilder = { rideLengthSeconds, onDone ->
                                             RideQueueBuilderScreen(
-                                                feed = feed,
-                                                filter = feedFilter,
+                                                sources = queueSources,
                                                 queue = queue,
                                                 rideLengthSeconds = rideLengthSeconds,
-                                                onFilterChange = queueViewModel::setFilter,
-                                                onAdd = queueViewModel::add,
-                                                onRemove = queueViewModel::remove,
-                                                onMove = queueViewModel::move,
+                                                actions = queueViewModel,
                                                 onSignIn = signInToYouTube,
-                                                onRetry = queueViewModel::refreshFeed,
                                                 onDone = onDone,
                                             )
                                         },
@@ -193,6 +195,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Where YouTube most likely thinks the rider is, for hiding region-blocked
+     * videos: the mobile network's country, else the SIM's, else the phone's
+     * locale; null when none says.
+     */
+    private fun riderCountry(): String? {
+        val telephony = getSystemService(TelephonyManager::class.java)
+        return listOfNotNull(telephony?.networkCountryIso, telephony?.simCountryIso, Locale.getDefault().country)
+            .firstOrNull { it.isNotBlank() }
+            ?.uppercase(Locale.ROOT)
     }
 }
 
