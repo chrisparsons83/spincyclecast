@@ -103,7 +103,7 @@ class TvLinkRideTest {
     }
 
     @Test
-    fun `the ride start, a frame a second with the live watts and the ride end reach the TV Companion`() = runBlocking {
+    fun `the state sync, a frame a second with the live watts and the ride end reach the TV Companion`() = runBlocking {
         val tv = tvCompanion()
         val link = tvLink(TvFinder { flowOf(tv) })
         scope.launch { link.follow(rideHub.state) }
@@ -149,7 +149,7 @@ class TvLinkRideTest {
     }
 
     @Test
-    fun `a TV Companion found late is told the playlist with the ride start`() = runBlocking {
+    fun `a TV Companion found late is told the playlist with the state sync`() = runBlocking {
         val found = MutableStateFlow<TvAddress?>(null)
         val link = tvLink(TvFinder { found })
         scope.launch { link.follow(rideHub.state) }
@@ -192,7 +192,7 @@ class TvLinkRideTest {
     }
 
     @Test
-    fun `ride start sends the Workout's steps and docks the overlay to the side last used`() = runBlocking {
+    fun `the state sync carries the Workout's steps and docks the overlay to the side last used`() = runBlocking {
         settings.setLastOverlaySide(OverlaySide.Left)
         val tv = tvCompanion()
         val link = tvLink(TvFinder { flowOf(tv) })
@@ -350,6 +350,31 @@ class TvLinkRideTest {
     }
 
     @Test
+    fun `a TV Companion that accepts the link and drops it again keeps being backed off from`() = runBlocking {
+        val tv = tvCompanion()
+        val attempts = CopyOnWriteArrayList<Int>()
+        val link = tvLink(TvFinder { flowOf(tv) }) { attempt ->
+            attempts += attempt
+            50.milliseconds
+        }
+        scope.launch { link.follow(rideHub.state) }
+        rideHub.startRide(RidePlan.FreeRide, scope)
+        await { it.firstOrNull() is HubMessage.StateSync }
+        dropTv(tv)
+        withTimeout(5.seconds) { while (attempts.size < 2) delay(20.milliseconds) }
+        tvCompanion(port = tv.port)
+        await { it.firstOrNull() is HubMessage.StateSync }
+        val before = attempts.size
+
+        dropTv(tv)
+
+        withTimeout(5.seconds) { while (attempts.size <= before) delay(20.milliseconds) }
+        val seen = attempts.toList()
+        assertEquals(seen.sorted().distinct(), seen, "each retry backs off further, even after a link was made: $seen")
+        rideHub.endRide()
+    }
+
+    @Test
     fun `a TV Companion found mid-ride joins late with the ride as it stands`() = runBlocking {
         val found = MutableStateFlow<TvAddress?>(null)
         val link = tvLink(TvFinder { found })
@@ -486,7 +511,7 @@ class TvLinkRideTest {
 
     /** Takes the TV Companion at [address] off the network, as a TV that was switched off, and forgets what it received. */
     private fun dropTv(address: TvAddress) {
-        servers.first { it.port == address.port }.stop()
+        servers.last { it.port == address.port }.stop()
         received.value = emptyList()
     }
 

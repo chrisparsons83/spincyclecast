@@ -34,6 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.pow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 /** What the Ride Screen's TV chip says about the TV Companion. */
 enum class TvStatus {
@@ -137,7 +138,7 @@ class TvLink(
     private suspend fun sendToWhicheverTvIsFound(ride: RideHubState.Riding) {
         finder.find().collectLatest { address ->
             _status.value = TvStatus.NotFound
-            if (address != null) sendRide(ride, address)
+            if (address != null) keepRideSynced(ride, address)
         }
     }
 
@@ -146,9 +147,11 @@ class TvLink(
      * the TV Companion turns out to speak another protocol version. When the
      * link can't be made or drops, tries again after [retryDelay] (backing
      * off while it keeps failing) for the rest of the ride; each connection
-     * starts with a full state sync.
+     * starts with a full state sync. A link that held for [STABLE_LINK] starts
+     * the backoff over; one that drops sooner keeps backing off, so a TV that
+     * accepts and drops again isn't retried every second all ride.
      */
-    private suspend fun sendRide(ride: RideHubState.Riding, address: TvAddress) {
+    private suspend fun keepRideSynced(ride: RideHubState.Riding, address: TvAddress) {
         var failures = 0
         while (true) {
             val handshake = ignoringLinkFailures { client.connect(address.host, address.port) }
@@ -159,9 +162,9 @@ class TvLink(
                     return
                 }
                 is Handshake.Connected -> {
-                    failures = 0
-                    sendWhileConnected(ride, handshake.session)
-                    delay(retryDelay(failures))
+                    val connectedFor = measureTime { sendWhileConnected(ride, handshake.session) }
+                    if (connectedFor >= STABLE_LINK) failures = 0
+                    delay(retryDelay(failures++))
                 }
             }
         }
@@ -241,6 +244,7 @@ class TvLink(
     private companion object {
         val FRAME_INTERVAL = 1.seconds
         val END_TIMEOUT = 2.seconds
+        val STABLE_LINK = 10.seconds
     }
 }
 
