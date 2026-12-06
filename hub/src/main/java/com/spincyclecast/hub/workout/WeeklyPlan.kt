@@ -132,7 +132,8 @@ fun LocalDate.weekStart(): LocalDate = minusDays((dayOfWeek.value - 1).toLong())
 /** The intensity families in rotation order. */
 private val INTENSITY_ROTATION = listOf(WorkoutFamily.Intervals, WorkoutFamily.Hills, WorkoutFamily.Variance)
 
-private const val DAYS_IN_WEEK = 7
+/** Monday to Sunday. */
+const val DAYS_IN_WEEK = 7
 private const val ENDURANCE_RIDES_PER_WEEK = 2
 private const val INTENSITY_RIDES_PER_WEEK = 2
 /** The rides a week asks for; a week with this many or more is hit. */

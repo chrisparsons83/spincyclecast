@@ -173,13 +173,15 @@ class RideHub(
 
     /**
      * A finished ride as History opens it, with its saved summary and any
-     * offer and answer; null when there is no such ride. The Ride Hub stays
-     * at the start.
+     * answered offer; null when there is no such ride. An offer left
+     * unanswered is not shown, as it can no longer be answered. The Ride Hub
+     * stays at the start.
      */
     suspend fun savedRide(rideId: Long): RideHubState.Ended? = changing.withLock {
         val ride = rides.ride(rideId)?.takeIf { it.status == RideStatus.Complete } ?: return@withLock null
         val summary = ride.summary ?: return@withLock null
-        rideView(ride, summary, ride.steadyWattsOffer, notEvidence = null).copy(offersDiscard = false)
+        summaryState(ride, summary, ride.steadyWattsOffer?.takeIf { it.answer != null }, notEvidence = null)
+            .copy(offersDiscard = false)
     }
 
     /** Deletes a finished ride opened from History, along with its Samples and pauses, before returning. */
@@ -252,11 +254,11 @@ class RideHub(
     private suspend fun endedState(rideId: Long, summary: RideSummary): RideHubState.Ended {
         val ride = rides.ride(rideId) ?: return RideHubState.Ended(rideId, summary)
         val advice = advise(ride)
-        return rideView(ride, summary, advice.offer, advice.notEvidence)
+        return summaryState(ride, summary, advice.offer, advice.notEvidence)
     }
 
     /** The summary screen's view of [ride] with [summary]. */
-    private suspend fun rideView(
+    private suspend fun summaryState(
         ride: Ride,
         summary: RideSummary,
         offer: SteadyWattsOffer?,

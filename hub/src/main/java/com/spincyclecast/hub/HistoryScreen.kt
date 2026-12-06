@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,7 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -99,25 +98,15 @@ fun HistoryScreen(
 
 @Composable
 private fun StartPromptSection(plan: WeeklyPlan, onStartRide: (WorkoutFamily) -> Unit) {
-    val prompt = startPrompt(LocalContext.current, plan)
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    StartPromptCard(plan) {
+        Button(
+            onClick = { onStartRide(plan.suggestedFamily) },
+            modifier = Modifier.fillMaxWidth().height(64.dp),
+        ) {
             Text(
-                stringResource(R.string.this_week),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                stringResource(R.string.start_family_ride, familyName(plan.suggestedFamily)),
+                style = MaterialTheme.typography.titleLarge,
             )
-            Text(prompt.headline, style = MaterialTheme.typography.titleMedium)
-            Text(prompt.advice, style = MaterialTheme.typography.bodyMedium)
-            Button(
-                onClick = { onStartRide(plan.suggestedFamily) },
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-            ) {
-                Text(
-                    stringResource(R.string.start_family_ride, familyName(plan.suggestedFamily)),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
         }
     }
 }
@@ -158,7 +147,7 @@ private fun ThisWeekSection(week: HistoryWeek, onOpenRide: (Long) -> Unit) {
     }
 }
 
-/** Weekly bars against a dashed line at four: green when hit, a red stub for none. */
+/** Weekly bars against a dashed line at four: green when hit, a red stub for none, nothing before the first ride. */
 @Composable
 private fun RidesPerWeekSection(weeks: List<WeekCount>, weeksInARow: Int) {
     val hit = HIT_GREEN
@@ -168,18 +157,13 @@ private fun RidesPerWeekSection(weeks: List<WeekCount>, weeksInARow: Int) {
     Section(stringResource(R.string.rides_per_week)) {
         Canvas(Modifier.fillMaxWidth().height(CHART_HEIGHT)) {
             val top = maxOf(weeks.maxOf { it.rides }, RIDES_PER_WEEK + 1).toFloat()
-            val slot = size.width / weeks.size
-            weeks.forEachIndexed { index, week ->
-                val height = if (week.rides == 0) EMPTY_BAR_HEIGHT.toPx() else size.height * week.rides / top
-                drawRect(
-                    color = when {
-                        week.hit -> hit
-                        week.rides == 0 -> none
-                        else -> some
-                    },
-                    topLeft = Offset(index * slot + slot * BAR_GAP / 2, size.height - height),
-                    size = Size(slot * (1 - BAR_GAP), height),
-                )
+            drawBars(weeks) { week ->
+                when {
+                    week.beforeFirstRide -> null
+                    week.hit -> hit to size.height * week.rides / top
+                    week.rides == 0 -> none to EMPTY_BAR_HEIGHT.toPx()
+                    else -> some to size.height * week.rides / top
+                }
             }
             val goalY = size.height - size.height * RIDES_PER_WEEK / top
             drawLine(
@@ -251,15 +235,7 @@ private fun CaloriesSection(calories: Calories) {
         Canvas(Modifier.fillMaxWidth().height(CHART_HEIGHT)) {
             val weeks = calories.weeklyKilocalories
             val top = maxOf(weeks.maxOf { it.kilocalories }, 1).toFloat()
-            val slot = size.width / weeks.size
-            weeks.forEachIndexed { index, week ->
-                val height = size.height * week.kilocalories / top
-                drawRect(
-                    color = barColor,
-                    topLeft = Offset(index * slot + slot * BAR_GAP / 2, size.height - height),
-                    size = Size(slot * (1 - BAR_GAP), height),
-                )
-            }
+            drawBars(weeks) { week -> barColor to size.height * week.kilocalories / top }
         }
         val monthTotal = formatCount(calories.monthKilocalories)
         Text(
@@ -281,7 +257,7 @@ private fun RidesSection(rides: List<HistoryRide>, onOpenRide: (Long) -> Unit) {
             Text(stringResource(R.string.no_rides_yet), style = MaterialTheme.typography.bodyMedium)
         }
         for (ride in if (showAll) rides else rides.take(RECENT_RIDES)) {
-            val name = ride.family?.let { workoutName(it, ride.shape) } ?: stringResource(R.string.free_ride)
+            val name = ride.family?.let { workoutName(it, ride.shape) } ?: rideFamilyName(null)
             Row(
                 Modifier.fillMaxWidth().clickable { onOpenRide(ride.rideId) }.padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -312,6 +288,22 @@ private fun RidesSection(rides: List<HistoryRide>, onOpenRide: (Long) -> Unit) {
     }
 }
 
+/**
+ * One bar per item, left to right in equal slots standing on the bottom edge;
+ * [bar] gives each its colour and height, or null for no bar.
+ */
+private fun <T> DrawScope.drawBars(items: List<T>, bar: (T) -> Pair<Color, Float>?) {
+    val slot = size.width / items.size
+    items.forEachIndexed { index, item ->
+        val (color, height) = bar(item) ?: return@forEachIndexed
+        drawRect(
+            color = color,
+            topLeft = Offset(index * slot + slot * BAR_GAP / 2, size.height - height),
+            size = Size(slot * (1 - BAR_GAP), height),
+        )
+    }
+}
+
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -319,10 +311,6 @@ private fun Section(title: String, content: @Composable () -> Unit) {
         content()
     }
 }
-
-@Composable
-private fun rideFamilyName(family: WorkoutFamily?): String =
-    family?.let { familyName(it) } ?: stringResource(R.string.free_ride)
 
 /** A whole number with the rider's grouping, such as 1,267. */
 @Composable

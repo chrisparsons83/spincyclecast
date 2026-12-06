@@ -4,6 +4,7 @@ import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.SteadyWattsChange
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.hub.workout.DAYS_IN_WEEK
 import com.spincyclecast.hub.workout.RIDES_PER_WEEK
 import com.spincyclecast.hub.workout.WeeklyPlan
 import com.spincyclecast.hub.workout.WorkoutShape
@@ -35,8 +36,12 @@ data class HistoryDay(val date: LocalDate, val rides: List<HistoryRide>)
 /** This week, Monday to Sunday, with the week's kcal and minutes so far. */
 data class HistoryWeek(val days: List<HistoryDay>, val kilocalories: Int, val minutes: Int)
 
-/** The rides in the week starting [weekStart]; the week is hit at four or more. */
-data class WeekCount(val weekStart: LocalDate, val rides: Int) {
+/**
+ * The rides in the week starting [weekStart]; the week is hit at four or more.
+ * [beforeFirstRide] marks a week before the rider's first ride in history,
+ * which neither the chart nor the calories average counts as missed.
+ */
+data class WeekCount(val weekStart: LocalDate, val rides: Int, val beforeFirstRide: Boolean = false) {
     val hit: Boolean get() = rides >= RIDES_PER_WEEK
 }
 
@@ -106,32 +111,41 @@ fun history(
 ): History {
     val rides = completed.sortedBy { it.startedAt }.map { it.toHistoryRide() }
     val weekStart = today.weekStart()
+    val firstRideWeek = rides.firstOrNull()?.date?.weekStart()
+    val ridesByWeek = rides.groupBy { it.date.weekStart() }
     val weeks = (HISTORY_WEEKS - 1L downTo 0L).map { weekStart.minusWeeks(it) }
     return History(
         weeklyPlan = weeklyPlan(completed, today),
         thisWeek = thisWeek(rides, weekStart),
-        ridesPerWeek = weeks.map { week -> WeekCount(week, rides.count { it.date.weekStart() == week }) },
+        ridesPerWeek = weeks.map { week ->
+            WeekCount(week, ridesByWeek[week].orEmpty().size, beforeFirstRide = firstRideWeek == null || week < firstRideWeek)
+        },
         weeksInARow = weeksInARow(completed, weekStart),
         fitness = fitness(rides, steadyWattsChanges, weeks.first(), zone),
-        calories = calories(rides, weeks, today),
+        calories = calories(rides, ridesByWeek, weeks, firstRideWeek, today),
         rides = rides.asReversed(),
     )
 }
 
-private fun calories(rides: List<HistoryRide>, weeks: List<LocalDate>, today: LocalDate): Calories {
-    val weekly = weeks.map { week ->
-        WeekKilocalories(week, rides.filter { it.date.weekStart() == week }.sumOf { it.kilocalories }.roundToInt())
-    }
-    val firstRidden = weekly.indexOfFirst { week -> rides.any { it.date.weekStart() == week.weekStart } }
-    val completed = if (firstRidden < 0) emptyList() else weekly.subList(firstRidden, weekly.lastIndex)
+/**
+ * Weekly kcal over [weeks], averaged over the completed ones from the week of
+ * the first ride, [firstRideWeek], and this calendar month's kcal for [today].
+ */
+private fun calories(
+    rides: List<HistoryRide>,
+    ridesByWeek: Map<LocalDate, List<HistoryRide>>,
+    weeks: List<LocalDate>,
+    firstRideWeek: LocalDate?,
+    today: LocalDate,
+): Calories {
+    val weekly = weeks.map { week -> WeekKilocalories(week, ridesByWeek[week].orEmpty().sumOf { it.kilocalories }.roundToInt()) }
+    val completed = weekly.dropLast(1).filter { firstRideWeek != null && it.weekStart >= firstRideWeek }
+    val month = YearMonth.from(today)
     return Calories(
         weeklyKilocalories = weekly,
         completedWeekAverage = completed.takeIf { it.isNotEmpty() }?.map { it.kilocalories }?.average()?.roundToInt(),
-        monthKilocalories = rides
-            .filter { YearMonth.from(it.date) == YearMonth.from(today) }
-            .sumOf { it.kilocalories }
-            .roundToInt(),
-        month = YearMonth.from(today),
+        monthKilocalories = rides.filter { YearMonth.from(it.date) == month }.sumOf { it.kilocalories }.roundToInt(),
+        month = month,
     )
 }
 
@@ -155,7 +169,7 @@ private fun SteadyWattsChange.date(zone: ZoneId): LocalDate = changedAt.atZone(z
 private val ACCEPTED_REASONS = setOf(SteadyWattsChangeReason.AcceptedSuggestion, SteadyWattsChangeReason.AcceptedGapCut)
 
 private fun thisWeek(rides: List<HistoryRide>, weekStart: LocalDate): HistoryWeek {
-    val days = (0L until DAYS_IN_WEEK).map { offset ->
+    val days = (0L until DAYS_IN_WEEK.toLong()).map { offset ->
         val date = weekStart.plusDays(offset)
         HistoryDay(date, rides.filter { it.date == date })
     }
@@ -180,5 +194,4 @@ private fun Ride.toHistoryRide() = HistoryRide(
 /** How many weeks History's charts cover, this one included. */
 const val HISTORY_WEEKS = 16
 
-private const val DAYS_IN_WEEK = 7L
 private const val SECONDS_PER_MINUTE = 60

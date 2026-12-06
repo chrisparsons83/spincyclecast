@@ -156,6 +156,7 @@ class SteadyWattsOfferRideTest {
             assertEquals(135, change.newWatts)
             assertEquals(SteadyWattsChangeReason.AcceptedSuggestion, change.reason)
             leave(rider)
+            assertEquals(accepted, rider.rideHub.savedRide(sixth.rideId)?.steadyWattsOffer, "History shows the answer")
 
             val seventh = ride(rider, steady(30.minutes, 133))
             assertNull(seventh.steadyWattsOffer, "the evidence now matches Steady Watts")
@@ -186,5 +187,21 @@ class SteadyWattsOfferRideTest {
             assertEquals(125, rider.steadyWatts.current())
             assertEquals(1, rider.steadyWatts.changes.first().size, "only the first entry is logged")
             leave(rider)
+        }
+
+    @Test
+    fun `an offer left unanswered is not shown when History opens the ride, as it can no longer be answered`() =
+        runTest(dispatcher) {
+            val rider = rider()
+
+            ride(rider, steady(30.minutes, 120))
+            leave(rider, 15.days)
+            val unanswered = ride(rider, steady(30.minutes, 120))
+            assertEquals(SteadyWattsOfferReason.GapCut, unanswered.steadyWattsOffer?.reason)
+            leave(rider)
+
+            val opened = rider.rideHub.savedRide(unanswered.rideId)
+            assertEquals(unanswered.rideId, opened?.rideId)
+            assertNull(opened?.steadyWattsOffer)
         }
 }

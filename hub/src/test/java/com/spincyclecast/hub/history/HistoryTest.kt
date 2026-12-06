@@ -54,6 +54,16 @@ class HistoryTest {
     }
 
     @Test
+    fun `weeks before the first ride are marked, so they are not shown as missed`() {
+        val history = listOf(completedRide(monday.minusWeeks(2)))
+
+        val weeks = history(history, emptyList(), monday, zone).ridesPerWeek
+
+        assertEquals(List(13) { true } + listOf(false, false, false), weeks.map { it.beforeFirstRide })
+        assertEquals(listOf(1, 0, 0), weeks.takeLast(3).map { it.rides })
+    }
+
+    @Test
     fun `Free Rides count toward the week`() {
         val history = listOf(completedRide(monday, null), completedRide(monday.plusDays(1), null))
 

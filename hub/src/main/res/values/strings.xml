@@ -39,7 +39,7 @@
     </plurals>
     <string name="fitness">Fitness</string>
     <string name="fitness_change">%1$+d W Watts at Target HR over %2$d weeks</string>
-    <string name="fitness_not_enough">Two Endurance rides with the strap start the trend.</string>
+    <string name="fitness_not_enough">Two Endurance rides with the HR Strap start the trend.</string>
     <string name="calories">Calories</string>
     <string name="calories_average_and_month">%1$s kcal a week on average · %2$s kcal in %3$s</string>
     <string name="calories_month">%1$s kcal in %2$s</string>

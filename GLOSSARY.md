@@ -95,7 +95,7 @@ The rider's week against 2 Endurance and 2 intensity rides, Monday–Sunday, wit
 _Avoid_: schedule, program, training plan
 
 **Start Prompt**:
-The card on wizard step 1 that shows the week's status and one line of advice, and so which family the Weekly Plan suggests.
+The card on wizard step 1, and at the top of History, that shows the week's status and one line of advice, and so which family the Weekly Plan suggests.
 _Avoid_: banner, suggestion card, prompt card
 
 **Steady Watts**:

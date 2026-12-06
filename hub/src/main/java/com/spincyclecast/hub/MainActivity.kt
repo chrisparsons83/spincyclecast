@@ -135,14 +135,8 @@ class MainActivity : ComponentActivity() {
                 } else if (state == RideHubState.Start && ride != null) {
                     // Until the ride detail screen arrives, a ride opens as its saved summary.
                     SummaryScreen(
-                        summary = ride.summary,
-                        offersDiscard = false,
-                        workoutFamily = ride.workoutFamily,
-                        workoutShape = ride.workoutShape,
-                        steps = ride.steps,
-                        nudgedSteadyWatts = ride.nudgedSteadyWatts,
-                        steadyWattsOffer = ride.steadyWattsOffer,
-                        notEvidence = null,
+                        ride,
+                        // Only an answered offer reaches here, so there is nothing to answer.
                         onAnswerSteadyWattsOffer = {},
                         onDone = viewModel::closeRide,
                         onDelete = viewModel::deleteOpenedRide,
@@ -183,8 +177,14 @@ class MainActivity : ComponentActivity() {
                                         queue = queue,
                                         overlaySide = overlaySide,
                                         onStartRide = startRide,
-                                        onOpenSettings = { showSettings = true },
-                                        onOpenDebugSettings = { showDebugSettings = true },
+                                        onOpenSettings = {
+                                            pickedFamily = null
+                                            showSettings = true
+                                        },
+                                        onOpenDebugSettings = {
+                                            pickedFamily = null
+                                            showDebugSettings = true
+                                        },
                                         onOpenHistory = {
                                             pickedFamily = null
                                             showHistory = true
@@ -221,14 +221,7 @@ class MainActivity : ComponentActivity() {
                             onEndRide = viewModel::endRide,
                         )
                         is RideHubState.Ended -> SummaryScreen(
-                            summary = current.summary,
-                            offersDiscard = current.offersDiscard,
-                            workoutFamily = current.workoutFamily,
-                            workoutShape = current.workoutShape,
-                            steps = current.steps,
-                            nudgedSteadyWatts = current.nudgedSteadyWatts,
-                            steadyWattsOffer = current.steadyWattsOffer,
-                            notEvidence = current.notEvidence,
+                            current,
                             onAnswerSteadyWattsOffer = viewModel::answerSteadyWattsOffer,
                             onDone = viewModel::done,
                             onDelete = { viewModel.deleteRide(current.rideId) },

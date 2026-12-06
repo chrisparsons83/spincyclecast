@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -211,7 +212,7 @@ private fun FamilyStep(
             }
             TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings)) }
         }
-        StartPromptCard(weeklyPlan, onOpenHistory)
+        StartPromptCard(weeklyPlan, onClick = onOpenHistory)
         ChoiceCard(
             title = stringResource(R.string.free_ride),
             description = stringResource(R.string.free_ride_description),
@@ -250,14 +251,19 @@ private fun FamilyStep(
 private const val HISTORY_ICON = "📈"
 
 /**
- * Step 1's Start Prompt: the week's status, the rides done this week and one
- * line of advice, so the suggested family makes sense at a glance; tapping it
- * opens History.
+ * The Start Prompt: the week's status, the rides done this week and one line
+ * of advice, so the suggested family makes sense at a glance. On step 1
+ * tapping it opens History ([onClick]); at the top of History it carries the
+ * Start button as its [action].
  */
 @Composable
-private fun StartPromptCard(plan: WeeklyPlan, onOpenHistory: () -> Unit) {
+fun StartPromptCard(
+    plan: WeeklyPlan,
+    onClick: (() -> Unit)? = null,
+    action: @Composable () -> Unit = {},
+) {
     val prompt = startPrompt(LocalContext.current, plan)
-    OutlinedCard(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) {
+    val content: @Composable ColumnScope.() -> Unit = {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 stringResource(R.string.this_week),
@@ -269,7 +275,13 @@ private fun StartPromptCard(plan: WeeklyPlan, onOpenHistory: () -> Unit) {
                 Text(weekRidesText(plan.ridesThisWeek), style = MaterialTheme.typography.bodyMedium)
             }
             Text(prompt.advice, style = MaterialTheme.typography.bodyMedium)
+            action()
         }
+    }
+    if (onClick == null) {
+        OutlinedCard(Modifier.fillMaxWidth(), content = content)
+    } else {
+        OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth(), content = content)
     }
 }
 
@@ -280,7 +292,7 @@ private fun weekRidesText(rides: List<WeekRide>): String {
     val locale = LocalLocale.current.platformLocale
     for (ride in rides) {
         val day = ride.date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
-        val family = ride.family?.let { familyName(it) } ?: stringResource(R.string.free_ride)
+        val family = rideFamilyName(ride.family)
         labels += "$day $family"
     }
     return labels.joinToString(" · ")
