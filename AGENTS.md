@@ -21,5 +21,14 @@ Navigation for agents working in this repo.
   `youtube/` the YouTube gateway (the only door to the Data API, faked in
   tests) and the rider's sign-in, `queue/` the Ride Queue builder and coverage
   meter, `history/` the History page's numbers worked out from stored rides
-  and the Steady Watts log, and the screens sit at the package root. Tests mirror the source tree.
+  and the Steady Watts log, `tv/` the link to the TV Companion (NSD discovery, the
+  hello, the Overlay Frames and the status behind the Ride Screen's TV chip), and the screens sit
+  at the package root. Tests mirror the source tree.
+- `shared` holds the messages and both ends of the link (`link/`: the Ktor
+  server the TV Companion runs and the client the Ride Hub connects with), so
+  either app's tests run the other end for real.
+- TV Companion (`tv`): `TvCompanion` turns the link's messages into what the
+  Telemetry Overlay shows; `CompanionService` is the boot-started foreground
+  service that runs it, advertises it over NSD and draws the overlay window.
+  Setup on the Onn: `docs/tv-companion-setup.md`.
 - Review rules that are easy to miss: `CODING_STANDARDS.md`.

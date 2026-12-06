@@ -37,6 +37,7 @@ import com.spincyclecast.hub.ride.SignalState
 import com.spincyclecast.hub.ride.StepCue
 import com.spincyclecast.hub.ride.StepReadout
 import com.spincyclecast.hub.telemetry.ConnectionState
+import com.spincyclecast.hub.tv.TvStatus
 import com.spincyclecast.hub.workout.CadenceBand
 import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WattBand
@@ -47,6 +48,7 @@ import java.util.Locale
 @Composable
 fun RideScreen(
     ride: RideInProgress,
+    tvStatus: TvStatus,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onEndRide: () -> Unit,
@@ -57,7 +59,7 @@ fun RideScreen(
     val paused by ride.recorder.paused.collectAsStateWithLifecycle()
     val signal by ride.recorder.signal.collectAsStateWithLifecycle()
     val cue by ride.cue.collectAsStateWithLifecycle()
-    RideScreen(numbers, secondsRidden, paused, signal, ride.steps, cue, onPause, onResume, onEndRide, modifier)
+    RideScreen(numbers, secondsRidden, paused, signal, ride.steps, cue, tvStatus, onPause, onResume, onEndRide, modifier)
 }
 
 /**
@@ -65,8 +67,8 @@ fun RideScreen(
  * rider watches the TV. Pause / Resume is the largest button, with a PAUSED chip
  * while paused. A full-width bar warns when the bike or HR Strap is Signal Lost, and
  * that device's numbers show no value with a small red mark. A Workout adds a
- * one-line step readout with its knob hint, time in band and one cue. Keeps the
- * display on.
+ * one-line step readout with its knob hint, time in band and one cue. A chip
+ * says whether the ride is reaching the TV Companion. Keeps the display on.
  */
 @Composable
 fun RideScreen(
@@ -76,6 +78,7 @@ fun RideScreen(
     signal: SignalState,
     steps: List<WorkoutStep>,
     cue: StepCue?,
+    tvStatus: TvStatus,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onEndRide: () -> Unit,
@@ -91,7 +94,10 @@ fun RideScreen(
                 Modifier.weight(1f).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                if (steps.isNotEmpty()) StepReadoutLine(cue)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { if (steps.isNotEmpty()) StepReadoutLine(cue) }
+                    TvChip(tvStatus)
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Readout(stringResource(R.string.watts), numbers.watts?.toString(), lost = signal.bikeLost)
                     Readout(
@@ -248,6 +254,29 @@ private fun changeText(change: Change): String = when (change) {
     }
 }
 
+/** Whether the ride is reaching the TV Companion; the ride never waits for it. */
+@Composable
+private fun TvChip(status: TvStatus) {
+    val problem = status == TvStatus.UpdateNeeded
+    Surface(
+        color = if (problem) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (problem) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Text(
+            stringResource(
+                when (status) {
+                    TvStatus.NotFound -> R.string.tv_not_found
+                    TvStatus.Connected -> R.string.tv_connected
+                    TvStatus.UpdateNeeded -> R.string.tv_update_needed
+                },
+            ),
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+}
+
 @Composable
 private fun PausedChip() {
     Surface(
@@ -301,6 +330,7 @@ private fun RideScreenPreview() {
                 secondsInBand = 240,
                 change = Change.Knob(Direction.Up, 38),
             ),
+            tvStatus = TvStatus.Connected,
             onPause = {},
             onResume = {},
             onEndRide = {},

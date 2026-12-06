@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">TV Companion</string>
+    <string name="link_channel_name">Ride Hub link</string>
+    <string name="link_notification_title">Waiting for the Ride Hub</string>
+    <string name="overlay_watts">%1$s W</string>
+    <string name="setup_title">TV Companion · protocol v%1$d</string>
+    <string name="overlay_permission_granted">Overlay permission: granted</string>
+    <string name="overlay_permission_missing">Overlay permission: missing. Grant it over adb:\nadb shell appops set com.spincyclecast.tv SYSTEM_ALERT_WINDOW allow</string>
 </resources>
