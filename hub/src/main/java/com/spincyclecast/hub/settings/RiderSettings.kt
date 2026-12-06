@@ -23,11 +23,17 @@ interface RiderSettings {
     /** The HR Strap found on first use, connected to on every later ride; null until found or once forgotten. */
     val rememberedStrap: Flow<RememberedStrap?>
 
+    /** The channel whose live stream ends every Ride Queue; null when the rider has chosen none. */
+    val fallbackChannel: Flow<FallbackChannel?>
+
     suspend fun setEnduranceHrBand(band: HrBand)
 
     suspend fun setDefaultLengths(lengths: DefaultLengths)
 
     suspend fun setLastOverlaySide(side: OverlaySide)
+
+    /** Chooses [channel] as the one Fallback Channel; null clears it. */
+    suspend fun setFallbackChannel(channel: FallbackChannel?)
 
     /** Remembers [device] as the bike; null forgets it, so the next connection scans afresh. */
     suspend fun setRememberedBike(device: RememberedBike?)

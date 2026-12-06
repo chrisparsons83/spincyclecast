@@ -114,6 +114,14 @@ class HttpYouTubeGateway(
         )
     }
 
+    override suspend fun liveStream(channelId: String): VideoDetails? {
+        val page = get(
+            "search", "part" to "id", "type" to "video", "eventType" to "live", "channelId" to channelId, "maxResults" to "1",
+        )
+        val videoId = page.items().firstNotNullOfOrNull { it.getJSONObject("id").optStringOrNull("videoId") } ?: return null
+        return videoDetails(listOf(videoId)).firstOrNull()
+    }
+
     override suspend fun videoDetails(videoIds: List<String>): List<VideoDetails> =
         videoIds.distinct().chunked(BATCH_SIZE).flatMap { batch ->
             val page = get("videos", "part" to VIDEO_PARTS, "id" to batch.joinToString(","), MAX_RESULTS)

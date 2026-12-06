@@ -2,6 +2,7 @@ package com.spincyclecast.hub
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.spincyclecast.hub.queue.FallbackNotice
 import com.spincyclecast.hub.queue.Feed
 import com.spincyclecast.hub.queue.FeedFilter
 import com.spincyclecast.hub.queue.LengthFilter
@@ -11,6 +12,7 @@ import com.spincyclecast.hub.queue.QueueBuilder
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.Video
 import com.spincyclecast.hub.queue.VideoListing
+import com.spincyclecast.hub.settings.FallbackChannel
 import com.spincyclecast.hub.youtube.Playlist
 import com.spincyclecast.hub.youtube.YouTubeGateway
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,10 +33,19 @@ import java.time.Clock
  * tab, and any channel or playlist opened from it).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class RideQueueViewModel(gateway: YouTubeGateway, wallClock: Clock, region: String?) : ViewModel(), BuilderActions {
-    private val builder = QueueBuilder(gateway, wallClock, region, viewModelScope)
+class RideQueueViewModel(
+    gateway: YouTubeGateway,
+    wallClock: Clock,
+    region: String?,
+    /** The rider's Fallback Channel as settings hold it now; null when none is chosen. */
+    fallbackChannel: suspend () -> FallbackChannel? = { null },
+) : ViewModel(), BuilderActions {
+    private val builder = QueueBuilder(gateway, wallClock, region, viewModelScope, fallbackChannel)
 
     val queue: StateFlow<List<QueuedVideo>> = builder.queue
+
+    /** Why the Fallback Channel isn't ending the queue though the rider chose one; null otherwise. */
+    val fallbackNotice: StateFlow<FallbackNotice?> = builder.fallbackNotice
 
     private val feedFilter = MutableStateFlow(FeedFilter())
 
@@ -53,6 +64,9 @@ class RideQueueViewModel(gateway: YouTubeGateway, wallClock: Clock, region: Stri
     override fun refreshFeed() = builder.refreshFeed()
 
     override fun refreshOwnPlaylists() = builder.refreshOwnPlaylists()
+
+    /** Looks up the Fallback Channel's current live stream and ends the queue with it; see [QueueBuilder.refreshFallback]. */
+    fun refreshFallback() = builder.refreshFallback()
 
     /** Once the rider has signed in, loads the feed and whatever is showing again. */
     fun onSignedIn() {

@@ -1,5 +1,6 @@
 package com.spincyclecast.hub.queue
 
+import com.spincyclecast.hub.settings.FallbackChannel
 import com.spincyclecast.hub.youtube.Broadcast
 import com.spincyclecast.hub.youtube.FakeYouTubeGateway
 import com.spincyclecast.hub.youtube.Privacy
@@ -26,7 +27,10 @@ class QueueBuilderTest {
 
     private fun daysAgo(days: Long, hours: Long = 0): Instant = now - Duration.ofDays(days) - Duration.ofHours(hours)
 
-    private fun TestScope.builder() = QueueBuilder(gateway, clock, region = "US", scope = backgroundScope)
+    private fun TestScope.builder(fallback: FallbackChannel? = null) =
+        QueueBuilder(gateway, clock, region = "US", scope = backgroundScope, fallbackChannel = { fallback })
+
+    private val news = gateway.addChannel("news", "BBC News", subscribed = false)
 
     @Test
     fun `the feed merges the last 14 days of uploads from every subscription, newest first`() = runTest {
@@ -355,5 +359,144 @@ class QueueBuilderTest {
 
         builder.clear()
         assertEquals(emptyList(), builder.queue.value)
+    }
+
+    @Test
+    fun `building a queue appends the Fallback Channel's current live stream, ahead of nothing the rider adds later`() = runTest {
+        val chess = gateway.addChannel("chess", "Chess Club")
+        gateway.upload(chess, "opening", daysAgo(1), durationSeconds = 25 * 60, title = "Opening traps")
+        gateway.upload(chess, "endgame", daysAgo(2), durationSeconds = 12 * 60, title = "Rook endgames")
+        gateway.upload(news, "news-old", daysAgo(3), durationSeconds = 600, title = "Yesterday's bulletin")
+        gateway.upload(news, "news-live", daysAgo(0), durationSeconds = 0, title = "BBC News Live", broadcast = Broadcast.Live)
+        val builder = builder(FallbackChannel("news", "BBC News"))
+        builder.refreshFeed()
+        runCurrent()
+        val (opening, endgame) = builder.feed.value.videos
+
+        builder.add(opening)
+        builder.refreshFallback()
+        runCurrent()
+        builder.add(endgame)
+
+        assertEquals(listOf("opening", "endgame", "news-live"), builder.queue.value.map { it.videoId })
+        assertEquals(
+            QueuedVideo("news-live", "BBC News Live", "BBC News", 0, live = true, fallbackChannel = true),
+            builder.queue.value.last(),
+        )
+        assertEquals(null, builder.fallbackNotice.value)
+    }
+
+    @Test
+    fun `a Fallback Channel that isn't live is skipped with a notice, and a rider with none chosen gets neither`() = runTest {
+        gateway.upload(news, "news-old", daysAgo(3), durationSeconds = 600)
+        gateway.upload(news, "news-soon", daysAgo(0), durationSeconds = 0, broadcast = Broadcast.Upcoming)
+        val builder = builder(FallbackChannel("news", "BBC News"))
+
+        builder.refreshFallback()
+        runCurrent()
+
+        assertEquals(emptyList(), builder.queue.value)
+        assertEquals(FallbackNotice.NotLive("BBC News"), builder.fallbackNotice.value)
+
+        val noneChosen = builder()
+        noneChosen.refreshFallback()
+        runCurrent()
+        assertEquals(emptyList(), noneChosen.queue.value)
+        assertEquals(null, noneChosen.fallbackNotice.value)
+    }
+
+    @Test
+    fun `a lookup YouTube can't answer, or the day's searches used up, leaves a notice and the queue as it was`() = runTest {
+        gateway.upload(news, "news-live", daysAgo(0), durationSeconds = 0, broadcast = Broadcast.Live)
+        val builder = builder(FallbackChannel("news", "BBC News"))
+
+        gateway.searchesLeftToday = 0
+        builder.refreshFallback()
+        runCurrent()
+        assertEquals(FallbackNotice.LookupFailed("BBC News"), builder.fallbackNotice.value)
+
+        gateway.searchesLeftToday = 100
+        gateway.offline = true
+        builder.refreshFallback()
+        runCurrent()
+        assertEquals(FallbackNotice.LookupFailed("BBC News"), builder.fallbackNotice.value)
+        assertEquals(emptyList(), builder.queue.value)
+
+        gateway.offline = false
+        builder.refreshFallback()
+        runCurrent()
+        assertEquals(null, builder.fallbackNotice.value)
+        assertEquals(listOf("news-live"), builder.queue.value.map { it.videoId })
+    }
+
+    @Test
+    fun `the rider removes the Fallback Channel's stream for one ride only, and it stays last whatever is dragged`() = runTest {
+        val chess = gateway.addChannel("chess", "Chess Club")
+        gateway.upload(chess, "a", daysAgo(1))
+        gateway.upload(chess, "b", daysAgo(2))
+        gateway.upload(news, "news-live", daysAgo(0), durationSeconds = 0, broadcast = Broadcast.Live)
+        val builder = builder(FallbackChannel("news", "BBC News"))
+        builder.refreshFeed()
+        runCurrent()
+        builder.feed.value.videos.forEach(builder::add)
+        builder.refreshFallback()
+        runCurrent()
+        fun queued() = builder.queue.value.map { it.videoId }
+
+        builder.move(from = 0, to = 2)
+        builder.move(from = 2, to = 0)
+        assertEquals(listOf("a", "b", "news-live"), queued())
+
+        builder.remove("news-live")
+        builder.refreshFallback()
+        runCurrent()
+        assertEquals(listOf("a", "b"), queued(), "a refresh doesn't bring back what the rider removed")
+        assertEquals(null, builder.fallbackNotice.value)
+
+        builder.clear()
+        builder.refreshFallback()
+        runCurrent()
+        assertEquals(listOf("news-live"), queued(), "the next ride's queue has it again")
+    }
+
+    private fun video(id: String, minutes: Int) =
+        QueuedVideo(id, id, "Chess Club", minutes * 60, live = false, fallbackChannel = false)
+
+    private fun stream(id: String, fallbackChannel: Boolean = false) =
+        QueuedVideo(id, id, "Biathlon World", 0, live = true, fallbackChannel = fallbackChannel)
+
+    @Test
+    fun `a queued live stream fills the meter for the rest of the ride, so the queue is never short`() {
+        val meter = CoverageMeter(listOf(video("opening", 10), stream("race")), rideLengthSeconds = 45 * 60)
+
+        assertEquals(listOf(600, 2100), meter.segmentSeconds)
+        assertEquals(45 * 60, meter.queuedSeconds)
+        assertEquals(0, meter.shortBySeconds)
+        assertEquals(emptyList(), meter.videosAfterLive)
+
+        val overrun = CoverageMeter(listOf(video("long", 50), stream("race")), rideLengthSeconds = 45 * 60)
+        assertEquals(listOf(3000, 0), overrun.segmentSeconds, "a stream the ride never reaches fills nothing")
+
+        val freeRide = CoverageMeter(listOf(stream("race")), rideLengthSeconds = null)
+        assertEquals(0, freeRide.shortBySeconds)
+    }
+
+    @Test
+    fun `any video queued after a live stream is warned about, but the Fallback Channel ending the queue is not`() {
+        val queue = listOf(video("opening", 10), stream("race"), video("endgame", 12), video("rooks", 8), stream("news", fallbackChannel = true))
+
+        val meter = CoverageMeter(queue, rideLengthSeconds = 45 * 60)
+
+        assertEquals(listOf("endgame", "rooks"), meter.videosAfterLive.map { it.videoId })
+        assertEquals(emptyList(), CoverageMeter(listOf(video("opening", 10), stream("news", fallbackChannel = true)), 45 * 60).videosAfterLive)
+    }
+
+    @Test
+    fun `the Fallback Channel is the hatched segment at the end, covering what the videos leave of the ride`() {
+        val meter = CoverageMeter(listOf(video("a", 10), video("b", 20), stream("news", fallbackChannel = true)), rideLengthSeconds = 45 * 60)
+
+        assertEquals(listOf(false, false, true), meter.segments.map { it.hatched })
+        assertEquals(listOf(600, 1200, 900), meter.segmentSeconds)
+        assertEquals(0, meter.shortBySeconds, "the Fallback Channel keeps the TV playing")
     }
 }

@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -61,6 +62,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.spincyclecast.hub.queue.CoverageMeter
+import com.spincyclecast.hub.queue.FallbackNotice
 import com.spincyclecast.hub.queue.Feed
 import com.spincyclecast.hub.queue.FeedFilter
 import com.spincyclecast.hub.queue.LengthFilter
@@ -87,6 +89,8 @@ fun RideQueueBuilderScreen(
     onSignIn: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Why the Fallback Channel isn't ending the queue, if the rider chose one; null otherwise. */
+    fallbackNotice: FallbackNotice? = null,
 ) {
     ScreenOrientation(Orientation.Portrait)
     BackHandler(enabled = sources.canGoBack) { actions.back() }
@@ -103,7 +107,9 @@ fun RideQueueBuilderScreen(
                 Button(onClick = onDone) { Text(stringResource(R.string.done)) }
             }
             Spacer(Modifier.height(12.dp))
-            CoverageMeterView(CoverageMeter(queue, rideLengthSeconds))
+            val meter = CoverageMeter(queue, rideLengthSeconds)
+            CoverageMeterView(meter)
+            QueueNotices(meter, fallbackNotice)
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item(key = "queue-header") {
@@ -340,19 +346,27 @@ fun CoverageMeterView(meter: CoverageMeter, modifier: Modifier = Modifier) {
     val alternate = MaterialTheme.colorScheme.tertiary
     val track = MaterialTheme.colorScheme.surfaceVariant
     val rideEnd = MaterialTheme.colorScheme.onSurface
+    val hatch = MaterialTheme.colorScheme.onPrimary
     val gap = with(LocalDensity.current) { SEGMENT_GAP.toPx() }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Canvas(Modifier.fillMaxWidth().height(20.dp)) {
             val total = maxOf(meter.rideLengthSeconds ?: 0, meter.queuedSeconds, 1).toFloat()
             drawRect(track, size = size)
             var x = 0f
-            for ((index, seconds) in meter.segmentSeconds.withIndex()) {
-                val width = size.width * seconds / total
-                drawRect(
-                    if (index % 2 == 0) segment else alternate,
-                    topLeft = Offset(x, 0f),
-                    size = Size((width - gap).coerceAtLeast(1f), size.height),
-                )
+            for ((index, meterSegment) in meter.segments.withIndex()) {
+                val width = size.width * meterSegment.seconds / total
+                val bar = Size((width - gap).coerceAtLeast(1f), size.height)
+                drawRect(if (index % 2 == 0) segment else alternate, topLeft = Offset(x, 0f), size = bar)
+                if (meterSegment.hatched) {
+                    // The Fallback Channel's stretch: diagonal stripes across its segment.
+                    clipRect(left = x, top = 0f, right = x + bar.width, bottom = size.height) {
+                        var stripe = x - size.height
+                        while (stripe < x + bar.width) {
+                            drawLine(hatch, Offset(stripe, size.height), Offset(stripe + size.height, 0f), strokeWidth = 2.dp.toPx())
+                            stripe += HATCH_SPACING.toPx()
+                        }
+                    }
+                }
                 x += width
             }
             meter.rideLengthSeconds?.let { ride ->
@@ -370,6 +384,45 @@ fun CoverageMeterView(meter: CoverageMeter, modifier: Modifier = Modifier) {
 }
 
 private val SEGMENT_GAP = 2.dp
+private val HATCH_SPACING = 8.dp
+
+/**
+ * What the rider should know about the queue's make-up: how short it is of
+ * the ride, any videos queued after a live stream (which fills the rest of
+ * the ride, so they won't play unless it ends), and why the Fallback Channel
+ * isn't ending the queue when the rider chose one. A short queue warns but
+ * never blocks the start.
+ */
+@Composable
+fun QueueNotices(meter: CoverageMeter, fallbackNotice: FallbackNotice?, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (meter.shortBySeconds > 0) {
+            Text(
+                stringResource(R.string.queue_short, formatDuration(meter.shortBySeconds)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (meter.videosAfterLive.isNotEmpty()) {
+            Text(
+                stringResource(R.string.queue_after_live, meter.videosAfterLive.joinToString(", ") { it.title }),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        when (fallbackNotice) {
+            is FallbackNotice.NotLive -> Text(
+                stringResource(R.string.fallback_not_live, fallbackNotice.channelTitle),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            is FallbackNotice.LookupFailed -> Text(
+                stringResource(R.string.fallback_lookup_failed, fallbackNotice.channelTitle),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            null -> Unit
+        }
+    }
+}
 
 @Composable
 private fun SectionHeader(text: String) {
@@ -417,7 +470,9 @@ private fun QueueRow(
                 Box(
                     Modifier
                         .size(48.dp)
-                        .pointerInput(video.videoId) {
+                        // The Fallback Channel's stream always ends the queue, so it has no handle.
+                        .pointerInput(video.videoId, video.fallbackChannel) {
+                            if (video.fallbackChannel) return@pointerInput
                             detectDragGestures(
                                 onDragStart = { dragging = true },
                                 onDragEnd = {
@@ -432,7 +487,7 @@ private fun QueueRow(
                                 change.consume()
                                 dragOffset += amount.y
                                 val index = currentQueue.indexOfFirst { it.videoId == video.videoId }
-                                if (dragOffset > rowHeight / 2 && index < currentQueue.lastIndex) {
+                                if (dragOffset > rowHeight / 2 && index < currentQueue.lastIndex && !currentQueue[index + 1].fallbackChannel) {
                                     currentOnMove(index, index + 1)
                                     dragOffset -= rowHeight
                                 } else if (dragOffset < -rowHeight / 2 && index > 0) {
@@ -443,9 +498,12 @@ private fun QueueRow(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(DRAG_HANDLE, style = MaterialTheme.typography.titleLarge)
+                    if (!video.fallbackChannel) Text(DRAG_HANDLE, style = MaterialTheme.typography.titleLarge)
                 }
-                VideoText(video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f))
+                VideoText(
+                    video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
+                    live = video.live, fallbackChannel = video.fallbackChannel,
+                )
             }
         }
     }
@@ -466,11 +524,16 @@ fun VideoText(
     durationSeconds: Int,
     modifier: Modifier = Modifier,
     onChannelClick: (() -> Unit)? = null,
+    /** A live stream has no length to show; it reads "Live". */
+    live: Boolean = false,
+    /** The Fallback Channel's stream at the end of the queue. */
+    fallbackChannel: Boolean = false,
 ) {
     Column(modifier) {
         Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val length = if (live) stringResource(R.string.live) else formatDuration(durationSeconds)
         Text(
-            "$channel · ${formatDuration(durationSeconds)}",
+            if (fallbackChannel) "$channel · $length · ${stringResource(R.string.fallback_channel)}" else "$channel · $length",
             style = MaterialTheme.typography.bodySmall,
             color = if (onChannelClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -585,7 +648,10 @@ private fun LoadingRow(text: String) {
 @Composable
 private fun VideoRow(video: Video, queued: Boolean, onClick: () -> Unit, onOpenChannel: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        VideoText(video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f), onChannelClick = onOpenChannel)
+        VideoText(
+            video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
+            onChannelClick = onOpenChannel, live = video.live,
+        )
         Spacer(Modifier.width(8.dp))
         if (queued) {
             Button(onClick = onClick) { Text(stringResource(R.string.queued)) }

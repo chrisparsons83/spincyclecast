@@ -27,12 +27,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.spincyclecast.hub.settings.DefaultLengths
+import com.spincyclecast.hub.settings.FallbackChannel
 import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.settings.RememberedBike
 import com.spincyclecast.hub.settings.RememberedStrap
 import com.spincyclecast.hub.storage.SteadyWattsChange
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.workout.WORKOUT_LENGTHS_MINUTES
+import com.spincyclecast.hub.youtube.Channel
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -40,7 +42,7 @@ import java.util.Locale
 
 /**
  * Settings (portrait): Steady Watts with its change log and a manual edit, the
- * Endurance HR band, the default ride lengths, the remembered bike and HR
+ * Endurance HR band, the default ride lengths, the Fallback Channel, the remembered bike and HR
  * Strap each with "Forget device", and the YouTube sign-in.
  */
 @Composable
@@ -56,6 +58,11 @@ fun SettingsScreen(
     onSignInToYouTube: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The channel whose live stream ends every Ride Queue; null when none is chosen. */
+    fallbackChannel: FallbackChannel? = null,
+    /** The channels the rider subscribes to, to choose the Fallback Channel from; empty until YouTube answers. */
+    subscriptions: List<Channel> = emptyList(),
+    onFallbackChannelChange: (FallbackChannel?) -> Unit = {},
     /** The bike found on first use; null until found or once forgotten. */
     rememberedBike: RememberedBike? = null,
     onForgetBike: () -> Unit = {},
@@ -139,6 +146,9 @@ fun SettingsScreen(
             )
 
             HorizontalDivider()
+            FallbackChannelSetting(fallbackChannel, subscriptions, onFallbackChannelChange)
+
+            HorizontalDivider()
             Text(stringResource(R.string.devices), style = MaterialTheme.typography.titleLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -184,6 +194,51 @@ fun SettingsScreen(
                 if (youTubeSignedIn == false) {
                     Button(onClick = onSignInToYouTube) { Text(stringResource(R.string.youtube_sign_in)) }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The one Fallback Channel: shown with Clear once chosen, and chosen from the
+ * channels the rider subscribes to, so its live stream can end every Ride Queue.
+ */
+@Composable
+private fun FallbackChannelSetting(
+    chosen: FallbackChannel?,
+    subscriptions: List<Channel>,
+    onChange: (FallbackChannel?) -> Unit,
+) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    Text(stringResource(R.string.fallback_channel), style = MaterialTheme.typography.titleLarge)
+    Text(stringResource(R.string.fallback_channel_explained), style = MaterialTheme.typography.bodyMedium)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            chosen?.title ?: stringResource(R.string.no_fallback_channel),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        if (chosen != null) {
+            TextButton(onClick = { onChange(null) }) { Text(stringResource(R.string.clear)) }
+        }
+        TextButton(onClick = { choosing = !choosing }) {
+            Text(stringResource(if (choosing) R.string.done else R.string.choose))
+        }
+    }
+    if (choosing) {
+        if (subscriptions.isEmpty()) {
+            Text(stringResource(R.string.fallback_channel_needs_subscriptions), style = MaterialTheme.typography.bodyMedium)
+        }
+        for (channel in subscriptions) {
+            TextButton(
+                onClick = {
+                    onChange(FallbackChannel(channel.id, channel.title))
+                    choosing = false
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(channel.title, Modifier.weight(1f))
+                if (channel.id == chosen?.id) Text(stringResource(R.string.chosen))
             }
         }
     }

@@ -31,6 +31,7 @@ import com.spincyclecast.hub.telemetry.AndroidBikeRadio
 import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.telemetry.StrapStatus
 import com.spincyclecast.hub.tv.TvOverlay
+import kotlinx.coroutines.flow.first
 import java.time.Clock
 
 class MainActivity : ComponentActivity() {
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
                             (application as RideHubApplication).youTube,
                             Clock.systemDefaultZone(),
                             region = (application as RideHubApplication).riderCountry(),
+                            fallbackChannel = { (application as RideHubApplication).riderSettings.fallbackChannel.first() },
                         )
                     }
                 },
@@ -85,6 +87,8 @@ class MainActivity : ComponentActivity() {
             val overlaySide by riderViewModel.lastOverlaySide.collectAsStateWithLifecycle()
             val queueSources by queueViewModel.sources.collectAsStateWithLifecycle()
             val queue by queueViewModel.queue.collectAsStateWithLifecycle()
+            val fallbackNotice by queueViewModel.fallbackNotice.collectAsStateWithLifecycle()
+            val fallbackChannel by riderViewModel.fallbackChannel.collectAsStateWithLifecycle()
             val youTubeSignedIn by youTubeAccount.signedIn.collectAsStateWithLifecycle()
             val rememberedBike by riderViewModel.rememberedBike.collectAsStateWithLifecycle()
             val rememberedStrap by riderViewModel.rememberedStrap.collectAsStateWithLifecycle()
@@ -146,6 +150,9 @@ class MainActivity : ComponentActivity() {
                         onDefaultLengthsChange = riderViewModel::setDefaultLengths,
                         youTubeSignedIn = youTubeSignedIn,
                         onSignInToYouTube = signInToYouTube,
+                        fallbackChannel = fallbackChannel,
+                        subscriptions = queueSources.feed.subscriptions,
+                        onFallbackChannelChange = riderViewModel::setFallbackChannel,
                         onBack = { showSettings = false },
                         rememberedBike = rememberedBike,
                         onForgetBike = riderViewModel::forgetBike,
@@ -188,13 +195,17 @@ class MainActivity : ComponentActivity() {
                                 steadyWatts == null -> SteadyWattsEntryScreen(onSave = riderViewModel::enterSteadyWatts)
                                 else -> {
                                     // The feed refreshes in the background whenever the pre-ride screen opens.
-                                    LaunchedEffect(Unit) { queueViewModel.refreshFeed() }
+                                    LaunchedEffect(Unit) {
+                                        queueViewModel.refreshFeed()
+                                        queueViewModel.refreshFallback()
+                                    }
                                     WizardScreen(
                                         steadyWatts = steadyWatts,
                                         defaultLengths = defaultLengths,
                                         shapeRotation = rotation,
                                         weeklyPlan = plan,
                                         queue = queue,
+                                        fallbackNotice = fallbackNotice,
                                         overlaySide = overlaySide,
                                         onStartRide = startRide,
                                         onOpenSettings = {
@@ -219,6 +230,7 @@ class MainActivity : ComponentActivity() {
                                             RideQueueBuilderScreen(
                                                 sources = queueSources,
                                                 queue = queue,
+                                                fallbackNotice = fallbackNotice,
                                                 rideLengthSeconds = rideLengthSeconds,
                                                 actions = queueViewModel,
                                                 onSignIn = signInToYouTube,

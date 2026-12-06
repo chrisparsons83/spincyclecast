@@ -52,6 +52,11 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
         RememberedStrap(address, preferences[STRAP_NAME].orEmpty())
     }
 
+    override val fallbackChannel: Flow<FallbackChannel?> = preferences.map { preferences ->
+        val id = preferences[FALLBACK_CHANNEL_ID] ?: return@map null
+        FallbackChannel(id, preferences[FALLBACK_CHANNEL_TITLE].orEmpty())
+    }
+
     override val bikeSetupDone: Flow<Boolean> = preferences.map { it[BIKE_SETUP_DONE] ?: false }
 
     override suspend fun setBikeSetupDone() {
@@ -74,6 +79,18 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
 
     override suspend fun setLastOverlaySide(side: OverlaySide) {
         dataStore.edit { it[LAST_OVERLAY_SIDE] = side.name }
+    }
+
+    override suspend fun setFallbackChannel(channel: FallbackChannel?) {
+        dataStore.edit {
+            if (channel == null) {
+                it.remove(FALLBACK_CHANNEL_ID)
+                it.remove(FALLBACK_CHANNEL_TITLE)
+            } else {
+                it[FALLBACK_CHANNEL_ID] = channel.id
+                it[FALLBACK_CHANNEL_TITLE] = channel.title
+            }
+        }
     }
 
     override suspend fun setRememberedBike(device: RememberedBike?) {
@@ -113,6 +130,8 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
         private val BIKE_NAME = stringPreferencesKey("bike_name")
         private val STRAP_ADDRESS = stringPreferencesKey("strap_address")
         private val STRAP_NAME = stringPreferencesKey("strap_name")
+        private val FALLBACK_CHANNEL_ID = stringPreferencesKey("fallback_channel_id")
+        private val FALLBACK_CHANNEL_TITLE = stringPreferencesKey("fallback_channel_title")
         private val BIKE_SETUP_DONE = booleanPreferencesKey("bike_setup_done")
     }
 }

@@ -10,6 +10,7 @@ class MemoryRiderSettings(band: HrBand = HrBand.Default, lengths: DefaultLengths
     override val lastOverlaySide = MutableStateFlow(OverlaySide.Right)
     override val rememberedBike = MutableStateFlow<RememberedBike?>(null)
     override val rememberedStrap = MutableStateFlow<RememberedStrap?>(null)
+    override val fallbackChannel = MutableStateFlow<FallbackChannel?>(null)
     override val bikeSetupDone = MutableStateFlow(false)
 
     override suspend fun setEnduranceHrBand(band: HrBand) {
@@ -22,6 +23,10 @@ class MemoryRiderSettings(band: HrBand = HrBand.Default, lengths: DefaultLengths
 
     override suspend fun setLastOverlaySide(side: OverlaySide) {
         lastOverlaySide.value = side
+    }
+
+    override suspend fun setFallbackChannel(channel: FallbackChannel?) {
+        fallbackChannel.value = channel
     }
 
     override suspend fun setRememberedBike(device: RememberedBike?) {

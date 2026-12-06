@@ -89,4 +89,19 @@ class DataStoreRiderSettingsTest {
 
         assertTrue(settings.bikeSetupDone.first())
     }
+
+    @Test
+    fun `one Fallback Channel is kept across reads until cleared or replaced`() = runTest {
+        val settings = DataStoreRiderSettings(PreferenceDataStoreFactory.create(scope = backgroundScope) { file })
+        assertNull(settings.fallbackChannel.first(), "none is chosen before the rider chooses")
+
+        settings.setFallbackChannel(FallbackChannel("UCbbc", "BBC News"))
+        assertEquals(FallbackChannel("UCbbc", "BBC News"), settings.fallbackChannel.first())
+
+        settings.setFallbackChannel(FallbackChannel("UCdw", "DW News"))
+        assertEquals(FallbackChannel("UCdw", "DW News"), settings.fallbackChannel.first())
+
+        settings.setFallbackChannel(null)
+        assertNull(settings.fallbackChannel.first(), "clearing it leaves the queue to the rider's videos")
+    }
 }
