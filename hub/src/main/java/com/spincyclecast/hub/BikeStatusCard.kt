@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.spincyclecast.hub.telemetry.BikeStatus
+import com.spincyclecast.hub.telemetry.StrapStatus
 
 /** Whether a ride can start with the bike in [this] state; null is a Sandbox source, which needs no bike. */
 internal fun BikeStatus?.allowsStart(): Boolean = this?.readyToRide ?: true
@@ -71,4 +73,23 @@ fun BikeStatusCard(bike: BikeStatus?, onAllowBluetooth: () -> Unit, modifier: Mo
             }
         }
     }
+}
+
+/**
+ * Where the optional HR Strap stands: connected (with its battery level once
+ * known), being looked for, or not available, in which case heart rate shows
+ * "—" and is recorded empty. Never gates the start of a ride.
+ */
+@Composable
+fun StrapStatusChip(strap: StrapStatus, modifier: Modifier = Modifier) {
+    val label = when (strap) {
+        is StrapStatus.Connected ->
+            strap.batteryPercent
+                ?.let { stringResource(R.string.strap_connected_battery, it) }
+                ?: stringResource(R.string.strap_connected)
+        StrapStatus.Searching, StrapStatus.Idle -> stringResource(R.string.strap_searching)
+        is StrapStatus.Connecting -> stringResource(R.string.strap_connecting)
+        StrapStatus.PermissionNeeded, StrapStatus.BluetoothOff -> stringResource(R.string.strap_unavailable)
+    }
+    AssistChip(onClick = {}, label = { Text(label) }, modifier = modifier)
 }

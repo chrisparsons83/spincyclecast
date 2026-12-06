@@ -51,7 +51,7 @@ object Ftms {
 
     /** The descriptor that turns notifications on. */
     val CLIENT_CHARACTERISTIC_CONFIGURATION: UUID = bluetoothUuid(0x2902)
-
-    private fun bluetoothUuid(short: Int): UUID =
-        UUID.fromString("%08x-0000-1000-8000-00805f9b34fb".format(short))
 }
+
+/** The 128-bit UUID of a 16-bit number the Bluetooth SIG assigned. */
+internal fun bluetoothUuid(short: Int): UUID = UUID.fromString("%08x-0000-1000-8000-00805f9b34fb".format(short))

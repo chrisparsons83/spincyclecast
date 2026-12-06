@@ -67,6 +67,20 @@ class DataStoreRiderSettingsTest {
     }
 
     @Test
+    fun `the HR Strap is remembered across reads until forgotten, apart from the bike`() = runTest {
+        val settings = DataStoreRiderSettings(PreferenceDataStoreFactory.create(scope = backgroundScope) { file })
+        settings.setRememberedBike(RememberedBike("C4:7F:51:00:12:34", "ICSE"))
+        assertNull(settings.rememberedStrap.first(), "no strap is remembered before first use")
+
+        settings.setRememberedStrap(RememberedStrap("E8:11:22:33:44:55", "R+2.0 2204"))
+        assertEquals(RememberedStrap("E8:11:22:33:44:55", "R+2.0 2204"), settings.rememberedStrap.first())
+
+        settings.setRememberedStrap(null)
+        assertNull(settings.rememberedStrap.first(), "forgetting the strap clears it")
+        assertEquals(RememberedBike("C4:7F:51:00:12:34", "ICSE"), settings.rememberedBike.first(), "the bike stays")
+    }
+
+    @Test
     fun `the one-time bike setup stays done once the rider has done it`() = runTest {
         val settings = DataStoreRiderSettings(PreferenceDataStoreFactory.create(scope = backgroundScope) { file })
         assertFalse(settings.bikeSetupDone.first(), "not done before first use")

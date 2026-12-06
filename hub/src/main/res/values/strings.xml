@@ -265,4 +265,14 @@
     <string name="bike_remembered">Bike: %1$s (%2$s)</string>
     <string name="no_bike_remembered">No bike remembered: the Ride Hub looks for one when you next choose a ride.</string>
     <string name="forget_device">Forget device</string>
+    <string name="forget_bike_description">Forget bike</string>
+    <!-- The HR Strap, connected straight to the Ride Hub -->
+    <string name="strap_searching">Looking for your HR Strap… put it on and wet the electrodes. It\'s optional.</string>
+    <string name="strap_connecting">Connecting to your HR Strap…</string>
+    <string name="strap_connected">HR Strap connected</string>
+    <string name="strap_connected_battery">HR Strap connected · %1$d%%</string>
+    <string name="strap_unavailable">No HR Strap: HR shows — and is recorded empty</string>
+    <string name="strap_remembered">HR Strap: %1$s (%2$s)</string>
+    <string name="no_strap_remembered">No HR Strap remembered: the Ride Hub looks for one when you next choose a ride. It\'s optional.</string>
+    <string name="forget_strap_description">Forget HR Strap</string>
 </resources>
