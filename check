@@ -65,4 +65,5 @@ case " $* " in
   *" --max-workers"*) ;;
   *) set -- --max-workers 4 "$@" ;;
 esac
-exec "$root/gradlew" "$@"
+"$root/gradlew" "$@"
+"$root/scripts/leaked-exceptions"

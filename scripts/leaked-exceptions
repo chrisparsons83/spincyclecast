@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Fails when a test left an exception uncaught on a worker thread.
+# A leak fails whichever test runs next with UncaughtExceptionsBeforeTest, or
+# nothing at all when none follows; the stack of the test that leaked it is
+# the "Exception in thread" line in its results file, which this prints.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+leaks=$(grep -rl --include='*.xml' 'Exception in thread' "$root"/*/build/test-results 2>/dev/null || true)
+if [ -n "$leaks" ]; then
+  echo "leaked-exceptions: these tests left an exception uncaught on a worker thread:" >&2
+  while IFS= read -r file; do
+    echo "  $file" >&2
+    grep -m1 -A6 'Exception in thread' "$file" | cut -c1-200 | sed 's/^/    /' >&2
+  done <<<"$leaks"
+  echo "leaked-exceptions: cancel and join the test's scopes before closing what they use (CODING_STANDARDS.md, Tests)." >&2
+  exit 1
+fi

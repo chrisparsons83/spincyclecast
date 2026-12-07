@@ -30,6 +30,10 @@ jobs:
       - name: Formatting, unit tests, migration tests, lint and both APKs
         run: ./gradlew spotlessCheck test lint assembleDebug
 
+      # A leaked worker-thread exception fails an unrelated test, or none.
+      - name: Test leaks
+        run: scripts/leaked-exceptions
+
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
