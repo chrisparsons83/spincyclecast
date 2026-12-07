@@ -2,6 +2,7 @@ package com.spincyclecast.hub.debug
 
 import com.spincyclecast.hub.RideHub
 import com.spincyclecast.hub.RideHubState
+import com.spincyclecast.hub.backup.Backups
 import com.spincyclecast.hub.queue.RidePlaylists
 import com.spincyclecast.hub.ride.NoRideAlerter
 import com.spincyclecast.hub.ride.RideAlerter
@@ -39,6 +40,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.InputStream
+import java.io.OutputStream
 import java.time.Clock
 import java.time.Instant
 
@@ -88,6 +91,8 @@ class RideHubEnvironment(
      */
     private val ridePlaylists: RidePlaylists? = null,
 ) {
+    private val backups = Backups(databases, riderSettings, ioDispatcher)
+
     private val _rideHub = MutableStateFlow<RideHub?>(null)
 
     /** The Ride Hub for the chosen source; null until the saved choice has loaded. */
@@ -147,11 +152,33 @@ class RideHubEnvironment(
     /** Moves the app onto [choice]'s database and Telemetry Source, and remembers the choice. */
     suspend fun choose(choice: TelemetrySourceChoice) = whileBusy { open(choice, persist = true) }
 
+    private suspend fun deleteSandboxPlaylists() {
+        if (ridePlaylists != null && databases.sandboxExists()) ridePlaylists.deleteAll(databases.sandbox().rides())
+    }
+
     /** Throws the Sandbox away, its rides' YouTube playlists too, and re-seeds it from the real history. */
     suspend fun resetSandbox() = whileBusy {
-        if (ridePlaylists != null && databases.sandboxExists()) ridePlaylists.deleteAll(databases.sandbox().rides())
+        deleteSandboxPlaylists()
         withContext(ioDispatcher) { databases.resetSandbox() }
         if (_debug.value.choice.usesSandbox) open(_debug.value.choice, persist = false)
+    }
+
+    /** Writes the backup zip (the real history and the rider's settings, never the Sandbox) to [out]; does not close it. */
+    suspend fun exportBackup(out: OutputStream) = changing.withLock { backups.export(out) }
+
+    /**
+     * Replaces the real history and the rider's settings with the backup zip
+     * read from [input], and moves the app onto the restored history. A zip that
+     * is not a usable backup throws [BackupException] and changes nothing. The
+     * Sandbox is thrown away, its rides' YouTube playlists too, and re-seeds
+     * from the restored history when next needed.
+     */
+    suspend fun restoreBackup(input: InputStream) = whileBusy {
+        backups.restore(
+            input,
+            beforeReplacing = { deleteSandboxPlaylists() },
+        )
+        open(_debug.value.choice, persist = false)
     }
 
     /** Rebuilds every finished ride's summary on the database in use; returns how many rides it rebuilt. */

@@ -104,4 +104,24 @@ class DataStoreRiderSettingsTest {
         settings.setFallbackChannel(null)
         assertNull(settings.fallbackChannel.first(), "clearing it leaves the queue to the rider's videos")
     }
+
+    @Test
+    fun `restoring a snapshot sets every setting and clears the ones it leaves empty`() = runTest {
+        val settings = DataStoreRiderSettings(PreferenceDataStoreFactory.create(scope = backgroundScope) { file })
+        settings.setRememberedBike(RememberedBike("AA:BB", "Bike"))
+        settings.setFallbackChannel(FallbackChannel("UC1", "Channel"))
+
+        val snapshot = RiderSettingsSnapshot(
+            enduranceHrBand = HrBand(110, 118),
+            defaultLengths = DefaultLengths(enduranceMinutes = 30, otherMinutes = 20),
+            lastOverlaySide = OverlaySide.Top,
+            rememberedStrap = RememberedStrap("CC:DD", "Strap"),
+            bikeSetupDone = true,
+        )
+        settings.restore(snapshot)
+
+        assertEquals(snapshot, settings.snapshot())
+        assertNull(settings.rememberedBike.first())
+        assertNull(settings.fallbackChannel.first())
+    }
 }

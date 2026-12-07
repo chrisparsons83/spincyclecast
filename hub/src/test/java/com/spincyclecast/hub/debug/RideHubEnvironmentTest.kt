@@ -42,6 +42,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.AfterTest
@@ -50,6 +52,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
 
@@ -304,6 +307,48 @@ class RideHubEnvironmentTest {
         assertIs<RideHubState.Riding>(currentHub(environment).state.value)
 
         assertFailsWith<IllegalStateException> { environment.choose(TelemetrySourceChoice.Real) }
+
+        endRide(environment)
+    }
+
+    @Test
+    fun `restoring a backup moves the app onto the restored history, and a Sandbox in use is re-seeded from it`() = runTest(dispatcher) {
+        val keptRideId = seedRealRide()
+        val environment = ready()
+        val backup = ByteArrayOutputStream().also { environment.exportBackup(it) }.toByteArray()
+        databases.real().rides().delete(keptRideId)
+        select(environment, TelemetrySourceChoice.Simulated)
+        startFreeRide(environment)
+        advanceTimeBy(2.seconds)
+        runCurrent()
+        endRide(environment)
+        currentHub(environment).done()
+        val hubBefore = currentHub(environment)
+
+        environment.restoreBackup(ByteArrayInputStream(backup))
+        advanceUntilIdle()
+
+        assertNotSame(hubBefore, currentHub(environment), "the app runs on a Ride Hub for the restored history")
+        assertEquals(listOf(keptRideId), databases.real().rides().allRides().map { it.id })
+        assertEquals(
+            listOf(keptRideId),
+            databases.sandbox().rides().allRides().map { it.id },
+            "the Sandbox is seeded afresh from the restored history, its own ride gone",
+        )
+        assertEquals(TelemetrySourceChoice.Simulated, environment.debug.value.choice)
+    }
+
+    @Test
+    fun `restoring under a ride is refused and leaves the history alone`() = runTest(dispatcher) {
+        val rideId = seedRealRide()
+        val environment = ready()
+        val backup = ByteArrayOutputStream().also { environment.exportBackup(it) }.toByteArray()
+        select(environment, TelemetrySourceChoice.Simulated)
+        startFreeRide(environment)
+        runCurrent()
+
+        assertFailsWith<IllegalStateException> { environment.restoreBackup(ByteArrayInputStream(backup)) }
+        assertEquals(listOf(rideId), databases.real().rides().allRides().map { it.id })
 
         endRide(environment)
     }

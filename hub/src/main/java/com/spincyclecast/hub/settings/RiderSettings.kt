@@ -3,6 +3,7 @@ package com.spincyclecast.hub.settings
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.shared.OverlaySide
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 /**
  * The rider's single settings, kept outside ride history. Steady Watts is not
@@ -44,8 +45,41 @@ interface RiderSettings {
     /** Whether the rider has done the one-time bike setup (the console's Auto Connect HR turned off). */
     val bikeSetupDone: Flow<Boolean>
 
-    suspend fun setBikeSetupDone()
+    suspend fun setBikeSetupDone(done: Boolean = true)
+
+    /** Every setting as it stands now, for a backup. */
+    suspend fun snapshot(): RiderSettingsSnapshot = RiderSettingsSnapshot(
+        enduranceHrBand = enduranceHrBand.first(),
+        defaultLengths = defaultLengths.first(),
+        lastOverlaySide = lastOverlaySide.first(),
+        rememberedBike = rememberedBike.first(),
+        rememberedStrap = rememberedStrap.first(),
+        fallbackChannel = fallbackChannel.first(),
+        bikeSetupDone = bikeSetupDone.first(),
+    )
+
+    /** Makes every setting what [snapshot] says, so settings it leaves empty are cleared. */
+    suspend fun restore(snapshot: RiderSettingsSnapshot) {
+        setEnduranceHrBand(snapshot.enduranceHrBand)
+        setDefaultLengths(snapshot.defaultLengths)
+        setLastOverlaySide(snapshot.lastOverlaySide)
+        setRememberedBike(snapshot.rememberedBike)
+        setRememberedStrap(snapshot.rememberedStrap)
+        setFallbackChannel(snapshot.fallbackChannel)
+        setBikeSetupDone(snapshot.bikeSetupDone)
+    }
 }
+
+/** All of the rider's settings at one moment: what a backup keeps beside the database. */
+data class RiderSettingsSnapshot(
+    val enduranceHrBand: HrBand = HrBand.Default,
+    val defaultLengths: DefaultLengths = DefaultLengths(),
+    val lastOverlaySide: OverlaySide = OverlaySide.Right,
+    val rememberedBike: RememberedBike? = null,
+    val rememberedStrap: RememberedStrap? = null,
+    val fallbackChannel: FallbackChannel? = null,
+    val bikeSetupDone: Boolean = false,
+)
 
 /** The bike the Ride Hub found once and connects to by address from then on. */
 data class RememberedBike(val address: String, val name: String)

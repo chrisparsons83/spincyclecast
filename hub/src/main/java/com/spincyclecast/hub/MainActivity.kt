@@ -78,6 +78,18 @@ class MainActivity : ComponentActivity() {
                     initializer { DebugSettingsViewModel(application, environment) }
                 },
             )
+            val backupViewModel: BackupViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer { BackupViewModel(application, environment) }
+                },
+            )
+            val backup by backupViewModel.state.collectAsStateWithLifecycle()
+            val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+                if (uri != null) backupViewModel.export { contentResolver.openOutputStream(uri) }
+            }
+            val restoreBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) backupViewModel.restore { contentResolver.openInputStream(uri) }
+            }
             val state by viewModel.state.collectAsStateWithLifecycle()
             val debug by debugViewModel.state.collectAsStateWithLifecycle()
             val steadyWattsChanges by riderViewModel.steadyWattsChanges.collectAsStateWithLifecycle()
@@ -160,6 +172,10 @@ class MainActivity : ComponentActivity() {
                         onForgetBike = riderViewModel::forgetBike,
                         rememberedStrap = rememberedStrap,
                         onForgetStrap = riderViewModel::forgetStrap,
+                        onExportBackup = { exportBackup.launch(backupViewModel.suggestedFileName()) },
+                        onRestoreBackup = { restoreBackup.launch(arrayOf("application/zip", "application/octet-stream")) },
+                        backupMessage = backup.message,
+                        backupWorking = backup.working,
                     )
                 } else if (state == RideHubState.Start && ride != null) {
                     RideDetailScreen(
