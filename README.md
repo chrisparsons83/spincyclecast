@@ -126,8 +126,9 @@ but that Ride Hub can't sign in to YouTube.
 ## TV setup
 
 If either app is already installed from before the shared key, do
-[the one-time switch](#switching-to-the-shared-key-one-time), which includes
-these steps.
+[Wireless adb](#wireless-adb) and [Connect the phone](#connect-the-phone), then
+[the one-time switch](#switching-to-the-shared-key-one-time), which covers the
+rest of this section.
 
 ### Wireless adb
 
@@ -141,16 +142,21 @@ these steps.
       the pairing dialog (it differs from the pairing port).
 - [ ] `adb devices` lists the Onn as `device`.
 
-### Install both apps
+### Connect the phone
 
 - [ ] On the phone, unlock Developer options (**Settings → About phone**, press
       **Build number** seven times), turn on **USB debugging** or **Wireless
       debugging**, and connect it. `adb devices` now lists both.
-- [ ] Note each one's name from `adb devices`:
+- [ ] Note each one's name from `adb devices`. The commands below use them:
 
 ```sh
 TV=<ip>:<port>
 PHONE=<the phone's serial>
+```
+
+### Install both apps
+
+```sh
 adb -s "$TV" install -r tv/build/outputs/apk/debug/tv-debug.apk
 adb -s "$PHONE" install -r hub/build/outputs/apk/debug/hub-debug.apk
 ```
@@ -237,40 +243,46 @@ adb -s "$TV" uninstall com.spincyclecast.tv
       Choose backup**.
 - [ ] Redo [the two adb grants and open TV Companion](#permissions-and-youtube-on-the-tv)
       (uninstalling cleared them).
-- [ ] On the phone, sign in to YouTube again and allow Bluetooth.
+- [ ] On the phone, sign in to YouTube again. Then choose
+      **Debug settings → Real bike and HR Strap** (a fresh install starts on
+      Simulated ride) and press **Allow Bluetooth** on the first screen.
 
 ## First ride
 
-Set up the Ride Hub once:
+Start with a dry run, no bike needed. A fresh install is already on
+**Debug settings → Simulated ride** (choose it if you have since switched).
+Ride a Workout for a few minutes. A simulated ride uses the **Sandbox**, a
+throwaway copy of your history, so nothing reaches real history.
 
+Then set up the Ride Hub for real:
+
+- [ ] Switch to **Debug settings → Real bike and HR Strap**; it reads "Using
+      real history".
 - [ ] Enter your **Steady Watts**: the power you can ride steadily for an hour.
-      Every Workout target is scaled from it.
+      Every Workout target is scaled from it. (It is asked again because the
+      one you typed earlier went into the Sandbox; after a restored backup it
+      is already there.)
 - [ ] Press **Allow Bluetooth** on the first screen and allow Nearby devices.
       The notification permission is asked for when you first start a ride.
-- [ ] **Settings → Sign in to YouTube.**
+- [ ] **Settings → Sign in to YouTube**, if it doesn't already read "Signed in".
 - [ ] **Settings → Endurance HR band**: set its low and high.
 - [ ] **Settings → Fallback Channel**: choose a channel that is usually live, so
       the TV keeps playing if your videos run out.
-
-Then a dry run with no bike: **Debug settings → Simulated ride**, and ride a
-Workout for a few minutes. A simulated ride uses the **Sandbox**, a throwaway
-copy of your history, so nothing reaches real history. Afterwards switch
-**Debug settings → Real bike and HR Strap** back; it reads "Using real history".
 
 For the real ride:
 
 - [ ] Pedal to wake the bike, and put on the HR Strap (wet the electrodes).
 - [ ] On the bike's console, turn off **Auto Connect HR**, then confirm it on
-      the Ride Hub's "Set up your bike" card. The strap connects to the phone,
-      never the console.
+      the Ride Hub's "Set up your bike" card. The HR Strap connects to the
+      phone, never the console.
 - [ ] Choose a ride. The first screen suggests one from your week:
 
 <img src="docs/screenshots/hub/wizard.png" width="300" alt="Wizard step 1: the Start Prompt above Free Ride and the Workout Families">
 
 - [ ] Build the Ride Queue, press **Start ride** and get on.
 
-If the bike or strap drops out mid-ride, the phone and the TV both say so, and
-a lost bike pauses the ride:
+If the bike's or HR Strap's signal is lost mid-ride (Signal Lost), the phone
+and the TV both say so, and a lost bike pauses the ride:
 
 <img src="docs/screenshots/tv/signal-lost.png" width="600" alt="The Signal Lost banner across the top of the TV">
 
