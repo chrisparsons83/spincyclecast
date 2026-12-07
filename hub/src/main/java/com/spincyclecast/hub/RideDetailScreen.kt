@@ -61,7 +61,7 @@ fun RideDetailScreen(
 ) {
     ScreenOrientation(Orientation.Portrait)
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
-    val formatter = DateTimeFormatter.ofPattern("EEE d MMM", LocalLocale.current.platformLocale)
+    val dateFormat = DateTimeFormatter.ofPattern("EEE d MMM", LocalLocale.current.platformLocale)
     Surface(modifier.fillMaxSize()) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
@@ -74,7 +74,7 @@ fun RideDetailScreen(
                         style = MaterialTheme.typography.headlineLarge,
                     )
                     Text(
-                        detail.date.format(formatter),
+                        detail.date.format(dateFormat),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -92,7 +92,7 @@ fun RideDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            detail.comparison?.let { ComparisonLine(it, detail.family) }
+            detail.comparison?.let { ComparisonLine(it, detail.family, dateFormat) }
             TextButton(onClick = { confirmingDelete = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.delete_ride), color = MaterialTheme.colorScheme.error)
             }
@@ -268,7 +268,7 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
 
 /** The one line against the previous ride of the family: what changed in Watts at Target HR, or in average watts and max HR. */
 @Composable
-private fun ComparisonLine(comparison: RideComparison, family: WorkoutFamily?) {
+private fun ComparisonLine(comparison: RideComparison, family: WorkoutFamily?, dateFormat: DateTimeFormatter) {
     if (family == null) return
     val changes = when (comparison) {
         is WattsAtTargetHrChange -> listOf(stringResource(R.string.compare_watts_at_target_hr, formatChange(comparison.watts)))
@@ -282,7 +282,7 @@ private fun ComparisonLine(comparison: RideComparison, family: WorkoutFamily?) {
             R.string.compare_vs_last,
             changes.joinToString(" · "),
             familyName(family),
-            comparison.previousDate.format(DateTimeFormatter.ofPattern("EEE d MMM", LocalLocale.current.platformLocale)),
+            comparison.previousDate.format(dateFormat),
         ),
         style = MaterialTheme.typography.bodyLarge,
     )

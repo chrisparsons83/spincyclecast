@@ -5,6 +5,7 @@ import com.spincyclecast.hub.ride.RideSummary
 import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.Sample
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.hub.storage.nudgedSteadyWatts
 import com.spincyclecast.hub.workout.SteadyWattsOffer
 import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.hub.workout.WorkoutStep
@@ -101,7 +102,7 @@ fun rideDetail(
         shape = ride.workoutShape,
         summary = summary,
         steps = steps,
-        nudgedSteadyWatts = ride.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
+        nudgedSteadyWatts = ride.nudgedSteadyWatts(),
         watts = watts,
         heartRates = heartRates,
         signalLostGaps = (emptyGaps(watts, SignalDevice.Bike) + strapGaps).sortedBy { it.startSecond },

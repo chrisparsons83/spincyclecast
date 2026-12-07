@@ -51,3 +51,6 @@ enum class RideMode { FreeRide, Workout }
 enum class WorkoutFamily { Endurance, Intervals, Hills, Variance }
 
 enum class RideStatus { Incomplete, Complete }
+
+/** The Steady Watts this ride's steps were scaled from, its nudge included; null for a Free Ride. */
+fun Ride.nudgedSteadyWatts(): Int? = steadyWatts?.let { it + (nudgeWatts ?: 0) }

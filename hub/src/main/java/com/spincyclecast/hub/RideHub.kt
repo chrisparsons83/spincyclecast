@@ -24,6 +24,7 @@ import com.spincyclecast.hub.storage.SteadyWattsChange
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.storage.WatchProgressDao
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.hub.storage.nudgedSteadyWatts
 import com.spincyclecast.hub.storage.queuedVideos
 import com.spincyclecast.hub.storage.workoutSteps
 import com.spincyclecast.hub.telemetry.MonotonicClock
@@ -323,7 +324,7 @@ class RideHub(
         workoutFamily = ride.workoutFamily,
         workoutShape = ride.workoutShape,
         steps = rides.workoutSteps(ride.id),
-        nudgedSteadyWatts = ride.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
+        nudgedSteadyWatts = ride.nudgedSteadyWatts(),
         steadyWattsOffer = offer,
         notEvidence = notEvidence,
     )
