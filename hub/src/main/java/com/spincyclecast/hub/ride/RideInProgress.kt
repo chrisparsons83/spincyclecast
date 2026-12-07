@@ -177,12 +177,13 @@ class RideInProgress private constructor(
             queue: List<QueuedVideo> = emptyList(),
         ): RideInProgress {
             val steps = generateWorkout(plan.family, plan.shape, plan.lengthMinutes, steadyWatts, plan.nudgeWatts)
+            val plannedLengthSeconds = plan.lengthMinutes * 60
             val rideId = rides.insertRide(
                 Ride(
                     startedAt = wallClock.instant(),
                     timeZone = wallClock.zone.id,
                     mode = RideMode.Workout,
-                    plannedLengthSeconds = plan.lengthMinutes * 60,
+                    plannedLengthSeconds = plannedLengthSeconds,
                     workoutFamily = plan.family,
                     workoutShape = plan.shape,
                     steadyWatts = steadyWatts,
@@ -198,7 +199,7 @@ class RideInProgress private constructor(
                 rideId = rideId,
                 recorder = recorder,
                 steps = steps,
-                plannedLengthSeconds = plan.lengthMinutes * 60,
+                plannedLengthSeconds = plannedLengthSeconds,
                 nudgedSteadyWatts = steadyWatts + plan.nudgeWatts,
                 enduranceHrBand = hrBand.takeIf { plan.family == WorkoutFamily.Endurance },
                 cueEngine = CueEngine(steps, plan.family, hrBand, knobHints),

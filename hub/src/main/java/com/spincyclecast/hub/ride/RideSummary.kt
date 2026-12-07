@@ -7,8 +7,8 @@ import com.spincyclecast.hub.workout.WorkoutStep
 /**
  * How a ride went, worked out from its Samples and frozen steps alone, so it
  * can always be recomputed. [estimatedSeconds] counts the missing seconds that
- * were filled in by interpolation for the work, average watts and Watts at
- * Target HR; longer gaps are left out.
+ * were filled in by interpolation and went into the work, average watts or
+ * Watts at Target HR; longer gaps are left out.
  */
 data class RideSummary(
     val secondsRidden: Int,
@@ -47,8 +47,7 @@ fun rideSummary(
     val watts = samples.map { it.watts }
     val heartRates = samples.mapNotNull { it.heartRateBpm }
     val estimatedWatts = estimateShortGaps(watts)
-    val estimatedHeartRates = targetHrBand?.let { estimateShortGaps(samples.map { it.heartRateBpm }) }
-    val wattsAtTargetHr = targetHrBand?.let { band -> wattsAtTargetHr(estimatedWatts, estimatedHeartRates, band) }
+    val atTargetHr = targetHrBand?.let { targetHrSeconds(samples, estimatedWatts, it) }.orEmpty()
     val work = estimatedWatts.filterNotNull()
     // Each second's watts are its joules.
     val kilojoules = work.sumOf { it.value } / 1000.0
@@ -61,49 +60,37 @@ fun rideSummary(
         averageHeartRateBpm = heartRates.averageOrNull(),
         maxHeartRateBpm = heartRates.maxOrNull(),
         averageCadenceRpm = samples.mapNotNull { it.cadenceRpm }.averageOrNull(),
-        estimatedSeconds = estimatedSeconds(estimatedWatts, estimatedHeartRates, wattsAtTargetHr != null),
+        // A second with both its watts and HR estimated counts once.
+        estimatedSeconds = estimatedWatts.indices.count { second ->
+            estimatedWatts[second]?.estimated == true || atTargetHr[second]?.heartRateEstimated == true
+        },
         stepSecondsInBand = steps.map { step -> secondsInBand(step, samples) },
-        wattsAtTargetHr = wattsAtTargetHr,
+        wattsAtTargetHr = atTargetHr.values.map { it.watts }.averageOrNull(),
     )
 }
 
-/**
- * The seconds the summary filled in by interpolation: every estimated watt,
- * plus every estimated heart rate inside the Watts at Target HR window when
- * that figure exists, since both change a number the rider reads.
- */
-private fun estimatedSeconds(
-    estimatedWatts: List<Estimate?>,
-    estimatedHeartRates: List<Estimate?>?,
-    hasWattsAtTargetHr: Boolean,
-): Int = estimatedWatts.indices.count { second ->
-    val estimatedWatt = estimatedWatts[second]?.estimated == true
-    val estimatedHeartRate = hasWattsAtTargetHr &&
-        second in TARGET_HR_WINDOW_SECONDS &&
-        estimatedHeartRates?.get(second)?.estimated == true
-    estimatedWatt || estimatedHeartRate
-}
+/** A second that Watts at Target HR averages. */
+private data class TargetHrSecond(val watts: Double, val heartRateEstimated: Boolean)
 
 /**
- * The mean watts over minutes 10–25 of the ride while HR sat in [band], or
- * null when no second in that window was in band. [estimatedHeartRates] are
- * the ride's HR with short gaps filled in, so a strap blip doesn't drop
- * in-band seconds.
+ * The seconds Watts at Target HR averages, by second offset: those in minutes
+ * 10–25 of the ride with watts known and HR in [band]. Short gaps in HR are
+ * estimated like watts, so a strap blip doesn't drop in-band seconds.
  */
-private fun wattsAtTargetHr(
+private fun targetHrSeconds(
+    samples: List<Sample>,
     estimatedWatts: List<Estimate?>,
-    estimatedHeartRates: List<Estimate?>?,
     band: HrBand,
-): Double? {
-    val heartRates = estimatedHeartRates ?: return null
+): Map<Int, TargetHrSecond> {
+    val estimatedHeartRates = estimateShortGaps(samples.map { it.heartRateBpm })
     return TARGET_HR_WINDOW_SECONDS
-        .filter { second ->
-            val heartRate = heartRates.getOrNull(second)?.value ?: return@filter false
-            heartRate >= band.lowBpm && heartRate <= band.highBpm
+        .mapNotNull { second ->
+            val watts = estimatedWatts.getOrNull(second) ?: return@mapNotNull null
+            val heartRate = estimatedHeartRates.getOrNull(second) ?: return@mapNotNull null
+            if (heartRate.value < band.lowBpm || heartRate.value > band.highBpm) return@mapNotNull null
+            second to TargetHrSecond(watts.value, heartRate.estimated)
         }
-        .mapNotNull { second -> estimatedWatts.getOrNull(second)?.value }
-        .takeIf { it.isNotEmpty() }
-        ?.average()
+        .toMap()
 }
 
 /** One second's value: as stored, or interpolated across a short gap. */

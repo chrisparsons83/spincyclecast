@@ -186,6 +186,25 @@ class RideSummaryTest {
     }
 
     @Test
+    fun `an estimated HR second that is out of band is not counted as estimated`() {
+        // A strap blip while HR is high: those seconds stay out of Watts at
+        // Target HR, so filling them in changes no number in the summary.
+        val samples = ride(
+            1800,
+            watts = { 140 },
+            heartRate = { second ->
+                when (second) {
+                    in 700 until 710 -> null
+                    in 690 until 720 -> 170
+                    else -> 125
+                }
+            },
+        )
+
+        assertEquals(0, rideSummary(samples, targetHrBand = band).estimatedSeconds)
+    }
+
+    @Test
     fun `a short HR gap outside the Watts at Target HR window is not counted as estimated`() {
         // Minutes 0–10 of the ride are outside the 10–25 min window, so filling
         // this gap in changes no number in the summary.

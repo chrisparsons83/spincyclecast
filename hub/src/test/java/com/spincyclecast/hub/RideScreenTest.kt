@@ -41,7 +41,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The Ride Screen's TV chip, what it says about the Ride Queue, and the overlay pad. */
+/** The Ride Screen's status chips, time left, Ride Queue notices, overlay pad and fit on a small phone. */
 // The Ride Screen is landscape only; on a phone-sized landscape screen every control has room.
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land")
@@ -174,9 +174,13 @@ class RideScreenTest {
 
     @Test
     fun `a Free Ride has no length, so its time left is blank`() {
-        show(TvStatus.Connected, secondsRidden = 600, plannedLengthSeconds = null)
+        // Every other number has a value, so the one blank is the time left.
+        val numbers = LiveNumbers(watts = 135, cadenceRpm = 88.0, resistance = 30, heartRateBpm = 125)
+
+        show(TvStatus.Connected, numbers = numbers, secondsRidden = 600, plannedLengthSeconds = null)
 
         compose.onNodeWithText("Left").assertIsDisplayed()
+        compose.onNodeWithText(NO_VALUE).assertIsDisplayed()
     }
 
     @Test
@@ -199,6 +203,20 @@ class RideScreenTest {
 
         compose.onNodeWithText("Bike not connected").assertIsDisplayed()
         compose.onNodeWithText("HR Strap not connected").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a connected device in Signal Lost shows as that on its chip`() {
+        show(
+            TvStatus.Connected,
+            numbers = LiveNumbers(bike = ConnectionState.Connected, hrStrap = ConnectionState.Connected),
+            signal = SignalState(bikeLost = true, hrStrapLost = true),
+        )
+
+        compose.onNodeWithText("Bike Signal Lost").assertIsDisplayed()
+        compose.onNodeWithText("HR Strap Signal Lost").assertIsDisplayed()
+        compose.onNodeWithText("Bike connected").assertDoesNotExist()
+        compose.onNodeWithText("HR Strap connected").assertDoesNotExist()
     }
 
     // Native graphics measures text as the phone does, so wrapping shows up.
@@ -245,6 +263,7 @@ class RideScreenTest {
         plannedLengthSeconds: Int? = null,
         steps: List<WorkoutStep> = emptyList(),
         cue: StepCue? = null,
+        signal: SignalState = SignalState(),
         onDockOverlay: (OverlaySide) -> Unit = {},
         onToggleOverlay: () -> Unit = {},
         onSkipVideo: () -> Unit = {},
@@ -255,7 +274,7 @@ class RideScreenTest {
                     numbers = numbers,
                     secondsRidden = secondsRidden,
                     paused = false,
-                    signal = SignalState(),
+                    signal = signal,
                     steps = steps,
                     cue = cue,
                     tvStatus = tvStatus,
