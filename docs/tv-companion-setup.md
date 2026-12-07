@@ -30,8 +30,12 @@ WSL with mirrored networking.
 - [ ] `adb shell appops set com.spincyclecast.tv SYSTEM_ALERT_WINDOW allow`
 - [ ] YouTube's own TV app is signed in on the Onn with the rider's Premium
       account, the same account the Ride Hub signs in to.
+- [ ] `adb shell cmd notification allow_listener com.spincyclecast.tv/com.spincyclecast.tv.MediaSessionListener`
+      lets the TV Companion read and drive YouTube's media session (Watch
+      Progress, Skip video, pausing the video with the ride).
 - [ ] Open **TV Companion** from the Onn's apps row. It starts listening for the
-      Ride Hub and shows "Overlay permission: granted". Opening it once is
+      Ride Hub and shows "Overlay permission: granted" and "Media session
+      access: allowed". Opening it once is
       only needed after an install, since it starts by itself at boot.
 
 ## 4. Check by hand
@@ -74,6 +78,25 @@ WSL with mirrored networking.
 - [ ] Start the next ride with a queue: its playlist replaces the last one,
       which is gone from the library.
 - [ ] Start a ride with no queue: YouTube isn't opened and no playlist is made.
+
+## 4b. Media session, by hand
+
+- [ ] Ride with a queue of three ordinary videos. Press **Skip video** on the
+      Ride Screen: the TV moves on to the next video. The button is greyed
+      out while the chip doesn't read "TV: playing the Ride Queue".
+- [ ] Pause the ride: the video pauses. Resume: it plays on from where it
+      paused.
+- [ ] Watch one video to its end and skip another a few minutes in, then end
+      the ride. In the builder (feed and the channel's page) the first reads
+      "Watched" and the second "Partly watched, … left"; queuing the second
+      adds only its time left to the meter.
+- [ ] Queue a live stream (or keep the Fallback Channel) and let it play a
+      while: it is never marked watched or partly watched afterwards.
+- [ ] Ride on the simulated source with a queue and watch part of a video:
+      it is marked in the builder while on the simulated source, and not
+      after switching debug settings back to Real.
+- [ ] `adb logcat -s TvCompanion` mentions the notification listener if its
+      access is missing: run the `allow_listener` step again.
 
 If the overlay never shows but the chip reads "TV: connected", run step 3 again:
 `adb logcat -s TvCompanion` says when the permission is missing. Without it,

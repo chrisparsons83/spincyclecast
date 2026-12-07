@@ -28,9 +28,11 @@ import com.spincyclecast.hub.telemetry.StrapStatus
 import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.youtube.FakeYouTubeGateway
+import com.spincyclecast.shared.TvMessage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -186,6 +188,26 @@ class RideHubEnvironmentTest {
             databases.sandbox().rides().allRides(),
             "the Sandbox is seeded from the real history again",
         )
+    }
+
+    @Test
+    fun `a Sandbox ride keeps its Watch Progress in the Sandbox, and the builder reads it there`() = runTest(dispatcher) {
+        val youTube = FakeYouTubeGateway()
+        val video = youTube.upload(youTube.addChannel("chess", "Chess Club"), "opening", Instant.parse("2026-11-20T12:00:00Z"))
+        seedRealRide()
+        val environment = ready()
+
+        select(environment, TelemetrySourceChoice.Simulated)
+        currentHub(environment).startRide(RidePlan.FreeRide, this, listOf(video.toVideo().toQueuedVideo()))
+        currentHub(environment).recordNowPlaying(TvMessage.NowPlaying("opening", "Chess Club", positionSeconds = 400, durationSeconds = 1800))
+        endRide(environment)
+
+        assertEquals(400, databases.sandbox().watchProgress().progress("opening")?.furthestSeconds)
+        assertNull(databases.real().watchProgress().progress("opening"), "real Watch Progress is untouched")
+        assertEquals(listOf("opening"), environment.watchProgress.first().keys.toList())
+        currentHub(environment).done()
+        select(environment, TelemetrySourceChoice.Real)
+        assertEquals(emptyMap(), environment.watchProgress.first())
     }
 
     @Test

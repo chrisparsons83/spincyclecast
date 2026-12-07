@@ -70,6 +70,7 @@ import com.spincyclecast.hub.queue.ListingState
 import com.spincyclecast.hub.queue.LoadStatus
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.Video
+import com.spincyclecast.hub.storage.WatchProgress
 import com.spincyclecast.hub.youtube.Playlist
 
 /**
@@ -91,11 +92,13 @@ fun RideQueueBuilderScreen(
     modifier: Modifier = Modifier,
     /** Why the Fallback Channel isn't ending the queue, if the rider chose one; null otherwise. */
     fallbackNotice: FallbackNotice? = null,
+    /** Every video's Watch Progress by video ID, for the watched marks and the meter. */
+    watchProgress: Map<String, WatchProgress> = emptyMap(),
 ) {
     ScreenOrientation(Orientation.Portrait)
     BackHandler(enabled = sources.canGoBack) { actions.back() }
     val queuedIds = queue.map { it.videoId }.toSet()
-    val videoRows = VideoRows(queuedIds, actions)
+    val videoRows = VideoRows(queuedIds, watchProgress, actions)
     Surface(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -107,7 +110,7 @@ fun RideQueueBuilderScreen(
                 Button(onClick = onDone) { Text(stringResource(R.string.done)) }
             }
             Spacer(Modifier.height(12.dp))
-            val meter = CoverageMeter(queue, rideLengthSeconds)
+            val meter = CoverageMeter(queue, rideLengthSeconds, watchProgress)
             CoverageMeterView(meter)
             QueueNotices(meter, fallbackNotice)
             Spacer(Modifier.height(8.dp))
@@ -125,7 +128,7 @@ fun RideQueueBuilderScreen(
                     }
                 }
                 items(queue, key = { "queued-${it.videoId}" }) { video ->
-                    QueueRow(video, queue, onRemove = { actions.remove(video.videoId) }, onMove = actions::move)
+                    QueueRow(video, queue, watchProgress[video.videoId], onRemove = { actions.remove(video.videoId) }, onMove = actions::move)
                 }
                 item(key = "sources") {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -220,8 +223,12 @@ private fun SearchField(query: String, label: String, onSearch: (String) -> Unit
     }
 }
 
-/** How each source lists a video: tap to queue or unqueue it, tap its channel to open the channel's page. */
-private class VideoRows(val queuedIds: Set<String>, val actions: BuilderActions)
+/**
+ * How each source lists a video: marked watched or partly watched from
+ * [watchProgress]; tap to queue or unqueue it, tap its channel to open the
+ * channel's page.
+ */
+private class VideoRows(val queuedIds: Set<String>, val watchProgress: Map<String, WatchProgress>, val actions: BuilderActions)
 
 private fun LazyListScope.videoItems(videos: List<Video>, rows: VideoRows) {
     items(videos, key = { "video-${it.videoId}" }) { video ->
@@ -229,6 +236,7 @@ private fun LazyListScope.videoItems(videos: List<Video>, rows: VideoRows) {
         VideoRow(
             video,
             queued,
+            rows.watchProgress[video.videoId],
             onClick = { if (queued) rows.actions.remove(video.videoId) else rows.actions.add(video) },
             onOpenChannel = { rows.actions.openChannel(video.channelId, video.channelTitle) },
         )
@@ -439,6 +447,7 @@ private fun SectionHeader(text: String) {
 private fun QueueRow(
     video: QueuedVideo,
     queue: List<QueuedVideo>,
+    progress: WatchProgress?,
     onRemove: () -> Unit,
     onMove: (from: Int, to: Int) -> Unit,
 ) {
@@ -503,7 +512,7 @@ private fun QueueRow(
                 }
                 VideoText(
                     video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
-                    live = video.live, fallbackChannel = video.fallbackChannel,
+                    live = video.live, fallbackChannel = video.fallbackChannel, progress = progress,
                 )
             }
         }
@@ -515,8 +524,9 @@ private const val DRAG_HANDLE = "≡"
 
 /**
  * A video's title over its channel and full length, as the builder and wizard
- * step 4 list it; with [onChannelClick], tapping the channel line opens the
- * channel's page.
+ * step 4 list it, marked watched or partly watched (with the time left) from
+ * its Watch Progress; with [onChannelClick], tapping the channel line opens
+ * the channel's page.
  */
 @Composable
 fun VideoText(
@@ -529,12 +539,20 @@ fun VideoText(
     live: Boolean = false,
     /** The Fallback Channel's stream at the end of the queue. */
     fallbackChannel: Boolean = false,
+    /** How far the rider has got into the video; null when never seen playing. */
+    progress: WatchProgress? = null,
 ) {
     Column(modifier) {
         Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val length = if (live) stringResource(R.string.live) else formatDuration(durationSeconds)
+        val mark = when {
+            fallbackChannel -> stringResource(R.string.fallback_channel)
+            progress?.watched == true -> stringResource(R.string.watched)
+            progress?.partlyWatched == true -> stringResource(R.string.partly_watched, formatDuration(progress.secondsLeft))
+            else -> null
+        }
         Text(
-            if (fallbackChannel) "$channel · $length · ${stringResource(R.string.fallback_channel)}" else "$channel · $length",
+            if (mark != null) "$channel · $length · $mark" else "$channel · $length",
             style = MaterialTheme.typography.bodySmall,
             color = if (onChannelClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -647,11 +665,11 @@ private fun LoadingRow(text: String) {
 
 /** A video from any source; tapping it queues it, or takes it back out once queued. */
 @Composable
-private fun VideoRow(video: Video, queued: Boolean, onClick: () -> Unit, onOpenChannel: () -> Unit) {
+private fun VideoRow(video: Video, queued: Boolean, progress: WatchProgress?, onClick: () -> Unit, onOpenChannel: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         VideoText(
             video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
-            onChannelClick = onOpenChannel, live = video.live,
+            onChannelClick = onOpenChannel, live = video.live, progress = progress,
         )
         Spacer(Modifier.width(8.dp))
         if (queued) {

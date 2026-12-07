@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
                             Clock.systemDefaultZone(),
                             region = (application as RideHubApplication).riderCountry(),
                             fallbackChannel = { (application as RideHubApplication).riderSettings.fallbackChannel.first() },
+                            watchProgress = environment.watchProgress,
                         )
                     }
                 },
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
             val queueSources by queueViewModel.sources.collectAsStateWithLifecycle()
             val queue by queueViewModel.queue.collectAsStateWithLifecycle()
             val fallbackNotice by queueViewModel.fallbackNotice.collectAsStateWithLifecycle()
+            val watchProgress by queueViewModel.watchProgress.collectAsStateWithLifecycle()
             val fallbackChannel by riderViewModel.fallbackChannel.collectAsStateWithLifecycle()
             val youTubeSignedIn by youTubeAccount.signedIn.collectAsStateWithLifecycle()
             val rememberedBike by riderViewModel.rememberedBike.collectAsStateWithLifecycle()
@@ -206,6 +208,7 @@ class MainActivity : ComponentActivity() {
                                         weeklyPlan = plan,
                                         queue = queue,
                                         fallbackNotice = fallbackNotice,
+                                        watchProgress = watchProgress,
                                         overlaySide = overlaySide,
                                         onStartRide = startRide,
                                         onOpenSettings = {
@@ -231,6 +234,7 @@ class MainActivity : ComponentActivity() {
                                                 sources = queueSources,
                                                 queue = queue,
                                                 fallbackNotice = fallbackNotice,
+                                                watchProgress = watchProgress,
                                                 rideLengthSeconds = rideLengthSeconds,
                                                 actions = queueViewModel,
                                                 onSignIn = signInToYouTube,
@@ -258,6 +262,7 @@ class MainActivity : ComponentActivity() {
                             overlay = tvOverlay,
                             onDockOverlay = tvLink::dock,
                             onToggleOverlay = tvLink::toggleOverlay,
+                            onSkipVideo = tvLink::skipVideo,
                             onPause = viewModel::pause,
                             onResume = viewModel::resume,
                             onEndRide = viewModel::endRide,

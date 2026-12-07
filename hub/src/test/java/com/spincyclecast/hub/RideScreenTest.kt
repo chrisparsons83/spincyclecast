@@ -23,11 +23,14 @@ import com.spincyclecast.shared.PlaylistStatus
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** The Ride Screen's TV chip, what it says about the Ride Queue, and the overlay pad. */
+// The Ride Screen is landscape only; on a phone-sized landscape screen every control has room.
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w800dp-h400dp-land")
 class RideScreenTest {
 
     @get:Rule
@@ -123,6 +126,30 @@ class RideScreenTest {
         compose.onNodeWithText("TV needs the overlay permission").assertIsDisplayed()
     }
 
+    @Test
+    fun `Skip video skips the video playing on the TV`() {
+        var skips = 0
+        show(TvStatus.Connected, tvPlaylistStatus = PlaylistStatus.Opened, onSkipVideo = { skips++ })
+
+        compose.onNodeWithText("Skip video").performClick()
+
+        assertEquals(1, skips)
+    }
+
+    @Test
+    fun `Skip video greys out with no TV found`() {
+        show(TvStatus.NotFound)
+
+        compose.onNodeWithText("Skip video").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `Skip video greys out while the TV has no Ride Queue playing`() {
+        show(TvStatus.Connected, tvPlaylistStatus = PlaylistStatus.None)
+
+        compose.onNodeWithText("Skip video").assertIsNotEnabled()
+    }
+
     private fun show(
         tvStatus: TvStatus,
         overlay: TvOverlay,
@@ -137,6 +164,7 @@ class RideScreenTest {
         overlay: () -> TvOverlay = { TvOverlay(OverlaySide.Right, visible = true) },
         onDockOverlay: (OverlaySide) -> Unit = {},
         onToggleOverlay: () -> Unit = {},
+        onSkipVideo: () -> Unit = {},
     ) {
         compose.setContent {
             MaterialTheme {
@@ -153,6 +181,7 @@ class RideScreenTest {
                     overlay = overlay(),
                     onDockOverlay = onDockOverlay,
                     onToggleOverlay = onToggleOverlay,
+                    onSkipVideo = onSkipVideo,
                     onPause = {},
                     onResume = {},
                     onEndRide = {},

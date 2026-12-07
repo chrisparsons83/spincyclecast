@@ -80,11 +80,20 @@ class LinkSession internal constructor(private val socket: DefaultClientWebSocke
     /** The TV Companion's latest status; null until it has sent one on this link. */
     val status: StateFlow<TvMessage.Status?> = _status.asStateFlow()
 
+    private val _nowPlaying = MutableStateFlow<TvMessage.NowPlaying?>(null)
+
+    /** What the TV Companion last said YouTube is playing; null until it has said on this link. */
+    val nowPlaying: StateFlow<TvMessage.NowPlaying?> = _nowPlaying.asStateFlow()
+
     /** Reads what the TV Companion sends, so the socket notices when it closes. */
     private val reading: Job = socket.launch {
         for (frame in socket.incoming) {
             val message = frame.tvMessage()
-            if (message is TvMessage.Status) _status.value = message
+            when (message) {
+                is TvMessage.Status -> _status.value = message
+                is TvMessage.NowPlaying -> _nowPlaying.value = message
+                else -> Unit
+            }
         }
     }
 

@@ -10,6 +10,7 @@ import com.spincyclecast.shared.OverlayPlacement
 import com.spincyclecast.shared.OverlaySide
 import com.spincyclecast.shared.OverlayStatus
 import com.spincyclecast.shared.PlaylistStatus
+import com.spincyclecast.shared.TvMessage
 import com.spincyclecast.shared.link.Handshake
 import com.spincyclecast.shared.link.LinkClient
 import com.spincyclecast.shared.link.LinkSession
@@ -18,13 +19,17 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -70,7 +75,8 @@ fun interface TvFinder {
  * protocol version, sends a state sync of the whole ride (its playlist, steps,
  * where the Telemetry Overlay goes and the current Overlay Frame), the
  * playlist again if it is written later, each move of the overlay, an Overlay
- * Frame every second and the ride end. When the link drops it retries with
+ * Frame every second, Skip video, the video's pause and resume with the
+ * ride's, and the ride end; it hears back what YouTube is playing. When the link drops it retries with
  * backoff for the rest of the ride and syncs again. The ride never waits for
  * it: with no TV Companion found the ride runs on the Ride Screen alone.
  *
@@ -93,6 +99,11 @@ class TvLink(
     /** Whether the TV Companion has the ride's playlist playing, as it last said; null when it hasn't said. */
     val playlistStatus: StateFlow<PlaylistStatus?> = _playlistStatus.asStateFlow()
 
+    private val _nowPlaying = MutableSharedFlow<TvMessage.NowPlaying>(extraBufferCapacity = NOW_PLAYING_BUFFER)
+
+    /** What the TV Companion says YouTube is playing, each time it says so during a ride, for Watch Progress. */
+    val nowPlaying: SharedFlow<TvMessage.NowPlaying> = _nowPlaying.asSharedFlow()
+
     /** Where the ride wants the Telemetry Overlay, as the rider last placed it. */
     private val placement = MutableStateFlow(OverlayPlacement())
 
@@ -106,6 +117,14 @@ class TvLink(
         } else {
             TvOverlay(shown.side, shown.visible, permissionMissing = !shown.permissionGranted)
         }
+    }
+
+    /** The rider's presses of Skip video, for whichever link is up; dropped while none is. */
+    private val skips = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Has YouTube's TV app move on to the next video of the playlist; a no-op while the TV isn't reached. */
+    fun skipVideo() {
+        skips.tryEmit(Unit)
     }
 
     /** Docks the Telemetry Overlay to [side] for the rest of the ride, and every ride after it. */
@@ -214,6 +233,18 @@ class TvLink(
                     }
                 }
             }
+            launch { session.nowPlaying.filterNotNull().collect(_nowPlaying::emit) }
+            launch { skips.collect { session.send(HubMessage.SkipVideo) } }
+            launch {
+                // The video pauses and resumes with the ride; a TV joining a paused ride pauses at once.
+                var videoPaused = false
+                riding.ride.recorder.paused.collect { paused ->
+                    if (paused != videoPaused) {
+                        videoPaused = paused
+                        session.send(if (paused) HubMessage.PauseVideo else HubMessage.ResumeVideo)
+                    }
+                }
+            }
             launch {
                 session.status.collect {
                     _playlistStatus.value = it?.playlist
@@ -245,6 +276,7 @@ class TvLink(
         val FRAME_INTERVAL = 1.seconds
         val END_TIMEOUT = 2.seconds
         val STABLE_LINK = 10.seconds
+        const val NOW_PLAYING_BUFFER = 8
     }
 }
 

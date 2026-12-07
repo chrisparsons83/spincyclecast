@@ -10,6 +10,7 @@ import com.spincyclecast.hub.settings.RiderSettings
 import com.spincyclecast.hub.storage.RideDatabases
 import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.storage.RideMode
+import com.spincyclecast.hub.storage.WatchProgress
 import com.spincyclecast.hub.telemetry.BikeConnection
 import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.telemetry.DemoRide
@@ -125,7 +126,16 @@ class RideHubEnvironment(
         .distinctUntilChanged()
         .flatMapLatest { real -> if (real) strap.watch() else flowOf(null) }
 
-    private var active: RideHubDatabase? = null
+    private val activeDatabase = MutableStateFlow<RideHubDatabase?>(null)
+
+    /**
+     * Every video's Watch Progress, by video ID, on the database in use, so
+     * the builder marks what Sandbox rides watched only while on the Sandbox.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val watchProgress: Flow<Map<String, WatchProgress>> = activeDatabase
+        .flatMapLatest { database -> database?.watchProgress()?.all() ?: flowOf(emptyList()) }
+        .map { all -> all.associateBy { it.videoId } }
     private val changing = Mutex()
 
     init {
@@ -146,7 +156,7 @@ class RideHubEnvironment(
 
     /** Rebuilds every finished ride's summary on the database in use; returns how many rides it rebuilt. */
     suspend fun recomputeAllSummaries(): Int = whileBusy {
-        withContext(ioDispatcher) { active?.rides()?.let { recomputeSummaries(it) } ?: 0 }
+        withContext(ioDispatcher) { activeDatabase.value?.rides()?.let { recomputeSummaries(it) } ?: 0 }
     }
 
     /** Re-reads the real rides a replay can play, so one recorded since the last switch is listed. */
@@ -171,7 +181,7 @@ class RideHubEnvironment(
     private suspend fun open(requested: TelemetrySourceChoice, persist: Boolean) {
         val choice = replayableOrSimulated(requested)
         val database = if (choice.usesSandbox) sandbox() else databases.real()
-        active = database
+        activeDatabase.value = database
         val steadyWatts = SteadyWattsLog(database.steadyWatts(), wallClock)
         _steadyWatts.value = steadyWatts
         _rideHub.value = RideHub(
@@ -181,6 +191,7 @@ class RideHubEnvironment(
             hrBand = { riderSettings.enduranceHrBand.first() },
             steadyWattsChanges = { steadyWatts.changes.first() },
             ridePlaylists = ridePlaylists,
+            watchProgress = database.watchProgress(),
         )
         _debug.value = DebugState(choice = choice, replayRides = replayRides())
         if (persist) settings.setTelemetrySource(choice)

@@ -13,9 +13,11 @@ import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.Video
 import com.spincyclecast.hub.queue.VideoListing
 import com.spincyclecast.hub.settings.FallbackChannel
+import com.spincyclecast.hub.storage.WatchProgress
 import com.spincyclecast.hub.youtube.Playlist
 import com.spincyclecast.hub.youtube.YouTubeGateway
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +41,8 @@ class RideQueueViewModel(
     region: String?,
     /** The rider's Fallback Channel as settings hold it now; null when none is chosen. */
     fallbackChannel: suspend () -> FallbackChannel? = { null },
+    /** Every video's Watch Progress by video ID, from the database in use. */
+    watchProgress: Flow<Map<String, WatchProgress>> = flowOf(emptyMap()),
 ) : ViewModel(), BuilderActions {
     private val builder = QueueBuilder(gateway, wallClock, region, viewModelScope, fallbackChannel)
 
@@ -46,6 +50,10 @@ class RideQueueViewModel(
 
     /** Why the Fallback Channel isn't ending the queue though the rider chose one; null otherwise. */
     val fallbackNotice: StateFlow<FallbackNotice?> = builder.fallbackNotice
+
+    /** Every video's Watch Progress by video ID, for the watched marks and the coverage meter. */
+    val watchProgress: StateFlow<Map<String, WatchProgress>> =
+        watchProgress.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private val feedFilter = MutableStateFlow(FeedFilter())
 

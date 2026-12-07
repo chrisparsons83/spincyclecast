@@ -14,10 +14,12 @@ import com.spincyclecast.hub.settings.MemoryRiderSettings
 import com.spincyclecast.hub.signalBannerText
 import com.spincyclecast.hub.stepNameRes
 import com.spincyclecast.hub.storage.RideHubDatabase
+import com.spincyclecast.hub.storage.WatchProgress
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
 import com.spincyclecast.hub.telemetry.simulatedRide
+import com.spincyclecast.hub.youtube.Broadcast
 import com.spincyclecast.hub.youtube.FakeYouTubeGateway
 import com.spincyclecast.hub.youtube.YouTubeGateway
 import com.spincyclecast.shared.HubMessage
@@ -50,6 +52,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -74,6 +77,16 @@ class TvLinkRideTest {
     private val youTube = FakeYouTubeGateway()
     private val chess = youTube.addChannel("chess", "Chess Club")
     private val opening = youTube.upload(chess, "opening", Instant.parse("2026-11-20T12:00:00Z")).toVideo().toQueuedVideo()
+    private val rookEndgames = youTube.upload(
+        chess, "rook", Instant.parse("2026-11-21T12:00:00Z"), durationSeconds = 1500, title = "Rook endgames",
+    ).toVideo().toQueuedVideo()
+    private val news = youTube.addChannel("news", "BBC News")
+    private val liveNews = youTube.upload(news, "bbc", Instant.parse("2026-11-22T12:00:00Z"), title = "Watch BBC News", broadcast = Broadcast.Live)
+        .toVideo().toQueuedVideo()
+    private val lofi = youTube.addChannel("lofi", "Lofi Girl")
+    private val fallbackStream = youTube.upload(lofi, "lofi", Instant.parse("2026-11-22T12:00:00Z"), title = "lofi radio", broadcast = Broadcast.Live)
+        .toVideo().toQueuedVideo().copy(fallbackChannel = true)
+    private val watchProgress = database.watchProgress()
 
     /** Holds the playlist's writing until completed, so it lands after the TV Companion has the ride. */
     private var playlistWrite = CompletableDeferred(Unit)
@@ -87,6 +100,7 @@ class TvLinkRideTest {
         { SimulatedTelemetrySource(script, clock) }, clock, Clock.systemUTC(), database.rides(), scope,
         steadyWatts = { 200 },
         ridePlaylists = RidePlaylists(gatedYouTube, region = null),
+        watchProgress = watchProgress,
     )
 
     private val settings = MemoryRiderSettings()
@@ -309,8 +323,10 @@ class TvLinkRideTest {
         assertTrue(sync.frame.paused, "the sync carries the ride's status: $sync")
         assertEquals(ridden, sync.frame.elapsedSeconds)
         assertEquals(TvStatus.Connected, link.status.value)
-        await { messages -> messages.size >= 3 }
-        assertTrue(received.value.drop(1).all { it is HubMessage.OverlayFrame }, "no replay after the sync: ${received.value}")
+        await { messages -> messages.size >= 4 }
+        val afterSync = received.value.drop(1)
+        assertTrue(HubMessage.PauseVideo in afterSync, "the rejoined TV pauses the video with the ride: $afterSync")
+        assertTrue(afterSync.all { it is HubMessage.OverlayFrame || it == HubMessage.PauseVideo }, "no replay after the sync: $afterSync")
         rideHub.endRide()
     }
 
@@ -456,6 +472,81 @@ class TvLinkRideTest {
         rideHub.endRide()
     }
 
+    @Test
+    fun `a queued video the TV plays keeps its furthest position, matched by trimmed title and channel`() = runBlocking {
+        val tv = tvCompanion()
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+        scope.launch { link.nowPlaying.collect(rideHub::recordNowPlaying) }
+        rideHub.startRide(RidePlan.FreeRide, scope, queue = listOf(rookEndgames, opening))
+        awaitTvStatus(link)
+
+        tvSays(TvMessage.NowPlaying("Rook endgames ", "Chess Club ", positionSeconds = 600, durationSeconds = 1500))
+        awaitProgress("rook") { it.furthestSeconds == 600 }
+        tvSays(TvMessage.NowPlaying("Rook endgames", "Chess Club", positionSeconds = 300, durationSeconds = 1500))
+        tvSays(TvMessage.NowPlaying("opening", "Chess Club", positionSeconds = 30, durationSeconds = 1800))
+        awaitProgress("opening") { it.furthestSeconds == 30 }
+
+        val rook = assertNotNull(watchProgress.progress("rook"))
+        assertEquals(600, rook.furthestSeconds)
+        assertEquals(1500, rook.durationSeconds)
+        assertTrue(rook.partlyWatched)
+        rideHub.endRide()
+    }
+
+    @Test
+    fun `a live stream, the Fallback Channel and a video not in the queue never get Watch Progress`() = runBlocking {
+        val tv = tvCompanion()
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+        scope.launch { link.nowPlaying.collect(rideHub::recordNowPlaying) }
+        rideHub.startRide(RidePlan.FreeRide, scope, queue = listOf(opening, liveNews, fallbackStream))
+        awaitTvStatus(link)
+
+        // A live stream reports its DVR window as its length, with the position at the live edge.
+        tvSays(TvMessage.NowPlaying("Watch BBC News", "BBC News", positionSeconds = 13 * 3600, durationSeconds = 14 * 3600))
+        tvSays(TvMessage.NowPlaying("lofi radio", "Lofi Girl", positionSeconds = 7200, durationSeconds = 4 * 3600))
+        tvSays(TvMessage.NowPlaying("Something else", "Chess Club", positionSeconds = 60, durationSeconds = 600))
+        tvSays(TvMessage.NowPlaying("opening", "Chess Club", positionSeconds = 1700, durationSeconds = 1800))
+        awaitProgress("opening") { it.watched }
+
+        assertEquals(null, watchProgress.progress("bbc"))
+        assertEquals(null, watchProgress.progress("lofi"))
+        rideHub.endRide()
+    }
+
+    @Test
+    fun `pausing the ride pauses the video and resuming it plays the video on`() = runBlocking {
+        val tv = tvCompanion()
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+        rideHub.startRide(RidePlan.FreeRide, scope, queue = listOf(opening))
+        awaitTvStatus(link)
+
+        rideHub.pause()
+        await { HubMessage.PauseVideo in it }
+        rideHub.resume()
+        await { HubMessage.ResumeVideo in it }
+
+        val commands = received.value.filter { it == HubMessage.PauseVideo || it == HubMessage.ResumeVideo }
+        assertEquals(listOf(HubMessage.PauseVideo, HubMessage.ResumeVideo), commands)
+        rideHub.endRide()
+    }
+
+    @Test
+    fun `Skip video on the Ride Screen tells the TV Companion to skip to the next video`() = runBlocking {
+        val tv = tvCompanion()
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+        rideHub.startRide(RidePlan.FreeRide, scope, queue = listOf(opening))
+        awaitTvStatus(link)
+
+        link.skipVideo()
+
+        await { HubMessage.SkipVideo in it }
+        rideHub.endRide()
+    }
+
     private fun tvLink(finder: TvFinder, retryDelay: (Int) -> Duration = { 50.milliseconds }) = TvLink(
         finder,
         settings,
@@ -522,6 +613,13 @@ class TvLinkRideTest {
         is HubMessage.StateSync -> playlistId
         is HubMessage.OpenPlaylist -> playlistId
         else -> null
+    }
+
+    /** The TV Companion last started tells the Ride Hub [message]. */
+    private suspend fun tvSays(message: TvMessage) = servers.last().send(message)
+
+    private suspend fun awaitProgress(videoId: String, condition: (WatchProgress) -> Boolean) {
+        withTimeout(WAIT) { watchProgress.all().first { all -> all.any { it.videoId == videoId && condition(it) } } }
     }
 
     private suspend fun await(timeout: Duration = WAIT, condition: (List<HubMessage>) -> Boolean) {

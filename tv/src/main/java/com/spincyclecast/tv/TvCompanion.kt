@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** The tag the TV Companion logs under: `adb logcat -s TvCompanion`. */
 const val LOG_TAG = "TvCompanion"
@@ -56,7 +57,10 @@ data class OverlayBanner(val text: String, val lost: Boolean)
  * It runs no ride logic: the overlay shows from ride start to ride end,
  * docked and shown or hidden as the Ride Hub says, with exactly what the
  * latest Overlay Frame carries, and the ride's playlist plays in YouTube's TV
- * app through [player]. Nothing is drawn without the overlay permission,
+ * app through [player]. While a ride is under way, YouTube's media session
+ * is read every [pollEvery] and what it plays goes to the Ride Hub on every
+ * video change and every [nowPlayingEvery]; the Ride Hub's skip, pause and
+ * resume reach the video through the session. Nothing is drawn without the overlay permission,
  * which [overlayPermission] checks afresh each time. Every change is reported
  * back to the Ride Hub as a status.
  */
@@ -67,6 +71,10 @@ class TvCompanion(
     private val dimAfter: Duration = 3.seconds,
     /** How long without a frame before the overlay hides. */
     private val hideAfter: Duration = 60.seconds,
+    /** How often YouTube's media session is read: it says nothing during steady playback. */
+    private val pollEvery: Duration = 1.seconds,
+    /** How often what is playing goes to the Ride Hub between video changes. */
+    private val nowPlayingEvery: Duration = 10.seconds,
 ) {
     private val _overlay = MutableStateFlow<TelemetryOverlay>(TelemetryOverlay.Hidden)
     val overlay: StateFlow<TelemetryOverlay> = _overlay.asStateFlow()
@@ -83,6 +91,9 @@ class TvCompanion(
 
     /** Dims, then hides, the overlay when frames stop; re-armed by each frame. */
     private var watchdog: Job? = null
+
+    /** Reads YouTube's media session while a ride is under way. */
+    private var sessionWatch: Job? = null
 
     private val link = LinkServer(onMessage = ::onMessage)
 
@@ -122,6 +133,7 @@ class TvCompanion(
                 watchFrames()
                 playlist = open(message.playlistId)
                 report()
+                watchSession()
             }
             is HubMessage.OpenPlaylist -> {
                 playlist = open(message.playlistId)
@@ -140,8 +152,12 @@ class TvCompanion(
             HubMessage.RideEnded -> {
                 ride = null
                 watchdog?.cancel()
+                sessionWatch?.cancel()
                 draw()
             }
+            HubMessage.SkipVideo -> player.skipToNext()
+            HubMessage.PauseVideo -> player.pause()
+            HubMessage.ResumeVideo -> player.play()
             // The link answers the hello itself.
             is HubMessage.Hello -> Unit
         }
@@ -157,6 +173,41 @@ class TvCompanion(
             fallSilent(Silence.Hide)
         }
     }
+
+    /**
+     * Reads YouTube's media session every [pollEvery] for the rest of the
+     * ride, and tells the Ride Hub what plays whenever the video changes and
+     * every [nowPlayingEvery] between. The session is recreated on each
+     * video change, so the moments with no session, or with a blank title,
+     * are skipped rather than taken for a new video. Restarted by each state
+     * sync, so a Ride Hub that joins hears at once.
+     */
+    private fun watchSession() {
+        sessionWatch?.cancel()
+        sessionWatch = scope.launch {
+            var reported: Pair<String, String>? = null
+            var reportedAt = TimeSource.Monotonic.markNow()
+            while (true) {
+                val session = player.session()?.takeIf { it.title.isNotBlank() }
+                if (session != null) {
+                    val video = session.title to session.channel
+                    if (video != reported || reportedAt.elapsedNow() >= nowPlayingEvery) {
+                        link.send(session.toNowPlaying())
+                        reported = video
+                        reportedAt = TimeSource.Monotonic.markNow()
+                    }
+                }
+                delay(pollEvery)
+            }
+        }
+    }
+
+    private fun MediaSessionState.toNowPlaying() = TvMessage.NowPlaying(
+        title = title,
+        channel = channel,
+        positionSeconds = (positionMillis / 1000).toInt(),
+        durationSeconds = (durationMillis / 1000).toInt(),
+    )
 
     private suspend fun fallSilent(silence: Silence) = changing.withLock {
         ride = ride?.copy(silence = silence) ?: return@withLock

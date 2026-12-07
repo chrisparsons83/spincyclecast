@@ -1,5 +1,7 @@
 package com.spincyclecast.tv
 
+import android.app.NotificationManager
+import android.content.ComponentName
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -21,10 +23,12 @@ import com.spincyclecast.shared.LinkProtocol
 /**
  * Opening the TV Companion starts its service, for the first run after
  * install (afterwards it starts at boot), and says whether the overlay
- * permission is granted.
+ * permission is granted and the notification listener, which reads
+ * YouTube's media session, is allowed.
  */
 class MainActivity : ComponentActivity() {
     private var overlayAllowed by mutableStateOf(false)
+    private var listenerAllowed by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +41,10 @@ class MainActivity : ComponentActivity() {
                         stringResource(if (overlayAllowed) R.string.overlay_permission_granted else R.string.overlay_permission_missing),
                         style = MaterialTheme.typography.titleLarge,
                     )
+                    Text(
+                        stringResource(if (listenerAllowed) R.string.listener_allowed else R.string.listener_missing),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
                 }
             }
         }
@@ -45,5 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         overlayAllowed = Settings.canDrawOverlays(this)
+        listenerAllowed = getSystemService(NotificationManager::class.java)
+            .isNotificationListenerAccessGranted(ComponentName(this, MediaSessionListener::class.java))
     }
 }

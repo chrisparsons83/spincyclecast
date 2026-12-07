@@ -6,6 +6,7 @@ import com.spincyclecast.shared.OverlaySide
 import com.spincyclecast.shared.OverlayStatus
 import com.spincyclecast.shared.OverlayStep
 import com.spincyclecast.shared.PlaylistStatus
+import com.spincyclecast.shared.TvMessage
 import com.spincyclecast.shared.WattRange
 import com.spincyclecast.shared.link.Handshake
 import com.spincyclecast.shared.link.LinkClient
@@ -324,6 +325,72 @@ class TvCompanionTest {
         awaitOverlay(TelemetryOverlay.Showing(OverlaySide.Bottom, steps, frame))
     }
 
+    @Test
+    fun `each video's title, channel, position and length go to the Ride Hub as it starts, never the blank session between videos`() = runBlocking {
+        companion = TvCompanion(player, { overlayPermission }, pollEvery = 20.milliseconds, nowPlayingEvery = 30.seconds)
+        val link = connect()
+        link.send(HubMessage.StateSync(playlistId = "PLride"))
+        awaitStatus(link, PlaylistStatus.Opened)
+
+        player.queue(FakeVideo("Rook endgames", "Chess Club ", durationSeconds = 1500))
+        awaitNowPlaying(link, TvMessage.NowPlaying("Rook endgames", "Chess Club ", positionSeconds = 0, durationSeconds = 1500))
+        player.noSession()
+        delay(100)
+        player.blankSession()
+        delay(100)
+        assertEquals("Rook endgames", link.nowPlaying.value?.title)
+        player.startVideo(FakeVideo("Opening traps", "Chess Club", durationSeconds = 720), fromSecond = 200)
+
+        awaitNowPlaying(link, TvMessage.NowPlaying("Opening traps", "Chess Club", positionSeconds = 200, durationSeconds = 720))
+    }
+
+    @Test
+    fun `between video changes the position goes to the Ride Hub every few polls, and a live stream's DVR window as its length`() = runBlocking {
+        companion = TvCompanion(player, { overlayPermission }, pollEvery = 20.milliseconds, nowPlayingEvery = 200.milliseconds)
+        val link = connect()
+        link.send(HubMessage.StateSync(playlistId = "PLride"))
+        player.queue(FakeVideo("Watch BBC News", "BBC News", durationSeconds = 14 * 3600))
+        awaitNowPlaying(link, TvMessage.NowPlaying("Watch BBC News", "BBC News", positionSeconds = 0, durationSeconds = 14 * 3600))
+
+        player.seekTo(13 * 3600)
+
+        awaitNowPlaying(link, TvMessage.NowPlaying("Watch BBC News", "BBC News", positionSeconds = 13 * 3600, durationSeconds = 14 * 3600))
+    }
+
+    @Test
+    fun `skip, pause and resume from the Ride Hub reach YouTube's session`() = runBlocking {
+        companion = TvCompanion(player, { overlayPermission }, pollEvery = 20.milliseconds)
+        val link = connect()
+        link.send(HubMessage.StateSync(playlistId = "PLride"))
+        player.queue(FakeVideo("Rook endgames", "Chess Club", 1500), FakeVideo("Opening traps", "Chess Club", 720))
+        awaitNowPlaying(link, TvMessage.NowPlaying("Rook endgames", "Chess Club", 0, 1500))
+
+        link.send(HubMessage.SkipVideo)
+        awaitNowPlaying(link, TvMessage.NowPlaying("Opening traps", "Chess Club", 0, 720))
+        link.send(HubMessage.PauseVideo)
+        link.send(HubMessage.ResumeVideo)
+
+        withTimeout(5.seconds) { while (player.controls.size < 3) delay(10) }
+        assertEquals(listOf("skip", "pause", "play"), player.controls)
+        assertEquals(true, player.playing)
+    }
+
+    @Test
+    fun `nothing is read from YouTube's session once the ride has ended`() = runBlocking {
+        companion = TvCompanion(player, { overlayPermission }, pollEvery = 20.milliseconds, nowPlayingEvery = 30.seconds)
+        val link = connect()
+        link.send(HubMessage.StateSync(playlistId = "PLride"))
+        player.queue(FakeVideo("Rook endgames", "Chess Club", 1500))
+        awaitNowPlaying(link, TvMessage.NowPlaying("Rook endgames", "Chess Club", 0, 1500))
+        link.send(HubMessage.RideEnded)
+        awaitOverlay(TelemetryOverlay.Hidden)
+
+        player.startVideo(FakeVideo("Opening traps", "Chess Club", 720))
+        delay(200)
+
+        assertEquals("Rook endgames", link.nowPlaying.value?.title)
+    }
+
     private val steps = listOf(
         OverlayStep(0, 480, WattRange(80, 95), colorArgb = 0xFF3B7DD8.toInt()),
         OverlayStep(480, 2400, WattRange(133, 147), colorArgb = 0xFFF2C14E.toInt()),
@@ -349,6 +416,10 @@ class TvCompanionTest {
 
     private suspend fun awaitStatus(link: LinkSession, expected: PlaylistStatus) {
         withTimeout(5.seconds) { link.status.first { it?.playlist == expected } }
+    }
+
+    private suspend fun awaitNowPlaying(link: LinkSession, expected: TvMessage.NowPlaying) {
+        withTimeout(5.seconds) { link.nowPlaying.first { it == expected } }
     }
 
     private suspend fun awaitBanner(expected: OverlayBanner?) {

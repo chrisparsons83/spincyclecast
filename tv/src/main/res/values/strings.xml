@@ -19,4 +19,6 @@
     <string name="setup_title">TV Companion · protocol v%1$d</string>
     <string name="overlay_permission_granted">Overlay permission: granted</string>
     <string name="overlay_permission_missing">Overlay permission: missing. Grant it over adb:\nadb shell appops set com.spincyclecast.tv SYSTEM_ALERT_WINDOW allow</string>
+    <string name="listener_allowed">Media session access: allowed</string>
+    <string name="listener_missing">Media session access: missing, so Watch Progress, Skip video and pausing the video won\'t work. Allow it over adb:\nadb shell cmd notification allow_listener com.spincyclecast.tv/com.spincyclecast.tv.MediaSessionListener</string>
 </resources>
