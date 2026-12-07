@@ -1,7 +1,9 @@
 package com.spincyclecast.hub
 
 import com.spincyclecast.hub.history.History
+import com.spincyclecast.hub.history.RideDetail
 import com.spincyclecast.hub.history.history
+import com.spincyclecast.hub.history.rideDetail
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.RidePlaylist
 import com.spincyclecast.hub.queue.RidePlaylists
@@ -211,16 +213,18 @@ class RideHub(
     }
 
     /**
-     * A finished ride as History opens it, with its saved summary and any
-     * answered offer; null when there is no such ride. An offer left
-     * unanswered is not shown, as it can no longer be answered. The Ride Hub
-     * stays at the start.
+     * A finished ride as History opens it for the ride detail screen, with
+     * its Samples, steps, Ride Queue and any answered offer; null when there is
+     * no such finished ride. An offer left unanswered is not shown, as it can
+     * no longer be answered. The Ride Hub stays at the start.
      */
-    suspend fun savedRide(rideId: Long): RideHubState.Ended? = changing.withLock {
+    suspend fun rideDetail(rideId: Long): RideDetail? = changing.withLock {
         val ride = rides.ride(rideId)?.takeIf { it.status == RideStatus.Complete } ?: return@withLock null
         val summary = ride.summary ?: return@withLock null
-        summaryState(ride, summary, ride.steadyWattsOffer?.takeIf { it.answer != null }, notEvidence = null)
-            .copy(offersDiscard = false)
+        rideDetail(
+            ride, summary, rides.samples(rideId), rides.workoutSteps(rideId), rides.queuedVideos(rideId),
+            rides.ridesWithStatus(RideStatus.Complete),
+        )
     }
 
     /** Deletes a finished ride opened from History, along with its Samples, pauses and YouTube playlist, before returning. */

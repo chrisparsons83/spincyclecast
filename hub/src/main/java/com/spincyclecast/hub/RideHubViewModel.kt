@@ -3,6 +3,7 @@ package com.spincyclecast.hub
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spincyclecast.hub.history.History
+import com.spincyclecast.hub.history.RideDetail
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.workout.ShapeRotation
@@ -76,10 +77,10 @@ class RideHubViewModel(
     /** The History page as last worked out by [loadHistory]; null until then. */
     val history: StateFlow<History?> = _history.asStateFlow()
 
-    private val _openedRide = MutableStateFlow<RideHubState.Ended?>(null)
+    private val _openedRide = MutableStateFlow<RideDetail?>(null)
 
-    /** The finished ride opened from History; null when none is open. */
-    val openedRide: StateFlow<RideHubState.Ended?> = _openedRide.asStateFlow()
+    /** The finished ride opened from History, as its detail screen shows it; null when none is open. */
+    val openedRide: StateFlow<RideDetail?> = _openedRide.asStateFlow()
 
     /** Works History out afresh from the current Ride Hub's history, as History opens. */
     fun loadHistory() {
@@ -90,7 +91,7 @@ class RideHubViewModel(
 
     /** Opens a finished ride from History. */
     fun openRide(rideId: Long) {
-        viewModelScope.launch { _openedRide.value = rideHub.value?.savedRide(rideId) }
+        viewModelScope.launch { _openedRide.value = rideHub.value?.rideDetail(rideId) }
     }
 
     /** Back from the ride opened from History. */

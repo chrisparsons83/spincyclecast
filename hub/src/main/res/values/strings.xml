@@ -174,6 +174,22 @@
     <string name="discard_ride_question">Discard this ride?</string>
     <string name="discard">Discard</string>
     <string name="save">Save</string>
+    <string name="ride_chart_with_steps">Step profile with watts and heart rate</string>
+    <string name="ride_chart">Watts and heart rate</string>
+    <string name="chart_watts">Watts · peak %1$d W</string>
+    <string name="chart_heart_rate">HR · max %1$d bpm</string>
+    <plurals name="signal_lost_bike">
+        <item quantity="one">Bike Signal Lost for %2$s in %1$d gap, left empty</item>
+        <item quantity="other">Bike Signal Lost for %2$s in %1$d gaps, left empty</item>
+    </plurals>
+    <plurals name="signal_lost_strap">
+        <item quantity="one">HR Strap Signal Lost for %2$s in %1$d gap, left empty</item>
+        <item quantity="other">HR Strap Signal Lost for %2$s in %1$d gaps, left empty</item>
+    </plurals>
+    <string name="compare_watts_at_target_hr">Watts at Target HR %1$s W</string>
+    <string name="compare_average_watts">Avg watts %1$s W</string>
+    <string name="compare_max_hr">Max HR %1$s bpm</string>
+    <string name="compare_vs_last">%1$s vs your last %2$s ride (%3$s)</string>
     <string name="delete_ride">Delete ride</string>
     <string name="delete_ride_question">Delete this ride?</string>
     <string name="delete">Delete</string>
