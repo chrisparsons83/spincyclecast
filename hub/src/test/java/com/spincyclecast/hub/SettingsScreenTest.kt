@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -32,6 +33,7 @@ class SettingsScreenTest {
     private var bike by mutableStateOf<RememberedBike?>(RememberedBike("C4:7F:51:00:12:34", "ICSE"))
     private var strap by mutableStateOf<RememberedStrap?>(RememberedStrap("E8:11:22:33:44:55", "R+2.0 2204"))
     private val forgotten = mutableListOf<String>()
+    private val backupRequests = mutableListOf<String>()
 
     private fun showSettings() {
         compose.setContent {
@@ -56,6 +58,8 @@ class SettingsScreenTest {
                         forgotten += "strap"
                         strap = null
                     },
+                    onExportBackup = { backupRequests += "export" },
+                    onRestoreBackup = { backupRequests += "restore" },
                 )
             }
         }
@@ -75,5 +79,31 @@ class SettingsScreenTest {
         compose.onNodeWithText("Bike: ICSE", substring = true).assertIsDisplayed()
         compose.onAllNodesWithContentDescription("Forget HR Strap").assertCountEquals(0)
         compose.onNodeWithContentDescription("Forget bike").assertIsDisplayed()
+    }
+
+    @Test
+    fun `exporting a backup goes straight to the file picker`() {
+        showSettings()
+
+        compose.onNodeWithText("Export backup").performScrollTo().performClick()
+
+        assertEquals(listOf("export"), backupRequests)
+    }
+
+    @Test
+    fun `restoring asks first, and only choosing a backup goes to the file picker`() {
+        showSettings()
+
+        compose.onNodeWithText("Restore backup").performScrollTo().performClick()
+        compose.onNodeWithText("Replace all rides and settings with a backup?").assertIsDisplayed()
+        assertEquals(emptyList(), backupRequests, "nothing is picked until the rider agrees")
+
+        compose.onNodeWithText("Keep what I have").performClick()
+        compose.onAllNodesWithText("Replace all rides and settings with a backup?").assertCountEquals(0)
+        assertEquals(emptyList(), backupRequests)
+
+        compose.onNodeWithText("Restore backup").performScrollTo().performClick()
+        compose.onNodeWithText("Choose backup").performClick()
+        assertEquals(listOf("restore"), backupRequests)
     }
 }

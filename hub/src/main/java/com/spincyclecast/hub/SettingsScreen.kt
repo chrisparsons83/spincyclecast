@@ -43,7 +43,7 @@ import java.util.Locale
 /**
  * Settings (portrait): Steady Watts with its change log and a manual edit, the
  * Endurance HR band, the default ride lengths, the Fallback Channel, the remembered bike and HR
- * Strap each with "Forget device", and the YouTube sign-in.
+ * Strap each with "Forget device", backup and restore, and the YouTube sign-in.
  */
 @Composable
 fun SettingsScreen(
@@ -69,6 +69,13 @@ fun SettingsScreen(
     /** The HR Strap found on first use; null until found or once forgotten. */
     rememberedStrap: RememberedStrap? = null,
     onForgetStrap: () -> Unit = {},
+    /** Chooses where to save a backup zip; the backup is written there. */
+    onExportBackup: () -> Unit = {},
+    /** Chooses a backup zip to restore from; asked only after the rider confirms replacing everything. */
+    onRestoreBackup: () -> Unit = {},
+    /** The last backup or restore's result, or null. */
+    backupMessage: String? = null,
+    backupWorking: Boolean = false,
 ) {
     ScreenOrientation(Orientation.Portrait)
     var steadyWattsText by rememberSaveable { mutableStateOf("") }
@@ -180,6 +187,9 @@ fun SettingsScreen(
             }
 
             HorizontalDivider()
+            BackupSetting(onExportBackup, onRestoreBackup, backupMessage, backupWorking)
+
+            HorizontalDivider()
             Text(stringResource(R.string.youtube), style = MaterialTheme.typography.titleLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -196,6 +206,37 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+/** Export a backup zip, or restore one after the rider has confirmed that it replaces everything. */
+@Composable
+private fun BackupSetting(
+    onExport: () -> Unit,
+    onRestore: () -> Unit,
+    message: String?,
+    working: Boolean,
+) {
+    var confirmingRestore by rememberSaveable { mutableStateOf(false) }
+    Text(stringResource(R.string.backup), style = MaterialTheme.typography.titleLarge)
+    Text(stringResource(R.string.backup_explained), style = MaterialTheme.typography.bodyMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button(onClick = onExport, enabled = !working) { Text(stringResource(R.string.backup_export)) }
+        Button(onClick = { confirmingRestore = true }, enabled = !working) { Text(stringResource(R.string.backup_restore)) }
+    }
+    if (working) Text(stringResource(R.string.backup_working), style = MaterialTheme.typography.bodyMedium)
+    message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    if (confirmingRestore) {
+        ConfirmDialog(
+            title = stringResource(R.string.backup_restore_question),
+            safeLabel = stringResource(R.string.backup_restore_keep),
+            destructiveLabel = stringResource(R.string.backup_restore_choose),
+            onSafe = { confirmingRestore = false },
+            onDestructive = {
+                confirmingRestore = false
+                onRestore()
+            },
+        )
     }
 }
 

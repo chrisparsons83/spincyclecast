@@ -170,11 +170,15 @@ abstract class RideHubDatabase : RoomDatabase() {
             file: String,
             /** Keeps Room's queries on a test's virtual-time dispatcher; null in the app. */
             queryCoroutineContext: CoroutineContext? = null,
-        ): RideHubDatabase =
-            Room.databaseBuilder(context, RideHubDatabase::class.java, file)
+            /** Keep a copy of the file as it is before an upgrade migrates it; see [UpgradeCopy]. */
+            copyBeforeUpgrade: Boolean = false,
+        ): RideHubDatabase {
+            if (copyBeforeUpgrade) UpgradeCopy.keepIfUpgrading(context, file)
+            return Room.databaseBuilder(context, RideHubDatabase::class.java, file)
                 .addMigrations(*MIGRATIONS)
                 .apply { if (queryCoroutineContext != null) setQueryCoroutineContext(queryCoroutineContext) }
                 .build()
+        }
     }
 }
 

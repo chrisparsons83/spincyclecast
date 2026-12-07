@@ -212,6 +212,18 @@
     <string name="debug_settings_failed">Could not change settings: %1$s</string>
     <string name="back">Back</string>
 
+    <string name="backup">Backup</string>
+    <string name="backup_explained">A zip of your rides and settings, saved wherever you choose. Restoring replaces everything on this phone with what the backup holds.</string>
+    <string name="backup_export">Export backup</string>
+    <string name="backup_restore">Restore backup</string>
+    <string name="backup_restore_question">Replace all rides and settings with a backup?</string>
+    <string name="backup_restore_keep">Keep what I have</string>
+    <string name="backup_restore_choose">Choose backup</string>
+    <string name="backup_working">Working…</string>
+    <string name="backup_exported">Backup saved</string>
+    <string name="backup_restored">Backup restored</string>
+    <string name="backup_failed">Backup failed: %1$s</string>
+
     <string name="videos">Videos</string>
     <string name="ride_queue">Ride Queue</string>
     <string name="add_or_change_videos">Add or change videos</string>

@@ -37,7 +37,7 @@ class MemoryRiderSettings(band: HrBand = HrBand.Default, lengths: DefaultLengths
         rememberedStrap.value = device
     }
 
-    override suspend fun setBikeSetupDone() {
-        bikeSetupDone.value = true
+    override suspend fun setBikeSetupDone(done: Boolean) {
+        bikeSetupDone.value = done
     }
 }

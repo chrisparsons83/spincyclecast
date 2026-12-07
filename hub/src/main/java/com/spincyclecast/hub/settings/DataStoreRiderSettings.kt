@@ -59,8 +59,8 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
 
     override val bikeSetupDone: Flow<Boolean> = preferences.map { it[BIKE_SETUP_DONE] ?: false }
 
-    override suspend fun setBikeSetupDone() {
-        dataStore.edit { it[BIKE_SETUP_DONE] = true }
+    override suspend fun setBikeSetupDone(done: Boolean) {
+        dataStore.edit { it[BIKE_SETUP_DONE] = done }
     }
 
     override suspend fun setEnduranceHrBand(band: HrBand) {
