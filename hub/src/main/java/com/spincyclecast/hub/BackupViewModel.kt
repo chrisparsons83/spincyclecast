@@ -35,17 +35,17 @@ class BackupViewModel(
     /** The file name the picker offers for today's backup. */
     fun suggestedFileName(today: LocalDate = LocalDate.now()): String = "ride-companion-backup-$today.zip"
 
-    fun export(open: () -> OutputStream?) = run(R.string.backup_exported) {
+    fun export(open: () -> OutputStream?) = runBackupTask(R.string.backup_exported) {
         val out = withContext(Dispatchers.IO) { open() } ?: throw BackupException("The file could not be opened")
         out.use { environment.exportBackup(it) }
     }
 
-    fun restore(open: () -> InputStream?) = run(R.string.backup_restored) {
+    fun restore(open: () -> InputStream?) = runBackupTask(R.string.backup_restored) {
         val input = withContext(Dispatchers.IO) { open() } ?: throw BackupException("The file could not be opened")
         input.use { environment.restoreBackup(it) }
     }
 
-    private fun run(success: Int, action: suspend () -> Unit) {
+    private fun runBackupTask(success: Int, action: suspend () -> Unit) {
         if (_state.value.working) return
         _state.value = BackupUiState(working = true)
         viewModelScope.launch {

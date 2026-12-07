@@ -1,11 +1,13 @@
 package com.spincyclecast.hub.backup
 
 import com.spincyclecast.hub.settings.RiderSettings
+import com.spincyclecast.hub.settings.RiderSettingsSnapshot
 import com.spincyclecast.hub.storage.RideDatabases
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipEntry
@@ -88,9 +90,9 @@ class Backups(
     }
 
     /** Copies the zip's database to [incoming] and returns its settings; throws if either is missing or unreadable. */
-    private fun stage(input: InputStream, incoming: File): com.spincyclecast.hub.settings.RiderSettingsSnapshot {
+    private fun stage(input: InputStream, incoming: File): RiderSettingsSnapshot {
         var haveDatabase = false
-        var snapshot: com.spincyclecast.hub.settings.RiderSettingsSnapshot? = null
+        var snapshot: RiderSettingsSnapshot? = null
         try {
             ZipInputStream(input).use { zip ->
                 while (true) {
@@ -107,7 +109,7 @@ class Backups(
             }
         } catch (error: BackupException) {
             throw error
-        } catch (error: java.io.IOException) {
+        } catch (error: IOException) {
             throw BackupException("That file is not a backup zip", error)
         }
         if (!haveDatabase) throw BackupException("The backup has no $DATABASE_ENTRY")

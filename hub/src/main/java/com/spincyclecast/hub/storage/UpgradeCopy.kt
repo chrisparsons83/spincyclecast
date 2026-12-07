@@ -34,7 +34,7 @@ internal object UpgradeCopy {
             val copy = fileFor(context, file, oldVersion)
             copy.delete()
             // VACUUM INTO is consistent with whatever is still in the write-ahead log.
-            database.execSQL("VACUUM INTO '${copy.absolutePath.replace("'", "''")}'")
+            database.execSQL(vacuumIntoSql(copy))
         }
     }
 }

@@ -168,11 +168,11 @@ class BackupsTest {
             databases.close()
             context.deleteDatabase(realFile)
             context.deleteDatabase(sandboxFile)
-            backups.restore(ByteArrayInputStream(export0(entries)))
+            backups.restore(ByteArrayInputStream(zipOf(entries)))
             assertEquals(listOf(realRide), databases.real().rides().allRides().map { it.id })
         }
 
-    private fun export0(entries: Map<String, ByteArray>): ByteArray {
+    private fun zipOf(entries: Map<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
             for ((name, bytes) in entries) {
@@ -204,11 +204,11 @@ class BackupsTest {
         settleSettings()
         val validBackup = export()
 
-        val noDatabase = export0(mapOf("settings.json" to "{}".toByteArray()))
-        val noSettings = export0(mapOf("ride-hub.db" to validBackup.databaseEntry()))
-        val notADatabase = export0(mapOf("ride-hub.db" to "definitely not sqlite".toByteArray(), "settings.json" to "{}".toByteArray()))
-        val brokenSettings = export0(mapOf("ride-hub.db" to validBackup.databaseEntry(), "settings.json" to "not json".toByteArray()))
-        val fromANewerApp = export0(
+        val noDatabase = zipOf(mapOf("settings.json" to "{}".toByteArray()))
+        val noSettings = zipOf(mapOf("ride-hub.db" to validBackup.databaseEntry()))
+        val notADatabase = zipOf(mapOf("ride-hub.db" to "definitely not sqlite".toByteArray(), "settings.json" to "{}".toByteArray()))
+        val brokenSettings = zipOf(mapOf("ride-hub.db" to validBackup.databaseEntry(), "settings.json" to "not json".toByteArray()))
+        val fromANewerApp = zipOf(
             mapOf(
                 "ride-hub.db" to validBackup.databaseEntry().also { setUserVersion(it, RideHubDatabase.VERSION + 1) },
                 "settings.json" to "{}".toByteArray(),
@@ -238,7 +238,7 @@ class BackupsTest {
             close()
         }
         val oldBytes = context.getDatabasePath(oldFile).readBytes()
-        val zip = export0(mapOf("ride-hub.db" to oldBytes, "settings.json" to "{}".toByteArray()))
+        val zip = zipOf(mapOf("ride-hub.db" to oldBytes, "settings.json" to "{}".toByteArray()))
         recordARide()
 
         backups.restore(ByteArrayInputStream(zip))

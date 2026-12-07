@@ -72,7 +72,7 @@ class RideDatabases(
     fun exportReal(target: File) {
         target.parentFile?.mkdirs()
         target.delete()
-        real().openHelper.writableDatabase.execSQL("VACUUM INTO '${target.absolutePath.replace("'", "''")}'")
+        real().openHelper.writableDatabase.execSQL(vacuumIntoSql(target))
     }
 
     /** Where a restore puts the database it is about to install, beside the others so that moving it into place is a rename. */

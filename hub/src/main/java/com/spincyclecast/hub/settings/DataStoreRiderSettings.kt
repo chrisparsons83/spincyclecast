@@ -2,6 +2,7 @@ package com.spincyclecast.hub.settings
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -64,17 +65,11 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
     }
 
     override suspend fun setEnduranceHrBand(band: HrBand) {
-        dataStore.edit {
-            it[HR_BAND_LOW] = band.lowBpm
-            it[HR_BAND_HIGH] = band.highBpm
-        }
+        dataStore.edit { it.putHrBand(band) }
     }
 
     override suspend fun setDefaultLengths(lengths: DefaultLengths) {
-        dataStore.edit {
-            it[ENDURANCE_MINUTES] = lengths.enduranceMinutes
-            it[OTHER_MINUTES] = lengths.otherMinutes
-        }
+        dataStore.edit { it.putDefaultLengths(lengths) }
     }
 
     override suspend fun setLastOverlaySide(side: OverlaySide) {
@@ -82,38 +77,67 @@ class DataStoreRiderSettings(private val dataStore: DataStore<Preferences>) : Ri
     }
 
     override suspend fun setFallbackChannel(channel: FallbackChannel?) {
-        dataStore.edit {
-            if (channel == null) {
-                it.remove(FALLBACK_CHANNEL_ID)
-                it.remove(FALLBACK_CHANNEL_TITLE)
-            } else {
-                it[FALLBACK_CHANNEL_ID] = channel.id
-                it[FALLBACK_CHANNEL_TITLE] = channel.title
-            }
-        }
+        dataStore.edit { it.putFallbackChannel(channel) }
     }
 
     override suspend fun setRememberedBike(device: RememberedBike?) {
-        dataStore.edit {
-            if (device == null) {
-                it.remove(BIKE_ADDRESS)
-                it.remove(BIKE_NAME)
-            } else {
-                it[BIKE_ADDRESS] = device.address
-                it[BIKE_NAME] = device.name
-            }
-        }
+        dataStore.edit { it.putRememberedBike(device) }
     }
 
     override suspend fun setRememberedStrap(device: RememberedStrap?) {
+        dataStore.edit { it.putRememberedStrap(device) }
+    }
+
+    /** One DataStore edit, so a restore writes every setting or none. */
+    override suspend fun restore(snapshot: RiderSettingsSnapshot) {
         dataStore.edit {
-            if (device == null) {
-                it.remove(STRAP_ADDRESS)
-                it.remove(STRAP_NAME)
-            } else {
-                it[STRAP_ADDRESS] = device.address
-                it[STRAP_NAME] = device.name
-            }
+            it.putHrBand(snapshot.enduranceHrBand)
+            it.putDefaultLengths(snapshot.defaultLengths)
+            it[LAST_OVERLAY_SIDE] = snapshot.lastOverlaySide.name
+            it.putRememberedBike(snapshot.rememberedBike)
+            it.putRememberedStrap(snapshot.rememberedStrap)
+            it.putFallbackChannel(snapshot.fallbackChannel)
+            it[BIKE_SETUP_DONE] = snapshot.bikeSetupDone
+        }
+    }
+
+    private fun MutablePreferences.putHrBand(band: HrBand) {
+        this[HR_BAND_LOW] = band.lowBpm
+        this[HR_BAND_HIGH] = band.highBpm
+    }
+
+    private fun MutablePreferences.putDefaultLengths(lengths: DefaultLengths) {
+        this[ENDURANCE_MINUTES] = lengths.enduranceMinutes
+        this[OTHER_MINUTES] = lengths.otherMinutes
+    }
+
+    private fun MutablePreferences.putFallbackChannel(channel: FallbackChannel?) {
+        if (channel == null) {
+            remove(FALLBACK_CHANNEL_ID)
+            remove(FALLBACK_CHANNEL_TITLE)
+        } else {
+            this[FALLBACK_CHANNEL_ID] = channel.id
+            this[FALLBACK_CHANNEL_TITLE] = channel.title
+        }
+    }
+
+    private fun MutablePreferences.putRememberedBike(device: RememberedBike?) {
+        if (device == null) {
+            remove(BIKE_ADDRESS)
+            remove(BIKE_NAME)
+        } else {
+            this[BIKE_ADDRESS] = device.address
+            this[BIKE_NAME] = device.name
+        }
+    }
+
+    private fun MutablePreferences.putRememberedStrap(device: RememberedStrap?) {
+        if (device == null) {
+            remove(STRAP_ADDRESS)
+            remove(STRAP_NAME)
+        } else {
+            this[STRAP_ADDRESS] = device.address
+            this[STRAP_NAME] = device.name
         }
     }
 

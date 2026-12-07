@@ -152,9 +152,13 @@ class RideHubEnvironment(
     /** Moves the app onto [choice]'s database and Telemetry Source, and remembers the choice. */
     suspend fun choose(choice: TelemetrySourceChoice) = whileBusy { open(choice, persist = true) }
 
+    private suspend fun deleteSandboxPlaylists() {
+        if (ridePlaylists != null && databases.sandboxExists()) ridePlaylists.deleteAll(databases.sandbox().rides())
+    }
+
     /** Throws the Sandbox away, its rides' YouTube playlists too, and re-seeds it from the real history. */
     suspend fun resetSandbox() = whileBusy {
-        if (ridePlaylists != null && databases.sandboxExists()) ridePlaylists.deleteAll(databases.sandbox().rides())
+        deleteSandboxPlaylists()
         withContext(ioDispatcher) { databases.resetSandbox() }
         if (_debug.value.choice.usesSandbox) open(_debug.value.choice, persist = false)
     }
@@ -172,9 +176,7 @@ class RideHubEnvironment(
     suspend fun restoreBackup(input: InputStream) = whileBusy {
         backups.restore(
             input,
-            beforeReplacing = {
-                if (ridePlaylists != null && databases.sandboxExists()) ridePlaylists.deleteAll(databases.sandbox().rides())
-            },
+            beforeReplacing = { deleteSandboxPlaylists() },
         )
         open(_debug.value.choice, persist = false)
     }
