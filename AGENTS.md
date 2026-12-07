@@ -22,8 +22,8 @@ Navigation for agents working in this repo.
   `debug/` the Telemetry Source choice and the switch between real history and the Sandbox,
   `youtube/` the YouTube gateway (the only door to the Data API, faked in
   tests) and the rider's sign-in, `queue/` the Ride Queue builder, coverage
-  meter, the ride's private YouTube playlist and the Watch Progress tracker, `history/` the History page's numbers worked out from stored rides
-  and the Steady Watts log, `tv/` the link to the TV Companion (NSD discovery, the
+  meter, the ride's private YouTube playlist and the Watch Progress tracker, `history/` the History page's and the ride detail's numbers worked out
+  from stored rides and the Steady Watts log, `tv/` the link to the TV Companion (NSD discovery, the
   hello, the Overlay Frames and the status behind the Ride Screen's TV chip), and the screens sit
   at the package root. Tests mirror the source tree.
 - `shared` holds the messages and both ends of the link (`link/`: the Ktor

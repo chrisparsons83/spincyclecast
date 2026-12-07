@@ -162,12 +162,9 @@ class MainActivity : ComponentActivity() {
                         onForgetStrap = riderViewModel::forgetStrap,
                     )
                 } else if (state == RideHubState.Start && ride != null) {
-                    // Until the ride detail screen arrives, a ride opens as its saved summary.
-                    SummaryScreen(
+                    RideDetailScreen(
                         ride,
-                        // Only an answered offer reaches here, so there is nothing to answer.
-                        onAnswerSteadyWattsOffer = {},
-                        onDone = viewModel::closeRide,
+                        onBack = viewModel::closeRide,
                         onDelete = viewModel::deleteOpenedRide,
                     )
                 } else if (showHistory && state == RideHubState.Start) {

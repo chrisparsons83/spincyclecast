@@ -175,7 +175,7 @@ fun SummaryScreen(
 
 /** The offer with its evidence and Accept / Not now, or a one-line confirmation once answered. */
 @Composable
-private fun SteadyWattsOfferCard(offer: SteadyWattsOffer, onAnswer: (SteadyWattsOfferAnswer) -> Unit) {
+internal fun SteadyWattsOfferCard(offer: SteadyWattsOffer, onAnswer: (SteadyWattsOfferAnswer) -> Unit) {
     val raise = offer.toWatts > offer.fromWatts
     when (offer.answer) {
         SteadyWattsOfferAnswer.Accepted -> Text(

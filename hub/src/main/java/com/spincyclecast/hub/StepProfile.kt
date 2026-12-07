@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import com.spincyclecast.hub.workout.WattBand
 import com.spincyclecast.hub.workout.WorkoutStep
@@ -19,18 +20,31 @@ import com.spincyclecast.hub.workout.WorkoutStep
 fun StepProfile(steps: List<WorkoutStep>, nudgedSteadyWatts: Int, modifier: Modifier = Modifier) {
     val total = steps.lastOrNull()?.endSecond ?: return
     val tallest = steps.maxOf { it.watts.middle }
-    Canvas(modifier) {
-        val gap = if (steps.size > 1) 1f else 0f
-        for (step in steps) {
-            val left = size.width * step.startSecond / total
-            val width = size.width * step.lengthSeconds / total
-            val height = size.height * (step.watts.middle / tallest).toFloat()
-            drawRect(
-                color = intensityColor(step.watts.middle / nudgedSteadyWatts),
-                topLeft = Offset(left, size.height - height),
-                size = Size((width - gap).coerceAtLeast(1f), height),
-            )
-        }
+    Canvas(modifier) { drawStepBlocks(steps, nudgedSteadyWatts, total, tallest) }
+}
+
+/**
+ * [steps] as blocks across the width of a ride [totalSeconds] long, each as
+ * tall as its target against [topWatts] at the top, coloured as [StepProfile] is.
+ */
+fun DrawScope.drawStepBlocks(
+    steps: List<WorkoutStep>,
+    nudgedSteadyWatts: Int,
+    totalSeconds: Int,
+    topWatts: Double,
+    alpha: Float = 1f,
+) {
+    val gap = if (steps.size > 1) 1f else 0f
+    for (step in steps) {
+        val left = size.width * step.startSecond / totalSeconds
+        val width = size.width * step.lengthSeconds / totalSeconds
+        val height = size.height * (step.watts.middle / topWatts).toFloat()
+        drawRect(
+            color = intensityColor(step.watts.middle / nudgedSteadyWatts),
+            topLeft = Offset(left, size.height - height),
+            size = Size((width - gap).coerceAtLeast(1f), height),
+            alpha = alpha,
+        )
     }
 }
 

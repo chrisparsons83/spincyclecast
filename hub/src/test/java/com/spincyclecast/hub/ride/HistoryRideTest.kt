@@ -111,15 +111,14 @@ class HistoryRideTest {
         assertEquals(listOf(FitnessPoint(thursday, 130.0)), history.fitness.wattsAtTargetHr)
         assertEquals(listOf(SteadyWattsStep(thursday, 125, accepted = false)), history.fitness.steadyWatts)
 
-        val opened = assertNotNull(rider.rideHub.savedRide(enduranceId))
-        assertEquals(WorkoutFamily.Endurance, opened.workoutFamily)
+        val opened = assertNotNull(rider.rideHub.rideDetail(enduranceId))
+        assertEquals(WorkoutFamily.Endurance, opened.family)
         assertEquals(30 * 60, opened.summary.secondsRidden)
-        assertEquals(false, opened.offersDiscard)
         assertIs<RideHubState.Start>(rider.rideHub.state.value, "opening a ride from History leaves the Ride Hub at the start")
 
         rider.rideHub.deleteSavedRide(freeRideId)
 
-        assertNull(rider.rideHub.savedRide(freeRideId))
+        assertNull(rider.rideHub.rideDetail(freeRideId))
         assertEquals(listOf(enduranceId), rider.rideHub.history().rides.map { it.rideId })
     }
 }

@@ -156,7 +156,7 @@ class SteadyWattsOfferRideTest {
             assertEquals(135, change.newWatts)
             assertEquals(SteadyWattsChangeReason.AcceptedSuggestion, change.reason)
             leave(rider)
-            assertEquals(accepted, rider.rideHub.savedRide(sixth.rideId)?.steadyWattsOffer, "History shows the answer")
+            assertEquals(accepted, rider.rideHub.rideDetail(sixth.rideId)?.steadyWattsOffer, "History shows the answer")
 
             val seventh = ride(rider, steady(30.minutes, 133))
             assertNull(seventh.steadyWattsOffer, "the evidence now matches Steady Watts")
@@ -200,7 +200,7 @@ class SteadyWattsOfferRideTest {
             assertEquals(SteadyWattsOfferReason.GapCut, unanswered.steadyWattsOffer?.reason)
             leave(rider)
 
-            val opened = rider.rideHub.savedRide(unanswered.rideId)
+            val opened = rider.rideHub.rideDetail(unanswered.rideId)
             assertEquals(unanswered.rideId, opened?.rideId)
             assertNull(opened?.steadyWattsOffer)
         }
