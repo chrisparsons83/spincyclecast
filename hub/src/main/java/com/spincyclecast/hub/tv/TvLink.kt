@@ -270,12 +270,15 @@ class TvLink(
 
     /** Tells the TV Companion the ride is over, so it hides the overlay, and closes the link. */
     private suspend fun endRide(session: LinkSession) = withContext(NonCancellable) {
+        // The TV Companion closes the link once it has the ride end. Closing this end first can tear the
+        // connection down before the ride end is written, so a TV that never answers is closed on only after END_TIMEOUT.
         withTimeoutOrNull(END_TIMEOUT) {
             runCatching {
                 session.send(HubMessage.RideEnded)
-                session.close()
+                session.awaitClosed()
             }
         }
+        runCatching { session.close() }
     }
 
     private companion object {

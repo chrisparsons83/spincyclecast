@@ -43,6 +43,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
@@ -663,8 +664,10 @@ class TvLinkRideTest {
         withTimeout(WAIT) { watchProgress.all().first { all -> all.any { it.videoId == videoId && condition(it) } } }
     }
 
+    /** Waits for what the TV Companion received to meet [condition]; on timeout, fails with what it did receive. */
     private suspend fun await(timeout: Duration = WAIT, condition: (List<HubMessage>) -> Boolean) {
-        withTimeout(timeout) { received.first(condition) }
+        withTimeoutOrNull(timeout) { received.first(condition) }
+            ?: throw AssertionError("Timed out after $timeout; the TV Companion received: ${received.value}")
     }
 }
 

@@ -5,6 +5,8 @@ Navigation for agents working in this repo.
 - Check: `./check` runs `spotlessCheck test lint assembleDebug`; it picks the
   JDK and Android SDK and creates the gitignored `local.properties` a fresh
   worktree lacks. `./check spotlessApply` fixes formatting and import order.
+  A test that fails on CI only: `scripts/repeat-test <module> <filter>`
+  reruns it pinned to one CPU.
 - Domain terms: `GLOSSARY.md` — use them exactly.
 - Trade-offs: `docs/adr/`.
 - Research: one `research/*` branch per topic (device quirks, captured

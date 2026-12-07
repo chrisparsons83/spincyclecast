@@ -16,6 +16,12 @@ Read during review. Seams, test shape and assertion rules are in the V1 spec's
   the failing test is the victim, not the cause. The leaker's stack is the
   `Exception in thread` line in `**/build/test-results/**/*.xml`, which `./check`
   and CI fail on.
+- A test that times out on CI only shows that some limit gave up first: the
+  test's wait, or a limit in the code under test. A change that raises a
+  test's wait says which limit gave up and how that was found
+  (`scripts/repeat-test` reproduces CI's starved CPU); otherwise it hides the
+  bug, as raising `TvLinkRideTest`'s wait from 5 s to 15 s did while the link
+  was losing the ride end.
 
 ## Decisions
 

@@ -23,7 +23,9 @@ import java.util.concurrent.atomic.AtomicReference
  * a time talks to. A new connection replaces the one before it, and there is
  * no auth. It answers each Ride Hub's Hello with its own protocol version and
  * hands [onMessage] everything a Ride Hub on the same version sends after it,
- * one message at a time and in order. [send] answers that Ride Hub.
+ * one message at a time and in order. [send] answers that Ride Hub. It closes
+ * the link once it has the ride end: the Ride Hub waits for that close rather
+ * than closing first, since closing its end can drop what it last sent.
  */
 class LinkServer(
     private val onMessage: suspend (HubMessage) -> Unit,
@@ -84,7 +86,13 @@ class LinkServer(
                         if (sameVersion) answering.set(session)
                     }
                     // A Ride Hub on another version may mean something else by the same words.
-                    sameVersion -> delivering.withLock { onMessage(message) }
+                    sameVersion -> {
+                        delivering.withLock { onMessage(message) }
+                        if (message == HubMessage.RideEnded) {
+                            session.close(CloseReason(CloseReason.Codes.NORMAL, "Ride ended"))
+                            break
+                        }
+                    }
                 }
             }
         } finally {
