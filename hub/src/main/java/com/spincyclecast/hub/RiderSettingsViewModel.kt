@@ -3,6 +3,7 @@ package com.spincyclecast.hub
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spincyclecast.hub.settings.DefaultLengths
+import com.spincyclecast.hub.settings.FallbackChannel
 import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.settings.RememberedBike
 import com.spincyclecast.hub.settings.RememberedStrap
@@ -40,6 +41,14 @@ class RiderSettingsViewModel(
 
     val defaultLengths: StateFlow<DefaultLengths> =
         settings.defaultLengths.stateIn(viewModelScope, SharingStarted.Eagerly, DefaultLengths())
+
+    /** The channel whose live stream ends every Ride Queue; null when none is chosen. */
+    val fallbackChannel: StateFlow<FallbackChannel?> =
+        settings.fallbackChannel.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setFallbackChannel(channel: FallbackChannel?) {
+        viewModelScope.launch { settings.setFallbackChannel(channel) }
+    }
 
     /** The side the Telemetry Overlay starts each ride on: the last side used. */
     val lastOverlaySide: StateFlow<OverlaySide> =

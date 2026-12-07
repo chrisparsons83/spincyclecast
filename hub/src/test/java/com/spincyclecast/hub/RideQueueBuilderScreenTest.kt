@@ -6,12 +6,15 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spincyclecast.hub.settings.FallbackChannel
+import com.spincyclecast.hub.youtube.Broadcast
 import com.spincyclecast.hub.youtube.FakeYouTubeGateway
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -37,14 +40,22 @@ class RideQueueBuilderScreenTest {
 
     private fun daysAgo(days: Long): Instant = now - Duration.ofDays(days)
 
-    private fun showBuilder(gateway: FakeYouTubeGateway = this.gateway): RideQueueViewModel {
-        val viewModel = RideQueueViewModel(gateway, Clock.fixed(now, ZoneOffset.UTC), region = "US")
+    private fun showBuilder(
+        gateway: FakeYouTubeGateway = this.gateway,
+        fallbackChannel: FallbackChannel? = null,
+    ): RideQueueViewModel {
+        val viewModel = RideQueueViewModel(gateway, Clock.fixed(now, ZoneOffset.UTC), region = "US", fallbackChannel = { fallbackChannel })
         viewModel.refreshFeed()
+        viewModel.refreshFallback()
         compose.setContent {
             val sources by viewModel.sources.collectAsStateWithLifecycle()
             val queue by viewModel.queue.collectAsStateWithLifecycle()
+            val notice by viewModel.fallbackNotice.collectAsStateWithLifecycle()
             MaterialTheme {
-                RideQueueBuilderScreen(sources, queue, rideLengthSeconds = 45 * 60, actions = viewModel, onSignIn = {}, onDone = {})
+                RideQueueBuilderScreen(
+                    sources, queue, rideLengthSeconds = 45 * 60, actions = viewModel, onSignIn = {}, onDone = {},
+                    fallbackNotice = notice,
+                )
             }
         }
         return viewModel
@@ -58,6 +69,10 @@ class RideQueueBuilderScreenTest {
         scrollTo(text)
         compose.onNodeWithText(text, substring = true).performClick()
     }
+
+    /** Whether [text] is on screen now, outside the scrolling list too. */
+    private fun shown(text: String): Boolean =
+        compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
     /** Whether the builder lists [text] anywhere, scrolling to find it. */
     private fun listed(text: String): Boolean = runCatching { scrollTo(text) }.isSuccess
@@ -138,5 +153,38 @@ class RideQueueBuilderScreenTest {
         tap("More results")
         assertEquals(true, listed("Endgame study 3"))
         assertEquals(98, small.searchesLeftToday)
+    }
+
+    @Test
+    fun `the Fallback Channel's live stream ends the queue, hatched and removable, and nothing is short while it is there`() {
+        val news = gateway.addChannel("news", "BBC News", subscribed = false)
+        gateway.upload(news, "news-live", daysAgo(0), durationSeconds = 0, title = "BBC News Live", broadcast = Broadcast.Live)
+        gateway.upload(chess, "short-one", daysAgo(1), durationSeconds = 10 * 60, title = "Ten minute tactics")
+        val viewModel = showBuilder(fallbackChannel = FallbackChannel("news", "BBC News"))
+        tap("Add")
+
+        assertEquals(listOf("short-one", "news-live"), viewModel.queue.value.map { it.videoId })
+        assertEquals(true, listed("BBC News · Live · Fallback Channel"))
+        assertEquals(false, shown("shorter than the ride"))
+
+        viewModel.remove("news-live") // what swiping its row away does
+        compose.waitForIdle()
+        assertEquals(listOf("short-one"), viewModel.queue.value.map { it.videoId })
+        assertEquals(true, shown("shorter than the ride"))
+    }
+
+    @Test
+    fun `a Fallback Channel that isn't live says so, and a video queued after a live stream is warned about`() {
+        gateway.addChannel("news", "BBC News", subscribed = false)
+        gateway.upload(chess, "race", daysAgo(1), durationSeconds = 0, title = "Live biathlon race", broadcast = Broadcast.Live)
+        gateway.upload(chess, "after", daysAgo(2), durationSeconds = 10 * 60, title = "Ten minute tactics")
+        showBuilder(fallbackChannel = FallbackChannel("news", "BBC News"))
+
+        assertEquals(true, shown("BBC News isn't live right now"))
+        scrollTo("Add")
+        compose.onAllNodesWithText("Add")[0].performClick() // the newest: the live race
+        assertEquals(false, shown("won't play unless the stream ends"))
+        tap("Add") // the only one left, now queued after it
+        assertEquals(true, shown("won't play unless the stream ends: Ten minute tactics"))
     }
 }

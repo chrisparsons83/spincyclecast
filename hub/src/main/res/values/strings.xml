@@ -200,6 +200,17 @@
     <string name="add_or_change_videos">Add or change videos</string>
     <string name="queue_empty">No videos queued yet.</string>
     <string name="queue_short">The queue is %1$s shorter than the ride; the TV will stop before you do.</string>
+    <string name="queue_after_live">Queued after a live stream, so it won\'t play unless the stream ends: %1$s</string>
+    <string name="live">Live</string>
+    <string name="fallback_channel">Fallback Channel</string>
+    <string name="fallback_channel_explained">Its live stream ends every ride\'s queue, so the TV keeps playing if your videos run out.</string>
+    <string name="no_fallback_channel">None chosen</string>
+    <string name="fallback_channel_needs_subscriptions">Sign in to YouTube to choose from the channels you subscribe to.</string>
+    <string name="choose">Choose</string>
+    <string name="chosen">Chosen</string>
+    <string name="clear">Clear</string>
+    <string name="fallback_not_live">%1$s isn\'t live right now, so no Fallback Channel ends this queue.</string>
+    <string name="fallback_lookup_failed">Couldn\'t check whether %1$s is live, so no Fallback Channel ends this queue.</string>
     <string name="queued_of_ride">%1$s queued of a %2$s ride</string>
     <string name="queued_free_ride">%1$s queued</string>
     <string name="queued_count">Queued (%1$d)</string>

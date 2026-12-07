@@ -32,11 +32,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -97,7 +98,8 @@ class TvLinkRideTest {
 
     @AfterTest
     fun stop() {
-        scope.cancel()
+        // Joined, not just cancelled: a ride's end write still running when the database closes throws on a worker thread and fails whichever test runs next.
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
         servers.forEach(LinkServer::stop)
         database.close()
     }
@@ -127,10 +129,10 @@ class TvLinkRideTest {
 
         rideHub.startRide(RidePlan.FreeRide, scope, queue = listOf(opening))
         await { messages -> messages.any { it.opens() == "PLride1" } }
-        withTimeout(5.seconds) { link.playlistStatus.first { it == PlaylistStatus.Opened } }
+        withTimeout(WAIT) { link.playlistStatus.first { it == PlaylistStatus.Opened } }
         rideHub.endRide()
 
-        withTimeout(5.seconds) { link.playlistStatus.first { it == null } }
+        withTimeout(WAIT) { link.playlistStatus.first { it == null } }
     }
 
     @Test
@@ -156,7 +158,7 @@ class TvLinkRideTest {
 
         rideHub.startRide(RidePlan.FreeRide, scope, queue = listOf(opening))
         val riding = assertIs<RideHubState.Riding>(rideHub.state.value)
-        withTimeout(5.seconds) { riding.playlist.first { it is RidePlaylist.Ready } }
+        withTimeout(WAIT) { riding.playlist.first { it is RidePlaylist.Ready } }
         found.value = tvCompanion()
 
         await { messages -> (messages.firstOrNull() as? HubMessage.StateSync)?.playlistId == "PLride1" }
@@ -170,7 +172,7 @@ class TvLinkRideTest {
 
         rideHub.startRide(RidePlan.FreeRide, scope)
         val ride = assertIs<RideHubState.Riding>(rideHub.state.value).ride
-        withTimeout(5.seconds) { ride.recorder.secondsRidden.first { it >= 1 } }
+        withTimeout(WAIT) { ride.recorder.secondsRidden.first { it >= 1 } }
 
         assertEquals(TvStatus.NotFound, link.status.value)
         rideHub.endRide()
@@ -183,9 +185,9 @@ class TvLinkRideTest {
         scope.launch { link.follow(rideHub.state) }
 
         rideHub.startRide(RidePlan.FreeRide, scope)
-        withTimeout(5.seconds) { link.status.first { it == TvStatus.UpdateNeeded } }
+        withTimeout(WAIT) { link.status.first { it == TvStatus.UpdateNeeded } }
         val ride = assertIs<RideHubState.Riding>(rideHub.state.value).ride
-        withTimeout(5.seconds) { ride.recorder.secondsRidden.first { it >= 2 } }
+        withTimeout(WAIT) { ride.recorder.secondsRidden.first { it >= 2 } }
 
         assertEquals(emptyList(), received.value)
         rideHub.endRide()
@@ -236,7 +238,7 @@ class TvLinkRideTest {
         link.toggleOverlay()
         awaitOverlay(link, TvOverlay(OverlaySide.Top, visible = false))
         rideHub.endRide()
-        withTimeout(5.seconds) { rideHub.state.first { it is RideHubState.Ended } }
+        withTimeout(WAIT) { rideHub.state.first { it is RideHubState.Ended } }
         rideHub.done()
         received.value = emptyList()
 
@@ -320,7 +322,7 @@ class TvLinkRideTest {
         scope.launch { link.follow(rideHub.state) }
         rideHub.startRide(RidePlan.FreeRide, scope)
         val ride = assertIs<RideHubState.Riding>(rideHub.state.value).ride
-        withTimeout(5.seconds) { ride.recorder.secondsRidden.first { it >= 2 } }
+        withTimeout(WAIT) { ride.recorder.secondsRidden.first { it >= 2 } }
         assertEquals(TvStatus.NotFound, link.status.value)
         assertEquals(emptyList(), received.value)
 
@@ -344,7 +346,7 @@ class TvLinkRideTest {
 
         rideHub.startRide(RidePlan.FreeRide, scope)
 
-        withTimeout(5.seconds) { while (attempts.size < 4) delay(20.milliseconds) }
+        withTimeout(WAIT) { while (attempts.size < 4) delay(20.milliseconds) }
         assertEquals(listOf(0, 1, 2, 3), attempts.take(4))
         rideHub.endRide()
     }
@@ -361,14 +363,14 @@ class TvLinkRideTest {
         rideHub.startRide(RidePlan.FreeRide, scope)
         await { it.firstOrNull() is HubMessage.StateSync }
         dropTv(tv)
-        withTimeout(5.seconds) { while (attempts.size < 2) delay(20.milliseconds) }
+        withTimeout(WAIT) { while (attempts.size < 2) delay(20.milliseconds) }
         tvCompanion(port = tv.port)
         await { it.firstOrNull() is HubMessage.StateSync }
         val before = attempts.size
 
         dropTv(tv)
 
-        withTimeout(5.seconds) { while (attempts.size <= before) delay(20.milliseconds) }
+        withTimeout(WAIT) { while (attempts.size <= before) delay(20.milliseconds) }
         val seen = attempts.toList()
         assertEquals(seen.sorted().distinct(), seen, "each retry backs off further, even after a link was made: $seen")
         rideHub.endRide()
@@ -381,7 +383,7 @@ class TvLinkRideTest {
         scope.launch { link.follow(rideHub.state) }
         rideHub.startRide(RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = 0, shape = null), scope)
         val ride = assertIs<RideHubState.Riding>(rideHub.state.value).ride
-        withTimeout(5.seconds) { ride.recorder.secondsRidden.first { it >= 2 } }
+        withTimeout(WAIT) { ride.recorder.secondsRidden.first { it >= 2 } }
         link.dock(OverlaySide.Left)
 
         found.value = tvCompanion()
@@ -407,7 +409,7 @@ class TvLinkRideTest {
 
         rideHub.startRide(RidePlan.FreeRide, scope)
 
-        await(timeout = 15.seconds) { messages -> messages.any { it is HubMessage.OverlayFrame && it.bikeLost } }
+        await(timeout = WAIT) { messages -> messages.any { it is HubMessage.OverlayFrame && it.bikeLost } }
         val lost = received.value.filterIsInstance<HubMessage.OverlayFrame>().first { it.bikeLost }
         assertEquals(null, lost.watts)
         assertEquals(null, lost.knob)
@@ -429,7 +431,7 @@ class TvLinkRideTest {
 
         rideHub.startRide(RidePlan.FreeRide, scope)
 
-        await(timeout = 15.seconds) { messages -> messages.any { it is HubMessage.OverlayFrame && it.heartRateLost } }
+        await(timeout = WAIT) { messages -> messages.any { it is HubMessage.OverlayFrame && it.heartRateLost } }
         val lost = received.value.filterIsInstance<HubMessage.OverlayFrame>().first { it.heartRateLost }
         assertEquals(null, lost.heartRateBpm)
         assertEquals(false, lost.bikeLost)
@@ -464,11 +466,11 @@ class TvLinkRideTest {
 
     /** Waits for the TV Companion to have the ride and say what it shows. */
     private suspend fun awaitTvStatus(link: TvLink) {
-        withTimeout(5.seconds) { link.playlistStatus.first { it != null } }
+        withTimeout(WAIT) { link.playlistStatus.first { it != null } }
     }
 
     private suspend fun awaitOverlay(link: TvLink, expected: TvOverlay) {
-        withTimeout(5.seconds) { link.overlay.first { it == expected } }
+        withTimeout(WAIT) { link.overlay.first { it == expected } }
     }
 
     /**
@@ -522,7 +524,10 @@ class TvLinkRideTest {
         else -> null
     }
 
-    private suspend fun await(timeout: Duration = 5.seconds, condition: (List<HubMessage>) -> Boolean) {
+    private suspend fun await(timeout: Duration = WAIT, condition: (List<HubMessage>) -> Boolean) {
         withTimeout(timeout) { received.first(condition) }
     }
 }
+
+/** How long a test waits on the real link or ride; generous so a loaded CI runner passes, as a pass never waits it out. */
+private val WAIT = 15.seconds

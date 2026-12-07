@@ -204,6 +204,37 @@ class HttpYouTubeGatewayTest {
     }
 
     @Test
+    fun `a channel's live stream is one live-event search of the channel, then its details, and none live is null`() = runTest(dispatcher) {
+        val gateway = gateway { url ->
+            when {
+                "/search?" in url && "UCnews" in url -> ok("""{"items":[{"id":{"kind":"youtube#video","videoId":"live1"}}]}""")
+                "/search?" in url -> ok("""{"items":[]}""")
+                "/videos?" in url -> ok(
+                    """{"items":[{"id":"live1","snippet":{"title":"News Live","channelId":"UCnews","channelTitle":"BBC News",
+                          "publishedAt":"2026-12-05T09:00:00Z","liveBroadcastContent":"live"},"contentDetails":{"duration":"P0D"}}]}""",
+                )
+                else -> error(url)
+            }
+        }
+
+        val stream = gateway.liveStream("UCnews")
+
+        assertEquals("live1", stream?.id)
+        assertEquals(Broadcast.Live, stream?.broadcast)
+        val search = requested.single { "/search?" in it }
+        assertTrue("type=video" in search && "eventType=live" in search && "channelId=UCnews" in search, search)
+        assertEquals(null, gateway.liveStream("UCquiet"))
+        assertEquals(1, requested.count { "UCquiet" in it }, "nothing live asks for no details")
+    }
+
+    @Test
+    fun `a live stream search past the day's allowance is told apart too`() = runTest(dispatcher) {
+        val gateway = gateway { YouTubeResponse(403, """{"error":{"code":403,"errors":[{"reason":"quotaExceeded"}]}}""") }
+
+        assertFailsWith<SearchLimitReached> { gateway.liveStream("UCnews") }
+    }
+
+    @Test
     fun `search's used-up allowance is told apart from other refusals`() = runTest(dispatcher) {
         val quotaExceeded = YouTubeResponse(403, """{"error":{"code":403,"errors":[{"reason":"quotaExceeded"}]}}""")
         val gateway = gateway { quotaExceeded }

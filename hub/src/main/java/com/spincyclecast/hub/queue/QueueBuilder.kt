@@ -1,5 +1,6 @@
 package com.spincyclecast.hub.queue
 
+import com.spincyclecast.hub.settings.FallbackChannel
 import com.spincyclecast.hub.youtube.Broadcast
 import com.spincyclecast.hub.youtube.Channel
 import com.spincyclecast.hub.youtube.Playlist
@@ -9,6 +10,7 @@ import com.spincyclecast.hub.youtube.VideoDetails
 import com.spincyclecast.hub.youtube.YouTubeGateway
 import com.spincyclecast.hub.youtube.YouTubeSignInNeeded
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +31,8 @@ class QueueBuilder(
     /** The rider's country, by ISO 3166-1 alpha-2 code, for region-blocked videos; null when unknown. */
     private val region: String?,
     private val scope: CoroutineScope,
+    /** The rider's Fallback Channel as settings hold it now; null when they have chosen none. */
+    private val fallbackChannel: suspend () -> FallbackChannel? = { null },
 ) {
     private val _feed = MutableStateFlow(Feed())
     val feed: StateFlow<Feed> = _feed.asStateFlow()
@@ -43,23 +47,82 @@ class QueueBuilder(
     /** The Ride Queue for the next ride, in play order; every ride starts with it empty. */
     val queue: StateFlow<List<QueuedVideo>> = _queue.asStateFlow()
 
-    /** Queues [video] at the end; a video already queued stays where it is. */
+    private val _fallbackNotice = MutableStateFlow<FallbackNotice?>(null)
+
+    /** Why the Fallback Channel isn't ending the queue though the rider chose one, or null. */
+    val fallbackNotice: StateFlow<FallbackNotice?> = _fallbackNotice.asStateFlow()
+
+    /** Whether the rider took the Fallback Channel out of this ride's queue. */
+    private var fallbackRemoved = false
+
+    private var fallbackLookup: Job? = null
+
+    /**
+     * Queues [video] before the Fallback Channel's stream, which always ends
+     * the queue; a video already queued stays where it is.
+     */
     fun add(video: Video) = _queue.update { queue ->
-        if (queue.any { it.videoId == video.videoId }) queue else queue + video.toQueuedVideo()
+        if (queue.any { it.videoId == video.videoId }) {
+            queue
+        } else {
+            val ridersEnd = queue.indexOfFirst { it.fallbackChannel }.takeIf { it >= 0 } ?: queue.size
+            queue.toMutableList().apply { add(ridersEnd, video.toQueuedVideo()) }
+        }
     }
 
-    /** Takes the video [videoId] out of the queue. */
-    fun remove(videoId: String) = _queue.update { queue -> queue.filterNot { it.videoId == videoId } }
+    /**
+     * Takes the video [videoId] out of the queue; taking out the Fallback
+     * Channel's stream does so for this ride only.
+     */
+    fun remove(videoId: String) {
+        if (_queue.value.any { it.videoId == videoId && it.fallbackChannel }) fallbackRemoved = true
+        _queue.update { queue -> queue.filterNot { it.videoId == videoId } }
+    }
 
-    /** Moves the queued video at [from] to [to], as dragging it does. */
+    /** Moves the queued video at [from] to [to], as dragging it does; the Fallback Channel's stream stays last. */
     fun move(from: Int, to: Int) = _queue.update { queue ->
         if (from !in queue.indices || to !in queue.indices) return@update queue
+        if (queue[from].fallbackChannel || queue[to].fallbackChannel) return@update queue
         queue.toMutableList().apply { add(to, removeAt(from)) }
     }
 
     /** Empties the queue once a ride has started with it, so the next ride starts with an empty one. */
     fun clear() {
+        fallbackLookup?.cancel()
+        fallbackRemoved = false
+        _fallbackNotice.value = null
         _queue.value = emptyList()
+    }
+
+    /**
+     * Looks up the Fallback Channel's current live stream and ends the queue
+     * with it, unless the rider took it out of this ride's queue. A channel
+     * that isn't live, or a lookup that fails, leaves a [fallbackNotice] and
+     * the queue as it is.
+     */
+    fun refreshFallback() {
+        fallbackLookup?.cancel()
+        fallbackLookup = scope.launch {
+            _fallbackNotice.value = null
+            _queue.update { queue -> queue.filterNot { it.fallbackChannel } }
+            if (fallbackRemoved) return@launch
+            val channel = fallbackChannel() ?: return@launch
+            val stream = try {
+                gateway.liveStream(channel.id)
+            } catch (failure: Exception) {
+                // Signed out, offline or out of searches all read the same to the rider; anything else is a bug.
+                if (failure !is YouTubeSignInNeeded && failure !is IOException) throw failure
+                _fallbackNotice.value = FallbackNotice.LookupFailed(channel.title)
+                return@launch
+            }
+            if (stream == null || !stream.playableIn(region)) {
+                _fallbackNotice.value = FallbackNotice.NotLive(channel.title)
+                return@launch
+            }
+            _queue.update { queue ->
+                if (queue.any { it.videoId == stream.id }) queue else queue + stream.toVideo().toQueuedVideo().copy(fallbackChannel = true)
+            }
+        }
     }
 
     /**
@@ -221,6 +284,17 @@ data class Feed(
     /** The channels with videos in the feed, by title, for the channel filter. */
     val channels: List<FeedChannel>
         get() = videos.map { FeedChannel(it.channelId, it.channelTitle) }.distinct().sortedBy { it.title.lowercase() }
+}
+
+/** Why a Fallback Channel the rider chose isn't ending the queue. */
+sealed interface FallbackNotice {
+    val channelTitle: String
+
+    /** The channel has no live stream right now, so the queue goes without it. */
+    data class NotLive(override val channelTitle: String) : FallbackNotice
+
+    /** YouTube couldn't say: unreachable, signed out, or the day's searches used up. */
+    data class LookupFailed(override val channelTitle: String) : FallbackNotice
 }
 
 /** The rider's own playlists as last fetched, and where their fetch stands. */

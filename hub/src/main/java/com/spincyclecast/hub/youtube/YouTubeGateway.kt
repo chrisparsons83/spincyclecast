@@ -41,6 +41,13 @@ interface YouTubeGateway {
      */
     suspend fun search(query: String, channelId: String? = null, pageToken: String? = null): SearchPage
 
+    /**
+     * The stream [channelId] is live with right now, or null when it isn't:
+     * one search call, so it draws on the day's searches and throws
+     * [SearchLimitReached] past them.
+     */
+    suspend fun liveStream(channelId: String): VideoDetails?
+
     /** Details of each video in [videoIds] the API still knows; any number of ids, fetched 50 at a time. */
     suspend fun videoDetails(videoIds: List<String>): List<VideoDetails>
 

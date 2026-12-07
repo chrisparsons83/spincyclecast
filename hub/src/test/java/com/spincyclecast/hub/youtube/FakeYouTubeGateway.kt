@@ -132,6 +132,16 @@ class FakeYouTubeGateway(private val pageSize: Int = 50) : YouTubeGateway {
         return SearchPage(all.drop(start).take(pageSize).map { it.id }, next)
     }
 
+    /** The channel's latest upload that is live; costs one search, as the real lookup does. */
+    override suspend fun liveStream(channelId: String): VideoDetails? {
+        check()
+        if (searchesLeftToday <= 0) throw SearchLimitReached()
+        searchesLeftToday--
+        return uploads.values.flatten()
+            .filter { it.channelId == channelId && it.broadcast == Broadcast.Live && it.id !in deleted }
+            .maxByOrNull { it.publishedAt }
+    }
+
     override suspend fun videoDetails(videoIds: List<String>): List<VideoDetails> {
         check()
         val byId = uploads.values.flatten().associateBy { it.id }

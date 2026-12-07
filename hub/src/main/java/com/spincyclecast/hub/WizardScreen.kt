@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.spincyclecast.hub.queue.CoverageMeter
+import com.spincyclecast.hub.queue.FallbackNotice
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.DefaultLengths
@@ -101,6 +102,8 @@ fun WizardScreen(
     /** Whether the one-time bike setup (Auto Connect HR off) is done; it is asked for on the real source until it is. */
     bikeSetupDone: Boolean = true,
     onBikeSetupDone: () -> Unit = {},
+    /** Why the Fallback Channel isn't ending the queue, if the rider chose one; null otherwise. */
+    fallbackNotice: FallbackNotice? = null,
 ) {
     ScreenOrientation(Orientation.Portrait)
     // Null is Free Ride; the family picked in History, else the Weekly Plan's, starts selected.
@@ -129,6 +132,7 @@ fun WizardScreen(
             step == WizardStep.Videos -> VideosStep(
                 title = if (chosen == null) stringResource(R.string.free_ride) else workoutName(chosen, shape),
                 queue = queue,
+                fallbackNotice = fallbackNotice,
                 rideLengthSeconds = rideLengthSeconds,
                 overlaySide = overlaySide,
                 bike = bike,
@@ -530,6 +534,7 @@ private fun LengthAndNudgeStep(
 private fun VideosStep(
     title: String,
     queue: List<QueuedVideo>,
+    fallbackNotice: FallbackNotice?,
     rideLengthSeconds: Int?,
     overlaySide: OverlaySide,
     bike: BikeStatus?,
@@ -552,13 +557,7 @@ private fun VideosStep(
             TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
         }
         CoverageMeterView(meter)
-        if (meter.shortBySeconds > 0) {
-            Text(
-                stringResource(R.string.queue_short, formatDuration(meter.shortBySeconds)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
+        QueueNotices(meter, fallbackNotice)
         if (queue.isEmpty()) {
             Text(
                 stringResource(R.string.queue_empty),
@@ -569,7 +568,10 @@ private fun VideosStep(
         for ((index, video) in queue.withIndex()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${index + 1}", Modifier.width(32.dp), style = MaterialTheme.typography.bodyLarge)
-                VideoText(video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f))
+                VideoText(
+                    video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
+                    live = video.live, fallbackChannel = video.fallbackChannel,
+                )
             }
         }
         OutlinedButton(onClick = onChangeVideos, modifier = Modifier.fillMaxWidth().height(56.dp)) {

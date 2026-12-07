@@ -3,6 +3,7 @@ package com.spincyclecast.hub
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.spincyclecast.hub.settings.DefaultLengths
+import com.spincyclecast.hub.settings.FallbackChannel
 import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.settings.MemoryRiderSettings
 import com.spincyclecast.hub.settings.RememberedBike
@@ -106,6 +107,26 @@ class RiderSettingsViewModelTest {
             assertNull(settings.rememberedStrap.value)
             assertNull(viewModel.rememberedStrap.value)
             assertEquals(RememberedBike("C4:7F:51:00:12:34", "ICSE"), settings.rememberedBike.value)
+        }
+    }
+
+    @Test
+    fun `the rider chooses one Fallback Channel in settings and can clear it`() {
+        Dispatchers.setMain(dispatcher)
+        runTest(dispatcher) {
+            val settings = MemoryRiderSettings()
+            val viewModel = RiderSettingsViewModel(MutableStateFlow(null), settings)
+            runCurrent()
+            assertNull(viewModel.fallbackChannel.value)
+
+            viewModel.setFallbackChannel(FallbackChannel("UCbbc", "BBC News"))
+            runCurrent()
+            assertEquals(FallbackChannel("UCbbc", "BBC News"), viewModel.fallbackChannel.value)
+            assertEquals(FallbackChannel("UCbbc", "BBC News"), settings.fallbackChannel.value)
+
+            viewModel.setFallbackChannel(null)
+            runCurrent()
+            assertNull(viewModel.fallbackChannel.value)
         }
     }
 }
