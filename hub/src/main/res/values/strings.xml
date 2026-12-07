@@ -126,6 +126,7 @@
     <string name="cadence">RPM</string>
     <string name="knob">Knob</string>
     <string name="elapsed">Elapsed</string>
+    <string name="left">Left</string>
     <string name="pause">Pause</string>
     <string name="resume">Resume</string>
     <string name="paused">PAUSED</string>
@@ -304,6 +305,7 @@
     <string name="bike_searching">Looking for your bike (ICSE)… pedal to wake it.</string>
     <string name="bike_connecting">Connecting to the bike… pedal to wake it.</string>
     <string name="bike_connected">Bike connected</string>
+    <string name="bike_not_connected">Bike not connected</string>
     <string name="bike_permission_needed">The Ride Hub needs the Nearby devices permission to find and read the bike.</string>
     <string name="allow_bluetooth">Allow Bluetooth</string>
     <string name="bike_bluetooth_off">Turn on Bluetooth to connect to the bike.</string>
@@ -329,6 +331,7 @@
     <string name="strap_searching">Looking for your HR Strap… put it on and wet the electrodes. It\'s optional.</string>
     <string name="strap_connecting">Connecting to your HR Strap…</string>
     <string name="strap_connected">HR Strap connected</string>
+    <string name="strap_not_connected">HR Strap not connected</string>
     <string name="strap_connected_battery">HR Strap connected · %1$d%%</string>
     <string name="strap_unavailable">No HR Strap: HR shows — and is recorded empty</string>
     <string name="strap_remembered">HR Strap: %1$s (%2$s)</string>

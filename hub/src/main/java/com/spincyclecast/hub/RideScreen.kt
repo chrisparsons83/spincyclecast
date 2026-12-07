@@ -80,6 +80,7 @@ fun RideScreen(
     val cue by ride.cue.collectAsStateWithLifecycle()
     RideScreen(
         numbers, secondsRidden, paused, signal, ride.steps, cue, tvStatus, onPause, onResume, onEndRide, modifier,
+        plannedLengthSeconds = ride.plannedLengthSeconds,
         tvPlaylistStatus = tvPlaylistStatus,
         playlist = playlist,
         overlay = overlay,
@@ -92,11 +93,12 @@ fun RideScreen(
 /**
  * Large controls with the live numbers kept to one compact row, since the
  * rider watches the TV. Pause / Resume is the largest button, with a PAUSED chip
- * while paused. A full-width bar warns when the bike or HR Strap is Signal Lost, and
- * that device's numbers show no value with a small red mark. A Workout adds a
- * one-line step readout with its knob hint, time in band and one cue. A chip
- * says whether the ride is reaching the TV Companion and playing the Ride
- * Queue there, and a line says what became of the queue on its way to YouTube.
+ * while paused. The row also shows the time left, and chips say which of the
+ * bike, HR Strap and TV Companion are up. A full-width bar warns when the bike
+ * or HR Strap is Signal Lost, and that device's numbers show no value with a
+ * small red mark. A Workout adds a one-line step readout with its knob hint,
+ * time in band and one cue. The TV chip also says whether it is playing the
+ * Ride Queue, and a line says what became of the queue on its way to YouTube.
  * The overlay pad's arrows dock the Telemetry Overlay to their side and its
  * centre shows or hides it, greyed out while the TV lacks the overlay
  * permission. Skip video moves the TV on to the next video while it plays
@@ -115,6 +117,8 @@ fun RideScreen(
     onResume: () -> Unit,
     onEndRide: () -> Unit,
     modifier: Modifier = Modifier,
+    /** How long the ride is meant to last; null for a Free Ride, which has no length. */
+    plannedLengthSeconds: Int? = null,
     /** Whether the TV Companion has the ride's playlist playing; null when it hasn't said. */
     tvPlaylistStatus: PlaylistStatus? = null,
     /** Where writing the Ride Queue to YouTube has got to. */
@@ -138,7 +142,11 @@ fun RideScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { if (steps.isNotEmpty()) StepReadoutLine(cue) }
-                    TvChip(tvStatus, tvPlaylistStatus)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LinkChip(numbers.bike, R.string.bike_connected, R.string.bike_not_connected)
+                        LinkChip(numbers.hrStrap, R.string.strap_connected, R.string.strap_not_connected)
+                        TvChip(tvStatus, tvPlaylistStatus)
+                    }
                 }
                 RideQueueNotice(playlist)
                 if (overlay.permissionMissing) {
@@ -162,6 +170,10 @@ fun RideScreen(
                     )
                     Readout(stringResource(R.string.knob), numbers.resistance?.toString(), lost = signal.bikeLost)
                     Readout(stringResource(R.string.elapsed), formatDuration(secondsRidden))
+                    Readout(
+                        stringResource(R.string.left),
+                        plannedLengthSeconds?.let { formatDuration((it - secondsRidden).coerceAtLeast(0)) },
+                    )
                     if (paused) PausedChip()
                 }
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -316,6 +328,27 @@ private fun RideQueueNotice(playlist: RidePlaylist) {
         lines.forEach { line ->
             Text(line, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
         }
+    }
+}
+
+/** One link's chip, so the rider can see at a glance which of the bike and HR Strap are up. */
+@Composable
+private fun LinkChip(state: ConnectionState, connectedLabel: Int, notConnectedLabel: Int) {
+    val connected = state == ConnectionState.Connected
+    Surface(
+        color = if (connected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if (connected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Text(
+            stringResource(if (connected) connectedLabel else notConnectedLabel),
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
     }
 }
 

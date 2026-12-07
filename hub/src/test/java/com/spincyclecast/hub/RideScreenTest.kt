@@ -16,6 +16,7 @@ import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.RidePlaylist
 import com.spincyclecast.hub.ride.LiveNumbers
 import com.spincyclecast.hub.ride.SignalState
+import com.spincyclecast.hub.telemetry.ConnectionState
 import com.spincyclecast.hub.tv.TvOverlay
 import com.spincyclecast.hub.tv.TvStatus
 import com.spincyclecast.shared.OverlaySide
@@ -150,6 +151,43 @@ class RideScreenTest {
         compose.onNodeWithText("Skip video").assertIsNotEnabled()
     }
 
+    @Test
+    fun `the compact row shows the time left in the ride`() {
+        show(TvStatus.Connected, secondsRidden = 600, plannedLengthSeconds = 1800)
+
+        compose.onNodeWithText("Left").assertIsDisplayed()
+        compose.onNodeWithText("20:00").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a Free Ride has no length, so its time left is blank`() {
+        show(TvStatus.Connected, secondsRidden = 600, plannedLengthSeconds = null)
+
+        compose.onNodeWithText("Left").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the Ride Screen shows which links are up`() {
+        show(
+            TvStatus.Connected,
+            numbers = LiveNumbers(bike = ConnectionState.Connected, hrStrap = ConnectionState.Connected),
+        )
+
+        compose.onNodeWithText("Bike connected").assertIsDisplayed()
+        compose.onNodeWithText("HR Strap connected").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a link that is down shows as not connected`() {
+        show(
+            TvStatus.Connected,
+            numbers = LiveNumbers(bike = ConnectionState.Disconnected, hrStrap = ConnectionState.Disconnected),
+        )
+
+        compose.onNodeWithText("Bike not connected").assertIsDisplayed()
+        compose.onNodeWithText("HR Strap not connected").assertIsDisplayed()
+    }
+
     private fun show(
         tvStatus: TvStatus,
         overlay: TvOverlay,
@@ -162,6 +200,9 @@ class RideScreenTest {
         tvPlaylistStatus: PlaylistStatus? = null,
         playlist: RidePlaylist = RidePlaylist.NoQueue(),
         overlay: () -> TvOverlay = { TvOverlay(OverlaySide.Right, visible = true) },
+        numbers: LiveNumbers = LiveNumbers(),
+        secondsRidden: Int = 0,
+        plannedLengthSeconds: Int? = null,
         onDockOverlay: (OverlaySide) -> Unit = {},
         onToggleOverlay: () -> Unit = {},
         onSkipVideo: () -> Unit = {},
@@ -169,13 +210,14 @@ class RideScreenTest {
         compose.setContent {
             MaterialTheme {
                 RideScreen(
-                    numbers = LiveNumbers(),
-                    secondsRidden = 0,
+                    numbers = numbers,
+                    secondsRidden = secondsRidden,
                     paused = false,
                     signal = SignalState(),
                     steps = emptyList(),
                     cue = null,
                     tvStatus = tvStatus,
+                    plannedLengthSeconds = plannedLengthSeconds,
                     tvPlaylistStatus = tvPlaylistStatus,
                     playlist = playlist,
                     overlay = overlay(),

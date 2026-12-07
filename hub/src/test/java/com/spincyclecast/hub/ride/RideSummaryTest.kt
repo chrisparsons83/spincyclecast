@@ -180,7 +180,22 @@ class RideSummaryTest {
         )
 
         // (395 s × 140 W + 10 s × 150 W + 495 s × 160 W) / 900 s
-        assertEquals(151.111, rideSummary(samples, targetHrBand = band).wattsAtTargetHr!!, 0.001)
+        val summary = rideSummary(samples, targetHrBand = band)
+        assertEquals(151.111, summary.wattsAtTargetHr!!, 0.001)
+        assertEquals(20, summary.estimatedSeconds, "both the 10 s bike gap and the 10 s HR gap are estimated")
+    }
+
+    @Test
+    fun `a short HR gap outside the Watts at Target HR window is not counted as estimated`() {
+        // Minutes 0–10 of the ride are outside the 10–25 min window, so filling
+        // this gap in changes no number in the summary.
+        val samples = ride(
+            1800,
+            watts = { 140 },
+            heartRate = { second -> if (second in 200 until 210) null else 125 },
+        )
+
+        assertEquals(0, rideSummary(samples, targetHrBand = band).estimatedSeconds)
     }
 
     @Test
