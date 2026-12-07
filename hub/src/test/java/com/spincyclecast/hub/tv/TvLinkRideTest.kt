@@ -534,6 +534,25 @@ class TvLinkRideTest {
     }
 
     @Test
+    fun `a ride resumed while the link was down plays the video on once the TV rejoins`() = runBlocking {
+        val tv = tvCompanion()
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+        rideHub.startRide(RidePlan.FreeRide, scope, queue = listOf(opening))
+        awaitTvStatus(link)
+        rideHub.pause()
+        await { HubMessage.PauseVideo in it }
+
+        dropTv(tv)
+        rideHub.resume()
+        tvCompanion(port = tv.port)
+
+        await { HubMessage.ResumeVideo in it }
+        assertTrue(HubMessage.PauseVideo !in received.value, "the rejoined TV isn't paused again: ${received.value}")
+        rideHub.endRide()
+    }
+
+    @Test
     fun `Skip video on the Ride Screen tells the TV Companion to skip to the next video`() = runBlocking {
         val tv = tvCompanion()
         val link = tvLink(TvFinder { flowOf(tv) })

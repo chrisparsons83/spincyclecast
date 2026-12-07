@@ -144,8 +144,12 @@ class TvLink(
             }
     }
 
+    /** Whether the ride's video has been paused, on any link, so a link made after the rider resumes plays it on. */
+    private var videoPausedThisRide = false
+
     /** Places the overlay where the last ride left it, remembers each side it moves to, and sends [ride] to the TV. */
     private suspend fun follow(ride: RideHubState.Riding) = coroutineScope {
+        videoPausedThisRide = false
         placement.value = OverlayPlacement(settings.lastOverlaySide.first(), visible = true)
         launch {
             placement.map { it.side }.distinctUntilChanged().drop(1).collect { settings.setLastOverlaySide(it) }
@@ -236,13 +240,16 @@ class TvLink(
             launch { session.nowPlaying.filterNotNull().collect(_nowPlaying::emit) }
             launch { skips.collect { session.send(HubMessage.SkipVideo) } }
             launch {
-                // The video pauses and resumes with the ride; a TV joining a paused ride pauses at once.
-                var videoPaused = false
+                // The video pauses and resumes with the ride. A TV joining a paused ride pauses at once,
+                // and one rejoining after any pause plays on, in case the ride resumed while the link was down.
+                var sent: Boolean? = null
                 riding.ride.recorder.paused.collect { paused ->
-                    if (paused != videoPaused) {
-                        videoPaused = paused
+                    val joining = sent == null
+                    if (paused != sent && (!joining || paused || videoPausedThisRide)) {
+                        if (paused) videoPausedThisRide = true
                         session.send(if (paused) HubMessage.PauseVideo else HubMessage.ResumeVideo)
                     }
+                    sent = paused
                 }
             }
             launch {

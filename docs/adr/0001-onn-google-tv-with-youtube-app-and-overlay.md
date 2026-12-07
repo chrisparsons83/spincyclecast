@@ -12,7 +12,8 @@ The rider strongly preferred the existing Chromecast (2nd gen), but no ads is a 
 ## Consequences
 
 - The overlay covers part of the video and sits outside YouTube's rules. Accepted for a single-rider, unpublished app; if it breaks, rides continue on the Ride Screen.
-- Our app has little control over playback (it can open a playlist, not watch it play). Accepted because videos never sync to workout intensity, and skipping is low priority.
+- Our app has little control over playback: it opens a playlist, then can only read and drive YouTube's media session. Accepted because videos never sync to workout intensity, and skipping is low priority.
+- Amended 2026-12-06 (issue #47): the TV Companion reads and drives that media session through a notification listener, allowed with a second one-time adb grant (`cmd notification allow_listener`). The session carries title, channel, position and length but no video ID, so Watch Progress is matched by title and channel; it takes play, pause and skip-to-next, which is all the control we have.
 - Building the Ride Queue needs YouTube write permission (playlist creation).
 - The stack must include a second, small Android TV app, and the overlay permission may need a one-time adb grant.
 - Confirmed on the rider's onn. 4K Plus (Android TV 14, 2 GB RAM, 32-bit ARM) on 2026-12-03: Premium plays with no ads; a playlist URL opened from our app's background service starts the first video and plays in order; the overlay ticks at 1 Hz with no late ticks, survives video changes and toggles cleanly; the overlay permission is granted with one adb `appops` command. See [Test the YouTube-app-plus-overlay route on the existing Onn device](https://github.com/chrisparsons83/spincyclecast/issues/15).
