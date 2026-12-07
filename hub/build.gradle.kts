@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -46,6 +47,11 @@ android {
     }
 }
 
+roborazzi {
+    // The README's screenshots: `./check recordRoborazziDebug` records them; nothing compares them.
+    outputDir.set(rootProject.layout.projectDirectory.dir("docs/screenshots/hub"))
+}
+
 room {
     // Exported schemas are the history the migration tests check against.
     schemaDirectory("$projectDir/schemas")
@@ -78,4 +84,5 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.roborazzi)
 }

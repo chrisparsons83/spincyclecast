@@ -7,6 +7,7 @@ Navigation for agents working in this repo.
   worktree lacks. `./check spotlessApply` fixes formatting and import order.
   A test that fails on CI only: `scripts/repeat-test <module> <filter>`
   reruns it pinned to one CPU.
+  `./check recordRoborazziDebug` re-records the README's screenshots.
 - Domain terms: `GLOSSARY.md` — use them exactly.
 - Trade-offs: `docs/adr/`.
 - Research: one `research/*` branch per topic (device quirks, captured
@@ -36,5 +37,5 @@ Navigation for agents working in this repo.
   `YouTubePlayer` (YouTube's TV app and its media session, the only door to
   it, faked in tests), reporting what plays and passing on skip and pause; `CompanionService` is the boot-started foreground
   service that runs it, advertises it over NSD and draws the overlay window.
-  Setup on the Onn: `docs/tv-companion-setup.md`.
+  Setup: `README.md`; checks by hand on the Onn: `docs/tv-companion-checks.md`.
 - Review rules that are easy to miss: `CODING_STANDARDS.md`.
