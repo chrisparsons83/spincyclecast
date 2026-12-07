@@ -141,6 +141,7 @@
     <string name="both_back">Bike and HR Strap back</string>
     <string name="no_hr">no HR</string>
     <string name="end_ride">End ride</string>
+    <string name="skip_video">Skip video</string>
     <string name="end_ride_question">End the ride?</string>
     <string name="keep_riding">Keep riding</string>
     <string name="end">End</string>
@@ -202,6 +203,8 @@
     <string name="queue_short">The queue is %1$s shorter than the ride; the TV will stop before you do.</string>
     <string name="queue_after_live">Queued after a live stream, so it won\'t play unless the stream ends: %1$s</string>
     <string name="live">Live</string>
+    <string name="watched">Watched</string>
+    <string name="partly_watched">Partly watched, %1$s left</string>
     <string name="fallback_channel">Fallback Channel</string>
     <string name="fallback_channel_explained">Its live stream ends every ride\'s queue, so the TV keeps playing if your videos run out.</string>
     <string name="no_fallback_channel">None chosen</string>

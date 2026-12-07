@@ -10,6 +10,7 @@ import com.spincyclecast.shared.OverlayPlacement
 import com.spincyclecast.shared.OverlaySide
 import com.spincyclecast.shared.OverlayStatus
 import com.spincyclecast.shared.PlaylistStatus
+import com.spincyclecast.shared.TvMessage
 import com.spincyclecast.shared.link.Handshake
 import com.spincyclecast.shared.link.LinkClient
 import com.spincyclecast.shared.link.LinkSession
@@ -18,8 +19,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -70,7 +74,8 @@ fun interface TvFinder {
  * protocol version, sends a state sync of the whole ride (its playlist, steps,
  * where the Telemetry Overlay goes and the current Overlay Frame), the
  * playlist again if it is written later, each move of the overlay, an Overlay
- * Frame every second and the ride end. When the link drops it retries with
+ * Frame every second, Skip video, the video's pause and resume with the
+ * ride's, and the ride end; it hears back what YouTube is playing. When the link drops it retries with
  * backoff for the rest of the ride and syncs again. The ride never waits for
  * it: with no TV Companion found the ride runs on the Ride Screen alone.
  *
@@ -93,6 +98,11 @@ class TvLink(
     /** Whether the TV Companion has the ride's playlist playing, as it last said; null when it hasn't said. */
     val playlistStatus: StateFlow<PlaylistStatus?> = _playlistStatus.asStateFlow()
 
+    private val _nowPlaying = MutableSharedFlow<TvMessage.NowPlaying>(extraBufferCapacity = NOW_PLAYING_BUFFER)
+
+    /** What the TV Companion says YouTube is playing, each time it says so during a ride, for Watch Progress. */
+    val nowPlaying: SharedFlow<TvMessage.NowPlaying> = _nowPlaying.asSharedFlow()
+
     /** Where the ride wants the Telemetry Overlay, as the rider last placed it. */
     private val placement = MutableStateFlow(OverlayPlacement())
 
@@ -106,6 +116,14 @@ class TvLink(
         } else {
             TvOverlay(shown.side, shown.visible, permissionMissing = !shown.permissionGranted)
         }
+    }
+
+    /** The rider's presses of Skip video, for whichever link is up; dropped while none is. */
+    private val skips = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Has YouTube's TV app move on to the next video of the playlist; a no-op while the TV isn't reached. */
+    fun skipVideo() {
+        skips.tryEmit(Unit)
     }
 
     /** Docks the Telemetry Overlay to [side] for the rest of the ride, and every ride after it. */
@@ -125,8 +143,12 @@ class TvLink(
             }
     }
 
+    /** Whether the ride's video has been paused, on any link, so a link made after the rider resumes plays it on. */
+    private var videoPausedThisRide = false
+
     /** Places the overlay where the last ride left it, remembers each side it moves to, and sends [ride] to the TV. */
     private suspend fun follow(ride: RideHubState.Riding) = coroutineScope {
+        videoPausedThisRide = false
         placement.value = OverlayPlacement(settings.lastOverlaySide.first(), visible = true)
         launch {
             placement.map { it.side }.distinctUntilChanged().drop(1).collect { settings.setLastOverlaySide(it) }
@@ -214,6 +236,21 @@ class TvLink(
                     }
                 }
             }
+            launch { session.nowPlaying.collect(_nowPlaying::emit) }
+            launch { skips.collect { session.send(HubMessage.SkipVideo) } }
+            launch {
+                // The video pauses and resumes with the ride. A TV joining a paused ride pauses at once,
+                // and one rejoining after any pause plays on, in case the ride resumed while the link was down.
+                var sent: Boolean? = null
+                riding.ride.recorder.paused.collect { paused ->
+                    val joining = sent == null
+                    if (paused != sent && (!joining || paused || videoPausedThisRide)) {
+                        if (paused) videoPausedThisRide = true
+                        session.send(if (paused) HubMessage.PauseVideo else HubMessage.ResumeVideo)
+                    }
+                    sent = paused
+                }
+            }
             launch {
                 session.status.collect {
                     _playlistStatus.value = it?.playlist
@@ -233,18 +270,22 @@ class TvLink(
 
     /** Tells the TV Companion the ride is over, so it hides the overlay, and closes the link. */
     private suspend fun endRide(session: LinkSession) = withContext(NonCancellable) {
+        // The TV Companion closes the link once it has the ride end. Closing this end first can tear the
+        // connection down before the ride end is written, so a TV that never answers is closed on only after END_TIMEOUT.
         withTimeoutOrNull(END_TIMEOUT) {
             runCatching {
                 session.send(HubMessage.RideEnded)
-                session.close()
+                session.awaitClosed()
             }
         }
+        runCatching { session.close() }
     }
 
     private companion object {
         val FRAME_INTERVAL = 1.seconds
         val END_TIMEOUT = 2.seconds
         val STABLE_LINK = 10.seconds
+        const val NOW_PLAYING_BUFFER = 8
     }
 }
 

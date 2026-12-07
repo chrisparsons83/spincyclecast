@@ -5,6 +5,8 @@ Navigation for agents working in this repo.
 - Check: `./check` runs `spotlessCheck test lint assembleDebug`; it picks the
   JDK and Android SDK and creates the gitignored `local.properties` a fresh
   worktree lacks. `./check spotlessApply` fixes formatting and import order.
+  A test that fails on CI only: `scripts/repeat-test <module> <filter>`
+  reruns it pinned to one CPU.
 - Domain terms: `GLOSSARY.md` — use them exactly.
 - Trade-offs: `docs/adr/`.
 - Research: one `research/*` branch per topic (device quirks, captured
@@ -20,7 +22,7 @@ Navigation for agents working in this repo.
   `debug/` the Telemetry Source choice and the switch between real history and the Sandbox,
   `youtube/` the YouTube gateway (the only door to the Data API, faked in
   tests) and the rider's sign-in, `queue/` the Ride Queue builder, coverage
-  meter and the ride's private YouTube playlist, `history/` the History page's numbers worked out from stored rides
+  meter, the ride's private YouTube playlist and the Watch Progress tracker, `history/` the History page's numbers worked out from stored rides
   and the Steady Watts log, `tv/` the link to the TV Companion (NSD discovery, the
   hello, the Overlay Frames and the status behind the Ride Screen's TV chip), and the screens sit
   at the package root. Tests mirror the source tree.
@@ -29,7 +31,8 @@ Navigation for agents working in this repo.
   either app's tests run the other end for real.
 - TV Companion (`tv`): `TvCompanion` turns the link's messages into what the
   Telemetry Overlay shows and opens each ride's playlist through
-  `YouTubePlayer` (YouTube's TV app, the only door to it, faked in tests); `CompanionService` is the boot-started foreground
+  `YouTubePlayer` (YouTube's TV app and its media session, the only door to
+  it, faked in tests), reporting what plays and passing on skip and pause; `CompanionService` is the boot-started foreground
   service that runs it, advertises it over NSD and draws the overlay window.
   Setup on the Onn: `docs/tv-companion-setup.md`.
 - Review rules that are easy to miss: `CODING_STANDARDS.md`.

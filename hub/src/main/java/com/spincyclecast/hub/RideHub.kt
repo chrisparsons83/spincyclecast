@@ -5,6 +5,7 @@ import com.spincyclecast.hub.history.history
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.RidePlaylist
 import com.spincyclecast.hub.queue.RidePlaylists
+import com.spincyclecast.hub.queue.WatchProgressTracker
 import com.spincyclecast.hub.ride.KnobHintTable
 import com.spincyclecast.hub.ride.NoRideAlerter
 import com.spincyclecast.hub.ride.ResumableRide
@@ -19,7 +20,9 @@ import com.spincyclecast.hub.storage.RideDao
 import com.spincyclecast.hub.storage.RideStatus
 import com.spincyclecast.hub.storage.SteadyWattsChange
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
+import com.spincyclecast.hub.storage.WatchProgressDao
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.hub.storage.queuedVideos
 import com.spincyclecast.hub.storage.workoutSteps
 import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.TelemetrySource
@@ -33,6 +36,7 @@ import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.hub.workout.WorkoutStep
 import com.spincyclecast.hub.workout.adviseSteadyWatts
 import com.spincyclecast.hub.workout.weeklyPlan
+import com.spincyclecast.shared.TvMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -109,7 +113,11 @@ class RideHub(
     private val steadyWattsChanges: suspend () -> List<SteadyWattsChange> = { emptyList() },
     /** Writes each ride's Ride Queue to YouTube as the ride starts; null leaves YouTube alone. */
     private val ridePlaylists: RidePlaylists? = null,
+    /** Where Watch Progress is kept, in the same database as the rides; null keeps none. */
+    watchProgress: WatchProgressDao? = null,
 ) {
+    private val watchProgressTracker = watchProgress?.let { WatchProgressTracker(it, wallClock) }
+
     private val _state = MutableStateFlow<RideHubState>(RideHubState.Start)
     val state: StateFlow<RideHubState> = _state.asStateFlow()
 
@@ -217,6 +225,17 @@ class RideHub(
 
     /** Deletes a finished ride opened from History, along with its Samples, pauses and YouTube playlist, before returning. */
     suspend fun deleteSavedRide(rideId: Long) = changing.withLock { deleteWithPlaylist(rideId) }
+
+    /**
+     * Keeps Watch Progress for the video of the ride's Ride Queue that the TV
+     * says is playing; a no-op unless a ride is under way.
+     */
+    suspend fun recordNowPlaying(nowPlaying: TvMessage.NowPlaying) {
+        val tracker = watchProgressTracker ?: return
+        val riding = _state.value as? RideHubState.Riding ?: return
+        // Read afresh: videos gone from YouTube are dropped from the stored queue as the playlist is written.
+        tracker.record(rides.queuedVideos(riding.ride.rideId), nowPlaying)
+    }
 
     /** Stops the ride clock and the Samples; a no-op unless a ride is under way. */
     fun pause() = withRide { it.pause() }

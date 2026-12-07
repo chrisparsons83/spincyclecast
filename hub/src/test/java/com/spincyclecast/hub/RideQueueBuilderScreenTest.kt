@@ -14,8 +14,10 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spincyclecast.hub.settings.FallbackChannel
+import com.spincyclecast.hub.storage.WatchProgress
 import com.spincyclecast.hub.youtube.Broadcast
 import com.spincyclecast.hub.youtube.FakeYouTubeGateway
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -38,23 +40,29 @@ class RideQueueBuilderScreenTest {
     private val chess = gateway.addChannel("chess", "Chess Club")
     private val puzzles = gateway.addChannel("puzzles", "Puzzle Rush", subscribed = false)
 
+    private val watchProgress = MutableStateFlow<Map<String, WatchProgress>>(emptyMap())
+
     private fun daysAgo(days: Long): Instant = now - Duration.ofDays(days)
 
     private fun showBuilder(
         gateway: FakeYouTubeGateway = this.gateway,
         fallbackChannel: FallbackChannel? = null,
     ): RideQueueViewModel {
-        val viewModel = RideQueueViewModel(gateway, Clock.fixed(now, ZoneOffset.UTC), region = "US", fallbackChannel = { fallbackChannel })
+        val viewModel = RideQueueViewModel(
+            gateway, Clock.fixed(now, ZoneOffset.UTC), region = "US", fallbackChannel = { fallbackChannel }, watchProgress = watchProgress,
+        )
         viewModel.refreshFeed()
         viewModel.refreshFallback()
         compose.setContent {
             val sources by viewModel.sources.collectAsStateWithLifecycle()
             val queue by viewModel.queue.collectAsStateWithLifecycle()
             val notice by viewModel.fallbackNotice.collectAsStateWithLifecycle()
+            val progress by viewModel.watchProgress.collectAsStateWithLifecycle()
             MaterialTheme {
                 RideQueueBuilderScreen(
                     sources, queue, rideLengthSeconds = 45 * 60, actions = viewModel, onSignIn = {}, onDone = {},
                     fallbackNotice = notice,
+                    watchProgress = progress,
                 )
             }
         }
@@ -154,6 +162,44 @@ class RideQueueBuilderScreenTest {
         assertEquals(true, listed("Endgame study 3"))
         assertEquals(98, small.searchesLeftToday)
     }
+
+    @Test
+    fun `watched and partly watched videos are marked in the feed and on the channel page`() {
+        gateway.upload(chess, "seen", daysAgo(1), durationSeconds = 20 * 60, title = "Rook endgames")
+        gateway.upload(chess, "started", daysAgo(2), durationSeconds = 30 * 60, title = "Opening traps")
+        gateway.upload(chess, "fresh", daysAgo(3), durationSeconds = 10 * 60, title = "Ten minute tactics")
+        watchProgress.value = progress(seen = 18 * 60 to 20 * 60, started = 20 * 60 to 30 * 60)
+        showBuilder()
+
+        assertEquals(true, listed("Chess Club · 20:00 · Watched"))
+        assertEquals(true, listed("Chess Club · 30:00 · Partly watched, 10:00 left"))
+        assertEquals(true, listed("Chess Club · 10:00"))
+        assertEquals(false, listed("Chess Club · 10:00 ·"))
+
+        tap("Chess Club · 10:00")
+        assertEquals(true, listed("Chess Club · 20:00 · Watched"))
+        assertEquals(true, listed("Chess Club · 30:00 · Partly watched, 10:00 left"))
+    }
+
+    @Test
+    fun `the meter counts only the time left of a partly watched video, and a watched one in full`() {
+        gateway.upload(chess, "seen", daysAgo(1), durationSeconds = 20 * 60, title = "Rook endgames")
+        gateway.upload(chess, "started", daysAgo(2), durationSeconds = 30 * 60, title = "Opening traps")
+        watchProgress.value = progress(seen = 19 * 60 to 20 * 60, started = 20 * 60 to 30 * 60)
+        val viewModel = showBuilder()
+
+        viewModel.add(viewModel.sources.value.feed.videos.first { it.videoId == "started" })
+        viewModel.add(viewModel.sources.value.feed.videos.first { it.videoId == "seen" })
+
+        assertEquals(true, shown("30:00 queued of a 45:00 ride"))
+        assertEquals(true, shown("15:00 shorter than the ride"))
+    }
+
+    /** Watch Progress for the videos "seen" and "started", each as furthest to duration, in seconds. */
+    private fun progress(seen: Pair<Int, Int>, started: Pair<Int, Int>) = mapOf(
+        "seen" to WatchProgress("seen", seen.first, seen.second, now),
+        "started" to WatchProgress("started", started.first, started.second, now),
+    )
 
     @Test
     fun `the Fallback Channel's live stream ends the queue, hatched and removable, and nothing is short while it is there`() {

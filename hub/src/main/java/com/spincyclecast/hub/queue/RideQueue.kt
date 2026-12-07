@@ -1,5 +1,7 @@
 package com.spincyclecast.hub.queue
 
+import com.spincyclecast.hub.storage.WatchProgress
+
 /** One video in a Ride Queue, as it is stored with the ride. */
 data class QueuedVideo(
     val videoId: String,
@@ -23,13 +25,20 @@ fun Video.toQueuedVideo() = QueuedVideo(
 
 /**
  * The coverage meter: queued time against the ride's length, one segment per
- * queued video counting its full length. A live stream has no length: it fills
+ * queued video counting its full length, or only the time left of a partly
+ * watched one, since YouTube's TV app resumes it (see [watchProgress]). A
+ * live stream has no length: it fills
  * whatever is left of the ride, so a queue holding one is never short, and
  * whatever is queued after it fills nothing, as it never plays. The Fallback
  * Channel's stream is the hatched segment at the end. A Free Ride has no
  * length, so its queue is never short.
  */
-data class CoverageMeter(val queue: List<QueuedVideo>, val rideLengthSeconds: Int?) {
+data class CoverageMeter(
+    val queue: List<QueuedVideo>,
+    val rideLengthSeconds: Int?,
+    /** Every video's Watch Progress by video ID. */
+    val watchProgress: Map<String, WatchProgress> = emptyMap(),
+) {
     val segments: List<MeterSegment>
         get() {
             var played = 0
@@ -38,7 +47,7 @@ data class CoverageMeter(val queue: List<QueuedVideo>, val rideLengthSeconds: In
                 val seconds = when {
                     liveReached -> 0
                     video.live -> (rideLengthSeconds?.minus(played) ?: 0).coerceAtLeast(0)
-                    else -> video.durationSeconds
+                    else -> watchProgress[video.videoId]?.secondsToPlay ?: video.durationSeconds
                 }
                 if (video.live) liveReached = true
                 played += seconds

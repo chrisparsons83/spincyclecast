@@ -25,7 +25,8 @@ import kotlinx.coroutines.launch
 /**
  * The `connectedDevice` foreground service that owns a ride: it starts the ride
  * and records it in its own scope, so the recording survives screen lock and
- * app switches, sends it to the TV Companion, and stops once the ride has ended.
+ * app switches, sends it to the TV Companion, keeps Watch Progress from what
+ * the TV plays, and stops once the ride has ended.
  */
 class RideService : LifecycleService() {
 
@@ -40,6 +41,7 @@ class RideService : LifecycleService() {
             val rideHub = application.environment.rideHub.filterNotNull().first()
             // The ride never waits for the TV: the link looks for it alongside.
             val sendingToTv = launch { application.tvLink.follow(rideHub.state) }
+            val watching = launch { application.tvLink.nowPlaying.collect(rideHub::recordNowPlaying) }
             if (intent?.action == ACTION_RESUME) {
                 rideHub.resumeRide(intent.getLongExtra(EXTRA_RIDE_ID, -1), recordingScope = lifecycleScope)
             } else {
@@ -48,6 +50,7 @@ class RideService : LifecycleService() {
             rideHub.state.first { it !is RideHubState.Riding }
             // Let the link tell the TV the ride is over before the service goes.
             sendingToTv.cancelAndJoin()
+            watching.cancelAndJoin()
             ServiceCompat.stopForeground(this@RideService, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
         }

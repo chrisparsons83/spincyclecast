@@ -65,6 +65,7 @@ fun RideScreen(
     overlay: TvOverlay,
     onDockOverlay: (OverlaySide) -> Unit,
     onToggleOverlay: () -> Unit,
+    onSkipVideo: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onEndRide: () -> Unit,
@@ -84,6 +85,7 @@ fun RideScreen(
         overlay = overlay,
         onDockOverlay = onDockOverlay,
         onToggleOverlay = onToggleOverlay,
+        onSkipVideo = onSkipVideo,
     )
 }
 
@@ -97,7 +99,8 @@ fun RideScreen(
  * Queue there, and a line says what became of the queue on its way to YouTube.
  * The overlay pad's arrows dock the Telemetry Overlay to their side and its
  * centre shows or hides it, greyed out while the TV lacks the overlay
- * permission. Keeps the display on.
+ * permission. Skip video moves the TV on to the next video while it plays
+ * the Ride Queue. Keeps the display on.
  */
 @Composable
 fun RideScreen(
@@ -120,6 +123,8 @@ fun RideScreen(
     overlay: TvOverlay = TvOverlay(OverlaySide.Right, visible = true),
     onDockOverlay: (OverlaySide) -> Unit = {},
     onToggleOverlay: () -> Unit = {},
+    /** Skips to the next video on the TV; enabled only while the TV is playing the Ride Queue. */
+    onSkipVideo: () -> Unit = {},
 ) {
     ScreenOrientation(Orientation.Landscape)
     KeepScreenOn()
@@ -170,8 +175,17 @@ fun RideScreen(
                             style = MaterialTheme.typography.displayMedium,
                         )
                     }
-                    OutlinedButton(onClick = { confirmingEnd = true }, modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        Text(stringResource(R.string.end_ride), style = MaterialTheme.typography.headlineMedium)
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        OutlinedButton(
+                            onClick = onSkipVideo,
+                            enabled = tvStatus == TvStatus.Connected && tvPlaylistStatus == PlaylistStatus.Opened,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        ) {
+                            Text(stringResource(R.string.skip_video), style = MaterialTheme.typography.headlineSmall)
+                        }
+                        OutlinedButton(onClick = { confirmingEnd = true }, modifier = Modifier.fillMaxWidth().weight(1f)) {
+                            Text(stringResource(R.string.end_ride), style = MaterialTheme.typography.headlineMedium)
+                        }
                     }
                 }
             }

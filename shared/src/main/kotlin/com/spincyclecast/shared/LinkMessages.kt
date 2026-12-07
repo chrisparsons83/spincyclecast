@@ -101,6 +101,21 @@ sealed interface HubMessage {
         val banner: String? = null,
     ) : HubMessage
 
+    /** The rider pressed Skip video: YouTube's TV app moves on to the next video in the playlist. */
+    @Serializable
+    @SerialName("skipVideo")
+    data object SkipVideo : HubMessage
+
+    /** The ride paused: the video pauses with it. */
+    @Serializable
+    @SerialName("pauseVideo")
+    data object PauseVideo : HubMessage
+
+    /** The ride resumed: the video plays on from where it paused. */
+    @Serializable
+    @SerialName("resumeVideo")
+    data object ResumeVideo : HubMessage
+
     /** The ride has ended: the TV Companion hides the Telemetry Overlay. */
     @Serializable
     @SerialName("rideEnded")
@@ -122,6 +137,16 @@ sealed interface TvMessage {
     @Serializable
     @SerialName("status")
     data class Status(val playlist: PlaylistStatus, val overlay: OverlayStatus) : TvMessage
+
+    /**
+     * What YouTube's TV app is playing during a ride, sent on every video
+     * change and every ~10 s, for Watch Progress. YouTube's media session
+     * carries no video ID, so the Ride Hub matches [title] and [channel] to
+     * the Ride Queue. A live stream reports its DVR window as [durationSeconds].
+     */
+    @Serializable
+    @SerialName("nowPlaying")
+    data class NowPlaying(val title: String, val channel: String, val positionSeconds: Int, val durationSeconds: Int) : TvMessage
 }
 
 /** Where the Ride Hub wants the Telemetry Overlay: docked to [side], and shown or hidden. */

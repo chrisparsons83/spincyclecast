@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Runs one test class over and over on a single CPU, to reproduce a test that
+# fails on CI only: CI runs the tests, lint and both builds at once on a small
+# runner, which starves real-time tests that pass on an idle machine.
+#
+#   scripts/repeat-test <module> <test filter> [runs]
+#   scripts/repeat-test hub '*TvLinkRideTest' 10
+#
+# Stops at the first failing run and prints its failures (exit 1), or at a
+# build that fails before the tests run (exit 2).
+set -euo pipefail
+
+if [ $# -lt 2 ]; then
+  echo "usage: scripts/repeat-test <module> <test filter> [runs]" >&2
+  exit 2
+fi
+module=$1
+filter=$2
+runs=${3:-10}
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+results="$root/$module/build/test-results/testDebugUnitTest"
+
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+
+for run in $(seq 1 "$runs"); do
+  echo "repeat-test: run $run of $runs"
+  # Cleared each run, so a build that fails before the tests can't pass off the last run's results as this one's.
+  rm -rf "$results"
+  # A fresh daemon, so it and the test JVMs it forks inherit the one-CPU pin.
+  if ! taskset -c 0 "$root/check" --no-daemon -q ":$module:testDebugUnitTest" --tests "$filter" --rerun >"$log" 2>&1; then
+    failed=$(grep -l -E '<(failure|error)' "$results"/*.xml 2>/dev/null || true)
+    if [ -z "$failed" ]; then
+      echo "repeat-test: the build failed before any test did:" >&2
+      grep -E '^e:|What went wrong' -A3 "$log" | head -20 >&2
+      exit 2
+    fi
+    echo "repeat-test: run $run failed:" >&2
+    while IFS= read -r file; do
+      grep -m3 -A3 -E '<(failure|error)' "$file" | cut -c1-400 | sed 's/^/  /' >&2
+    done <<<"$failed"
+    exit 1
+  fi
+done
+echo "repeat-test: $runs runs passed"

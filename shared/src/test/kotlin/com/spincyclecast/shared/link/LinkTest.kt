@@ -69,12 +69,24 @@ class LinkTest {
         val port = server.start()
         val session = assertIs<Handshake.Connected>(client().connect(LOCALHOST, port)).session
         // The server knows the Ride Hub once its hello is in; a message after it proves that.
-        session.send(HubMessage.RideEnded)
+        session.send(HubMessage.SkipVideo)
         awaitReceived(1)
 
         server.send(TvMessage.Status(PlaylistStatus.Opened, OverlayStatus(permissionGranted = true, OverlaySide.Right, visible = true)))
 
         assertEquals(TvMessage.Status(PlaylistStatus.Opened, OverlayStatus(permissionGranted = true, OverlaySide.Right, visible = true)), withTimeout(5.seconds) { session.status.first { it != null } })
+    }
+
+    @Test
+    fun `the TV Companion closes the link once it has the ride end, so the Ride Hub never closes over its last message`() = runBlocking {
+        val port = server.start()
+        val session = assertIs<Handshake.Connected>(client().connect(LOCALHOST, port)).session
+
+        session.send(HubMessage.OverlayFrame(watts = 150))
+        session.send(HubMessage.RideEnded)
+
+        withTimeout(5.seconds) { session.awaitClosed() }
+        assertEquals(listOf(HubMessage.OverlayFrame(150), HubMessage.RideEnded), received.value)
     }
 
     private fun client(protocolVersion: Int = LinkProtocol.VERSION) = LinkClient(protocolVersion).also { clients += it }

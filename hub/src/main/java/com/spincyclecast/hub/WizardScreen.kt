@@ -46,6 +46,7 @@ import com.spincyclecast.hub.queue.FallbackNotice
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.DefaultLengths
+import com.spincyclecast.hub.storage.WatchProgress
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.telemetry.StrapStatus
@@ -104,6 +105,8 @@ fun WizardScreen(
     onBikeSetupDone: () -> Unit = {},
     /** Why the Fallback Channel isn't ending the queue, if the rider chose one; null otherwise. */
     fallbackNotice: FallbackNotice? = null,
+    /** Every video's Watch Progress by video ID, for step 4's marks and meter. */
+    watchProgress: Map<String, WatchProgress> = emptyMap(),
 ) {
     ScreenOrientation(Orientation.Portrait)
     // Null is Free Ride; the family picked in History, else the Weekly Plan's, starts selected.
@@ -133,6 +136,7 @@ fun WizardScreen(
                 title = if (chosen == null) stringResource(R.string.free_ride) else workoutName(chosen, shape),
                 queue = queue,
                 fallbackNotice = fallbackNotice,
+                watchProgress = watchProgress,
                 rideLengthSeconds = rideLengthSeconds,
                 overlaySide = overlaySide,
                 bike = bike,
@@ -535,6 +539,7 @@ private fun VideosStep(
     title: String,
     queue: List<QueuedVideo>,
     fallbackNotice: FallbackNotice?,
+    watchProgress: Map<String, WatchProgress>,
     rideLengthSeconds: Int?,
     overlaySide: OverlaySide,
     bike: BikeStatus?,
@@ -544,7 +549,7 @@ private fun VideosStep(
     onBack: () -> Unit,
     onStart: () -> Unit,
 ) {
-    val meter = CoverageMeter(queue, rideLengthSeconds)
+    val meter = CoverageMeter(queue, rideLengthSeconds, watchProgress)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -570,7 +575,7 @@ private fun VideosStep(
                 Text("${index + 1}", Modifier.width(32.dp), style = MaterialTheme.typography.bodyLarge)
                 VideoText(
                     video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
-                    live = video.live, fallbackChannel = video.fallbackChannel,
+                    live = video.live, fallbackChannel = video.fallbackChannel, progress = watchProgress[video.videoId],
                 )
             }
         }
