@@ -191,7 +191,7 @@ class ScreenshotTest {
 
     private fun capture(name: String, screen: @Composable () -> Unit) {
         compose.setContent { MaterialTheme { screen() } }
-        compose.onRoot().captureRoboImage("../docs/screenshots/hub/$name.png")
+        compose.onRoot().captureRoboImage("$name.png")
     }
 
     private object NoActions : BuilderActions {

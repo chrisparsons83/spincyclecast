@@ -78,7 +78,7 @@ class ScreenshotTest {
                 windows()
             }
         }
-        compose.onRoot().captureRoboImage("../docs/screenshots/tv/$name.png")
+        compose.onRoot().captureRoboImage("$name.png")
     }
 
     private val steps = listOf(

@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.ApplicationExtension
+import io.github.takahirom.roborazzi.RoborazziExtension
 import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import java.time.Duration
@@ -67,6 +68,13 @@ subprojects {
                 logger.warn("No $sharedDebugKeystore: signing with this machine's own debug key, so YouTube sign-in won't work.")
             }
         }
+    }
+
+    // The README's screenshots, a folder per module: `./check recordRoborazziDebug`
+    // records them; nothing compares them.
+    val screenshots = rootProject.layout.projectDirectory.dir("docs/screenshots/$name")
+    plugins.withId("io.github.takahirom.roborazzi") {
+        extensions.configure<RoborazziExtension> { outputDir.set(screenshots) }
     }
 
     tasks.withType<Test>().configureEach {

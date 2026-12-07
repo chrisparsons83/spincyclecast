@@ -47,11 +47,6 @@ android {
     }
 }
 
-roborazzi {
-    // The README's screenshots: `./check recordRoborazziDebug` records them; nothing compares them.
-    outputDir.set(rootProject.layout.projectDirectory.dir("docs/screenshots/hub"))
-}
-
 room {
     // Exported schemas are the history the migration tests check against.
     schemaDirectory("$projectDir/schemas")

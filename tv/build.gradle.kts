@@ -38,11 +38,6 @@ android {
     }
 }
 
-roborazzi {
-    // The README's screenshots: `./check recordRoborazziDebug` records them; nothing compares them.
-    outputDir.set(rootProject.layout.projectDirectory.dir("docs/screenshots/tv"))
-}
-
 dependencies {
     implementation(project(":shared"))
     implementation(platform(libs.compose.bom))

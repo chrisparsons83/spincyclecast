@@ -258,10 +258,10 @@ Then set up the Ride Hub for real:
 
 - [ ] Switch to **Debug settings → Real bike and HR Strap**; it reads "Using
       real history".
-- [ ] Enter your **Steady Watts**: the power you can ride steadily for an hour.
-      Every Workout target is scaled from it. (It is asked again because the
-      one you typed earlier went into the Sandbox; after a restored backup it
-      is already there.)
+- [ ] Enter your **Steady Watts**: the power you can ride steadily for an hour
+      of Endurance. Every Workout target is scaled from it. (It is asked again
+      because the one you typed earlier went into the Sandbox; after a restored
+      backup it is already there.)
 - [ ] Press **Allow Bluetooth** on the first screen and allow Nearby devices.
       The notification permission is asked for when you first start a ride.
 - [ ] **Settings → Sign in to YouTube**, if it doesn't already read "Signed in".
