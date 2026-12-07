@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -12,19 +13,31 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.RidePlaylist
+import com.spincyclecast.hub.ride.Change
+import com.spincyclecast.hub.ride.Direction
+import com.spincyclecast.hub.ride.KnobHint
 import com.spincyclecast.hub.ride.LiveNumbers
 import com.spincyclecast.hub.ride.SignalState
+import com.spincyclecast.hub.ride.StepCue
+import com.spincyclecast.hub.ride.StepReadout
 import com.spincyclecast.hub.telemetry.ConnectionState
 import com.spincyclecast.hub.tv.TvOverlay
 import com.spincyclecast.hub.tv.TvStatus
+import com.spincyclecast.hub.workout.CadenceBand
+import com.spincyclecast.hub.workout.StepKind
+import com.spincyclecast.hub.workout.WattBand
+import com.spincyclecast.hub.workout.WorkoutStep
 import com.spincyclecast.shared.OverlaySide
 import com.spincyclecast.shared.PlaylistStatus
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -188,6 +201,33 @@ class RideScreenTest {
         compose.onNodeWithText("HR Strap not connected").assertIsDisplayed()
     }
 
+    // Native graphics measures text as the phone does, so wrapping shows up.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `on a small phone the chips leave the step readout one line and the controls on screen`() {
+        val watts = WattBand(133, 147)
+        show(
+            TvStatus.Connected,
+            tvPlaylistStatus = PlaylistStatus.Opened,
+            numbers = LiveNumbers(bike = ConnectionState.Connected, hrStrap = ConnectionState.Connected),
+            steps = listOf(WorkoutStep(0, 1800, StepKind.EnduranceBlock, watts, CadenceBand(80, 95))),
+            cue = StepCue(
+                StepReadout(StepKind.EnduranceBlock, watts, secondsLeft = 1200),
+                KnobHint(knob = 38, cadenceRpm = 85),
+                secondsInBand = 240,
+                change = Change.Knob(Direction.Up, 38),
+            ),
+        )
+
+        val layout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("20:00 left", substring = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+        assertEquals(1, layout.single().lineCount, "the step readout is one line")
+        compose.onNodeWithText("Pause").assertIsDisplayed()
+        compose.onNodeWithText("Hide overlay").assertIsDisplayed()
+    }
+
     private fun show(
         tvStatus: TvStatus,
         overlay: TvOverlay,
@@ -203,6 +243,8 @@ class RideScreenTest {
         numbers: LiveNumbers = LiveNumbers(),
         secondsRidden: Int = 0,
         plannedLengthSeconds: Int? = null,
+        steps: List<WorkoutStep> = emptyList(),
+        cue: StepCue? = null,
         onDockOverlay: (OverlaySide) -> Unit = {},
         onToggleOverlay: () -> Unit = {},
         onSkipVideo: () -> Unit = {},
@@ -214,8 +256,8 @@ class RideScreenTest {
                     secondsRidden = secondsRidden,
                     paused = false,
                     signal = SignalState(),
-                    steps = emptyList(),
-                    cue = null,
+                    steps = steps,
+                    cue = cue,
                     tvStatus = tvStatus,
                     plannedLengthSeconds = plannedLengthSeconds,
                     tvPlaylistStatus = tvPlaylistStatus,

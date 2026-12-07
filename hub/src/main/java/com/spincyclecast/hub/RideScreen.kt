@@ -138,16 +138,18 @@ fun RideScreen(
             SignalBanner(signal)
             Column(
                 Modifier.weight(1f).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { if (steps.isNotEmpty()) StepReadoutLine(cue) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        LinkChip(numbers.bike, R.string.bike_connected, R.string.bike_not_connected)
-                        LinkChip(numbers.hrStrap, R.string.strap_connected, R.string.strap_not_connected)
-                        TvChip(tvStatus, tvPlaylistStatus)
-                    }
+                // The chips have a row of their own, so the step readout gets the full width.
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    LinkChip(numbers.bike, R.string.bike_connected, R.string.bike_not_connected)
+                    LinkChip(numbers.hrStrap, R.string.strap_connected, R.string.strap_not_connected)
+                    TvChip(tvStatus, tvPlaylistStatus)
                 }
+                if (steps.isNotEmpty()) StepReadoutLine(cue)
                 RideQueueNotice(playlist)
                 if (overlay.permissionMissing) {
                     Text(
