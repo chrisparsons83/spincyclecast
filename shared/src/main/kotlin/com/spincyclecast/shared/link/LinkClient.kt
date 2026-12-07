@@ -11,8 +11,11 @@ import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.websocket.close
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -80,10 +83,14 @@ class LinkSession internal constructor(private val socket: DefaultClientWebSocke
     /** The TV Companion's latest status; null until it has sent one on this link. */
     val status: StateFlow<TvMessage.Status?> = _status.asStateFlow()
 
-    private val _nowPlaying = MutableStateFlow<TvMessage.NowPlaying?>(null)
+    private val _nowPlaying = MutableSharedFlow<TvMessage.NowPlaying>(replay = 1, extraBufferCapacity = NOW_PLAYING_BUFFER)
 
-    /** What the TV Companion last said YouTube is playing; null until it has said on this link. */
-    val nowPlaying: StateFlow<TvMessage.NowPlaying?> = _nowPlaying.asStateFlow()
+    /**
+     * Each thing the TV Companion says YouTube is playing on this link, in
+     * order and none dropped (a video's last position arrives just before
+     * the next video's first); a collector that starts late gets the latest.
+     */
+    val nowPlaying: SharedFlow<TvMessage.NowPlaying> = _nowPlaying.asSharedFlow()
 
     /** Reads what the TV Companion sends, so the socket notices when it closes. */
     private val reading: Job = socket.launch {
@@ -91,7 +98,7 @@ class LinkSession internal constructor(private val socket: DefaultClientWebSocke
             val message = frame.tvMessage()
             when (message) {
                 is TvMessage.Status -> _status.value = message
-                is TvMessage.NowPlaying -> _nowPlaying.value = message
+                is TvMessage.NowPlaying -> _nowPlaying.emit(message)
                 else -> Unit
             }
         }
@@ -104,4 +111,9 @@ class LinkSession internal constructor(private val socket: DefaultClientWebSocke
     suspend fun awaitClosed() = reading.join()
 
     suspend fun close() = socket.close()
+
+    private companion object {
+        /** Room for the reports that arrive while the Ride Hub is still storing one; reading waits rather than drop any. */
+        const val NOW_PLAYING_BUFFER = 8
+    }
 }

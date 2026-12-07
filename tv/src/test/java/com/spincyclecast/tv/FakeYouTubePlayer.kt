@@ -7,7 +7,8 @@ package com.spincyclecast.tv
  * briefly gone and then shows a blank title before the real one; a live
  * stream reports its DVR window as its duration; the position only moves
  * when the test says, and is read by polling. Transport controls play,
- * pause and skip through the videos given to [queue].
+ * pause and skip through the videos given to [queue], and are lost while
+ * there is no session; a new video starts playing whatever was asked before.
  */
 class FakeYouTubePlayer : YouTubePlayer {
     /** Every playlist opened, in order. */
@@ -25,6 +26,9 @@ class FakeYouTubePlayer : YouTubePlayer {
     @Volatile
     private var session: MediaSessionState? = null
 
+    /** The session as it first reads after being recreated. */
+    private val blank = MediaSessionState(title = "", channel = "", positionMillis = 0, durationMillis = 0, playing = false)
+
     @Volatile
     var playing: Boolean = false
         private set
@@ -35,16 +39,16 @@ class FakeYouTubePlayer : YouTubePlayer {
         return true
     }
 
-    override fun session(): MediaSessionState? = session
+    override fun session(): MediaSessionState? = session?.copy(playing = playing)
 
     override fun play() {
         controls += "play"
-        playing = true
+        if (session != null) playing = true
     }
 
     override fun pause() {
         controls += "pause"
-        playing = false
+        if (session != null) playing = false
     }
 
     override fun skipToNext() {
@@ -67,14 +71,14 @@ class FakeYouTubePlayer : YouTubePlayer {
      */
     fun startVideo(video: FakeVideo, fromSecond: Int = 0) {
         session = null
-        session = MediaSessionState(title = "", channel = "", positionMillis = 0, durationMillis = 0)
-        session = MediaSessionState(video.title, video.channel, fromSecond * 1000L, video.durationSeconds * 1000L)
+        session = blank
+        session = MediaSessionState(video.title, video.channel, fromSecond * 1000L, video.durationSeconds * 1000L, playing = true)
         playing = true
     }
 
     /** The session reads as recreated and still blank, as it does for a moment on every video change. */
     fun blankSession() {
-        session = MediaSessionState(title = "", channel = "", positionMillis = 0, durationMillis = 0)
+        session = blank
     }
 
     /** No session at all, as between videos or with the Onn asleep. */

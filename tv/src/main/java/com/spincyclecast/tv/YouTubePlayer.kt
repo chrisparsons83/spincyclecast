@@ -31,6 +31,16 @@ interface YouTubePlayer {
 /**
  * YouTube's media session as read once: the video's [title] and [channel]
  * (no video ID; the channel sometimes has a trailing space), how far it has
- * played, and its length, which for a live stream is its DVR window.
+ * played, its length, which for a live stream is its DVR window, and whether
+ * it is [playing].
  */
-data class MediaSessionState(val title: String, val channel: String, val positionMillis: Long, val durationMillis: Long)
+data class MediaSessionState(
+    val title: String,
+    val channel: String,
+    val positionMillis: Long,
+    val durationMillis: Long,
+    val playing: Boolean,
+) {
+    /** Whether [other] reads as the same video: the session carries no video ID, so title and channel stand for one. */
+    fun sameVideo(other: MediaSessionState) = title == other.title && channel == other.channel
+}

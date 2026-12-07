@@ -47,7 +47,7 @@ data class CoverageMeter(
                 val seconds = when {
                     liveReached -> 0
                     video.live -> (rideLengthSeconds?.minus(played) ?: 0).coerceAtLeast(0)
-                    else -> watchProgress[video.videoId]?.takeIf { it.partlyWatched }?.secondsLeft ?: video.durationSeconds
+                    else -> watchProgress[video.videoId]?.secondsToPlay ?: video.durationSeconds
                 }
                 if (video.live) liveReached = true
                 played += seconds

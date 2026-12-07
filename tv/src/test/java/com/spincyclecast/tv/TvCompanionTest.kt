@@ -13,6 +13,7 @@ import com.spincyclecast.shared.link.LinkClient
 import com.spincyclecast.shared.link.LinkSession
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
@@ -338,7 +339,7 @@ class TvCompanionTest {
         delay(100)
         player.blankSession()
         delay(100)
-        assertEquals("Rook endgames", link.nowPlaying.value?.title)
+        assertEquals("Rook endgames", link.nowPlaying.replayCache.lastOrNull()?.title)
         player.startVideo(FakeVideo("Opening traps", "Chess Club", durationSeconds = 720), fromSecond = 200)
 
         awaitNowPlaying(link, TvMessage.NowPlaying("Opening traps", "Chess Club", positionSeconds = 200, durationSeconds = 720))
@@ -376,6 +377,48 @@ class TvCompanionTest {
     }
 
     @Test
+    fun `where a video got to goes to the Ride Hub before the next video, so its end isn't lost between reports`() = runBlocking {
+        companion = TvCompanion(player, { overlayPermission }, pollEvery = 20.milliseconds, nowPlayingEvery = 30.seconds)
+        val link = connect()
+        link.send(HubMessage.StateSync(playlistId = "PLride"))
+        val heard = mutableListOf<TvMessage.NowPlaying>()
+        val listening = launch { link.nowPlaying.collect { heard += it } }
+        player.queue(FakeVideo("Rook endgames", "Chess Club", durationSeconds = 600))
+        awaitNowPlaying(link, TvMessage.NowPlaying("Rook endgames", "Chess Club", positionSeconds = 0, durationSeconds = 600))
+
+        player.seekTo(595)
+        delay(100)
+        player.startVideo(FakeVideo("Opening traps", "Chess Club", durationSeconds = 720))
+        withTimeout(5.seconds) { while (heard.size < 3) delay(10) }
+        listening.cancel()
+
+        assertEquals(
+            listOf(
+                TvMessage.NowPlaying("Rook endgames", "Chess Club", 0, 600),
+                TvMessage.NowPlaying("Rook endgames", "Chess Club", 595, 600),
+                TvMessage.NowPlaying("Opening traps", "Chess Club", 0, 720),
+            ),
+            heard,
+        )
+    }
+
+    @Test
+    fun `a pause lost while YouTube recreates its session still pauses the next video`() = runBlocking {
+        companion = TvCompanion(player, { overlayPermission }, pollEvery = 20.milliseconds)
+        val link = connect()
+        link.send(HubMessage.StateSync(playlistId = "PLride"))
+        player.queue(FakeVideo("Rook endgames", "Chess Club", 1500))
+        awaitNowPlaying(link, TvMessage.NowPlaying("Rook endgames", "Chess Club", 0, 1500))
+
+        player.noSession()
+        link.send(HubMessage.PauseVideo)
+        withTimeout(5.seconds) { while ("pause" !in player.controls) delay(10) }
+        player.startVideo(FakeVideo("Opening traps", "Chess Club", 720))
+
+        withTimeout(5.seconds) { while (player.playing) delay(10) }
+    }
+
+    @Test
     fun `nothing is read from YouTube's session once the ride has ended`() = runBlocking {
         companion = TvCompanion(player, { overlayPermission }, pollEvery = 20.milliseconds, nowPlayingEvery = 30.seconds)
         val link = connect()
@@ -388,7 +431,7 @@ class TvCompanionTest {
         player.startVideo(FakeVideo("Opening traps", "Chess Club", 720))
         delay(200)
 
-        assertEquals("Rook endgames", link.nowPlaying.value?.title)
+        assertEquals("Rook endgames", link.nowPlaying.replayCache.lastOrNull()?.title)
     }
 
     private val steps = listOf(

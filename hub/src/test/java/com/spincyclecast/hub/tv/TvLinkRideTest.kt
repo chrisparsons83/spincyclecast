@@ -495,6 +495,28 @@ class TvLinkRideTest {
     }
 
     @Test
+    fun `two queued videos with the same title and channel are credited in turn, the first until it is watched`() = runBlocking {
+        val partOne = youTube.upload(chess, "part1", Instant.parse("2026-11-23T12:00:00Z"), durationSeconds = 600, title = "Weekly blitz")
+            .toVideo().toQueuedVideo()
+        val partTwo = youTube.upload(chess, "part2", Instant.parse("2026-11-30T12:00:00Z"), durationSeconds = 600, title = "Weekly blitz")
+            .toVideo().toQueuedVideo()
+        val tv = tvCompanion()
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+        scope.launch { link.nowPlaying.collect(rideHub::recordNowPlaying) }
+        rideHub.startRide(RidePlan.FreeRide, scope, queue = listOf(partOne, partTwo))
+        awaitTvStatus(link)
+
+        tvSays(TvMessage.NowPlaying("Weekly blitz", "Chess Club", positionSeconds = 590, durationSeconds = 600))
+        awaitProgress("part1") { it.watched }
+        tvSays(TvMessage.NowPlaying("Weekly blitz", "Chess Club", positionSeconds = 60, durationSeconds = 600))
+        awaitProgress("part2") { it.furthestSeconds == 60 }
+
+        assertEquals(590, watchProgress.progress("part1")?.furthestSeconds)
+        rideHub.endRide()
+    }
+
+    @Test
     fun `a live stream, the Fallback Channel and a video not in the queue never get Watch Progress`() = runBlocking {
         val tv = tvCompanion()
         val link = tvLink(TvFinder { flowOf(tv) })

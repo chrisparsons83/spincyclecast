@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -237,7 +236,7 @@ class TvLink(
                     }
                 }
             }
-            launch { session.nowPlaying.filterNotNull().collect(_nowPlaying::emit) }
+            launch { session.nowPlaying.collect(_nowPlaying::emit) }
             launch { skips.collect { session.send(HubMessage.SkipVideo) } }
             launch {
                 // The video pauses and resumes with the ride. A TV joining a paused ride pauses at once,

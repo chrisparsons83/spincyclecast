@@ -95,6 +95,14 @@ class TvCompanion(
     /** Reads YouTube's media session while a ride is under way. */
     private var sessionWatch: Job? = null
 
+    /**
+     * Whether the Ride Hub has the video paused with the ride, so a video
+     * that starts anyway (a pause lost while YouTube recreated its session
+     * at a video change) is paused at the next poll.
+     */
+    @Volatile
+    private var videoPaused = false
+
     private val link = LinkServer(onMessage = ::onMessage)
 
     /** The playlist YouTube's TV app was last opened on, so a Ride Hub joining late doesn't restart it. */
@@ -130,6 +138,8 @@ class TvCompanion(
         when (message) {
             is HubMessage.StateSync -> {
                 ride = Ride(message.overlay, message.steps, message.frame)
+                // A paused ride's sync is followed by PauseVideo.
+                videoPaused = false
                 watchFrames()
                 playlist = open(message.playlistId)
                 report()
@@ -151,13 +161,20 @@ class TvCompanion(
             }
             HubMessage.RideEnded -> {
                 ride = null
+                videoPaused = false
                 watchdog?.cancel()
                 sessionWatch?.cancel()
                 draw()
             }
             HubMessage.SkipVideo -> player.skipToNext()
-            HubMessage.PauseVideo -> player.pause()
-            HubMessage.ResumeVideo -> player.play()
+            HubMessage.PauseVideo -> {
+                videoPaused = true
+                player.pause()
+            }
+            HubMessage.ResumeVideo -> {
+                videoPaused = false
+                player.play()
+            }
             // The link answers the hello itself.
             is HubMessage.Hello -> Unit
         }
@@ -177,25 +194,32 @@ class TvCompanion(
     /**
      * Reads YouTube's media session every [pollEvery] for the rest of the
      * ride, and tells the Ride Hub what plays whenever the video changes and
-     * every [nowPlayingEvery] between. The session is recreated on each
-     * video change, so the moments with no session, or with a blank title,
-     * are skipped rather than taken for a new video. Restarted by each state
-     * sync, so a Ride Hub that joins hears at once.
+     * every [nowPlayingEvery] between; when the video changes, where the
+     * last one got to goes first, so its end isn't lost to the gap between
+     * reports. The session is recreated on each video change, so the moments
+     * with no session, or with a blank title, are skipped rather than taken
+     * for a new video. A video playing while the ride is paused is paused.
+     * Restarted by each state sync, so a Ride Hub that joins hears at once.
      */
     private fun watchSession() {
         sessionWatch?.cancel()
         sessionWatch = scope.launch {
-            var reported: Pair<String, String>? = null
+            var reported: MediaSessionState? = null
+            var latest: MediaSessionState? = null
             var reportedAt = TimeSource.Monotonic.markNow()
             while (true) {
-                val session = player.session()?.takeIf { it.title.isNotBlank() }
+                val read = player.session()
+                if (videoPaused && read?.playing == true) player.pause()
+                val session = read?.takeIf { it.title.isNotBlank() }
                 if (session != null) {
-                    val video = session.title to session.channel
-                    if (video != reported || reportedAt.elapsedNow() >= nowPlayingEvery) {
+                    val changed = reported?.sameVideo(session) != true
+                    if (changed && latest != null && latest != reported) link.send(latest.toNowPlaying())
+                    if (changed || reportedAt.elapsedNow() >= nowPlayingEvery) {
                         link.send(session.toNowPlaying())
-                        reported = video
+                        reported = session
                         reportedAt = TimeSource.Monotonic.markNow()
                     }
+                    latest = session
                 }
                 delay(pollEvery)
             }

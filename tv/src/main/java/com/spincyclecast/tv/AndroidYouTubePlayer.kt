@@ -7,6 +7,7 @@ import android.content.Intent
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -33,6 +34,9 @@ class AndroidYouTubePlayer(private val context: Context) : YouTubePlayer {
     private var youTube: MediaController? = null
 
     private var watching = false
+
+    /** Whether the missing listener has been logged, so a ride polling at 1 Hz says it once. */
+    private var warned = false
 
     private val onSessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { active ->
         youTube = active.orEmpty().firstOrNull { it.packageName == YOUTUBE_TV_PACKAGE }
@@ -65,6 +69,7 @@ class AndroidYouTubePlayer(private val context: Context) : YouTubePlayer {
             channel = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),
             positionMillis = state.position,
             durationMillis = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION),
+            playing = state.state == PlaybackState.STATE_PLAYING,
         )
     }
 
@@ -92,7 +97,8 @@ class AndroidYouTubePlayer(private val context: Context) : YouTubePlayer {
                 onSessionsChanged.onActiveSessionsChanged(sessions.getActiveSessions(listener))
                 watching = true
             } catch (e: SecurityException) {
-                Log.w(LOG_TAG, "The notification listener isn't allowed, so YouTube's session can't be read", e)
+                if (!warned) Log.w(LOG_TAG, "The notification listener isn't allowed, so YouTube's session can't be read", e)
+                warned = true
                 return null
             }
         }
