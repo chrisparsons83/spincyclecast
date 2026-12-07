@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -12,22 +13,35 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.RidePlaylist
+import com.spincyclecast.hub.ride.Change
+import com.spincyclecast.hub.ride.Direction
+import com.spincyclecast.hub.ride.KnobHint
 import com.spincyclecast.hub.ride.LiveNumbers
 import com.spincyclecast.hub.ride.SignalState
+import com.spincyclecast.hub.ride.StepCue
+import com.spincyclecast.hub.ride.StepReadout
+import com.spincyclecast.hub.telemetry.ConnectionState
 import com.spincyclecast.hub.tv.TvOverlay
 import com.spincyclecast.hub.tv.TvStatus
+import com.spincyclecast.hub.workout.CadenceBand
+import com.spincyclecast.hub.workout.StepKind
+import com.spincyclecast.hub.workout.WattBand
+import com.spincyclecast.hub.workout.WorkoutStep
 import com.spincyclecast.shared.OverlaySide
 import com.spincyclecast.shared.PlaylistStatus
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The Ride Screen's TV chip, what it says about the Ride Queue, and the overlay pad. */
+/** The Ride Screen's status chips, time left, Ride Queue notices, overlay pad and fit on a small phone. */
 // The Ride Screen is landscape only; on a phone-sized landscape screen every control has room.
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land")
@@ -150,6 +164,88 @@ class RideScreenTest {
         compose.onNodeWithText("Skip video").assertIsNotEnabled()
     }
 
+    @Test
+    fun `the compact row shows the time left in the ride`() {
+        show(TvStatus.Connected, secondsRidden = 600, plannedLengthSeconds = 1800)
+
+        compose.onNodeWithText("Left").assertIsDisplayed()
+        compose.onNodeWithText("20:00").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a Free Ride has no length, so its time left is blank`() {
+        // Every other number has a value, so the one blank is the time left.
+        val numbers = LiveNumbers(watts = 135, cadenceRpm = 88.0, resistance = 30, heartRateBpm = 125)
+
+        show(TvStatus.Connected, numbers = numbers, secondsRidden = 600, plannedLengthSeconds = null)
+
+        compose.onNodeWithText("Left").assertIsDisplayed()
+        compose.onNodeWithText(NO_VALUE).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the Ride Screen shows which links are up`() {
+        show(
+            TvStatus.Connected,
+            numbers = LiveNumbers(bike = ConnectionState.Connected, hrStrap = ConnectionState.Connected),
+        )
+
+        compose.onNodeWithText("Bike connected").assertIsDisplayed()
+        compose.onNodeWithText("HR Strap connected").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a link that is down shows as not connected`() {
+        show(
+            TvStatus.Connected,
+            numbers = LiveNumbers(bike = ConnectionState.Disconnected, hrStrap = ConnectionState.Disconnected),
+        )
+
+        compose.onNodeWithText("Bike not connected").assertIsDisplayed()
+        compose.onNodeWithText("HR Strap not connected").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a connected device in Signal Lost shows as that on its chip`() {
+        show(
+            TvStatus.Connected,
+            numbers = LiveNumbers(bike = ConnectionState.Connected, hrStrap = ConnectionState.Connected),
+            signal = SignalState(bikeLost = true, hrStrapLost = true),
+        )
+
+        compose.onNodeWithText("Bike Signal Lost").assertIsDisplayed()
+        compose.onNodeWithText("HR Strap Signal Lost").assertIsDisplayed()
+        compose.onNodeWithText("Bike connected").assertDoesNotExist()
+        compose.onNodeWithText("HR Strap connected").assertDoesNotExist()
+    }
+
+    // Native graphics measures text as the phone does, so wrapping shows up.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `on a small phone the chips leave the step readout one line and the controls on screen`() {
+        val watts = WattBand(133, 147)
+        show(
+            TvStatus.Connected,
+            tvPlaylistStatus = PlaylistStatus.Opened,
+            numbers = LiveNumbers(bike = ConnectionState.Connected, hrStrap = ConnectionState.Connected),
+            steps = listOf(WorkoutStep(0, 1800, StepKind.EnduranceBlock, watts, CadenceBand(80, 95))),
+            cue = StepCue(
+                StepReadout(StepKind.EnduranceBlock, watts, secondsLeft = 1200),
+                KnobHint(knob = 38, cadenceRpm = 85),
+                secondsInBand = 240,
+                change = Change.Knob(Direction.Up, 38),
+            ),
+        )
+
+        val layout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("20:00 left", substring = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+        assertEquals(1, layout.single().lineCount, "the step readout is one line")
+        compose.onNodeWithText("Pause").assertIsDisplayed()
+        compose.onNodeWithText("Hide overlay").assertIsDisplayed()
+    }
+
     private fun show(
         tvStatus: TvStatus,
         overlay: TvOverlay,
@@ -162,6 +258,12 @@ class RideScreenTest {
         tvPlaylistStatus: PlaylistStatus? = null,
         playlist: RidePlaylist = RidePlaylist.NoQueue(),
         overlay: () -> TvOverlay = { TvOverlay(OverlaySide.Right, visible = true) },
+        numbers: LiveNumbers = LiveNumbers(),
+        secondsRidden: Int = 0,
+        plannedLengthSeconds: Int? = null,
+        steps: List<WorkoutStep> = emptyList(),
+        cue: StepCue? = null,
+        signal: SignalState = SignalState(),
         onDockOverlay: (OverlaySide) -> Unit = {},
         onToggleOverlay: () -> Unit = {},
         onSkipVideo: () -> Unit = {},
@@ -169,13 +271,14 @@ class RideScreenTest {
         compose.setContent {
             MaterialTheme {
                 RideScreen(
-                    numbers = LiveNumbers(),
-                    secondsRidden = 0,
+                    numbers = numbers,
+                    secondsRidden = secondsRidden,
                     paused = false,
-                    signal = SignalState(),
-                    steps = emptyList(),
-                    cue = null,
+                    signal = signal,
+                    steps = steps,
+                    cue = cue,
                     tvStatus = tvStatus,
+                    plannedLengthSeconds = plannedLengthSeconds,
                     tvPlaylistStatus = tvPlaylistStatus,
                     playlist = playlist,
                     overlay = overlay(),

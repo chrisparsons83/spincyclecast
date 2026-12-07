@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -80,6 +81,7 @@ fun RideScreen(
     val cue by ride.cue.collectAsStateWithLifecycle()
     RideScreen(
         numbers, secondsRidden, paused, signal, ride.steps, cue, tvStatus, onPause, onResume, onEndRide, modifier,
+        plannedLengthSeconds = ride.plannedLengthSeconds,
         tvPlaylistStatus = tvPlaylistStatus,
         playlist = playlist,
         overlay = overlay,
@@ -92,11 +94,12 @@ fun RideScreen(
 /**
  * Large controls with the live numbers kept to one compact row, since the
  * rider watches the TV. Pause / Resume is the largest button, with a PAUSED chip
- * while paused. A full-width bar warns when the bike or HR Strap is Signal Lost, and
- * that device's numbers show no value with a small red mark. A Workout adds a
- * one-line step readout with its knob hint, time in band and one cue. A chip
- * says whether the ride is reaching the TV Companion and playing the Ride
- * Queue there, and a line says what became of the queue on its way to YouTube.
+ * while paused. The row also shows the time left, and chips say which of the
+ * bike, HR Strap and TV Companion are up. A full-width bar warns when the bike
+ * or HR Strap is Signal Lost; that device's chip says so, and its numbers show
+ * no value with a small red mark. A Workout adds a one-line step readout with its knob hint,
+ * time in band and one cue. The TV chip also says whether it is playing the
+ * Ride Queue, and a line says what became of the queue on its way to YouTube.
  * The overlay pad's arrows dock the Telemetry Overlay to their side and its
  * centre shows or hides it, greyed out while the TV lacks the overlay
  * permission. Skip video moves the TV on to the next video while it plays
@@ -115,6 +118,8 @@ fun RideScreen(
     onResume: () -> Unit,
     onEndRide: () -> Unit,
     modifier: Modifier = Modifier,
+    /** How long the ride is meant to last; null for a Free Ride, which has no length. */
+    plannedLengthSeconds: Int? = null,
     /** Whether the TV Companion has the ride's playlist playing; null when it hasn't said. */
     tvPlaylistStatus: PlaylistStatus? = null,
     /** Where writing the Ride Queue to YouTube has got to. */
@@ -134,12 +139,30 @@ fun RideScreen(
             SignalBanner(signal)
             Column(
                 Modifier.weight(1f).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { if (steps.isNotEmpty()) StepReadoutLine(cue) }
+                // The chips have a row of their own, so the step readout gets the full width.
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    ConnectionChip(
+                        numbers.bike,
+                        signal.bikeLost,
+                        R.string.bike_connected,
+                        R.string.bike_not_connected,
+                        R.string.signal_lost_bike,
+                    )
+                    ConnectionChip(
+                        numbers.hrStrap,
+                        signal.hrStrapLost,
+                        R.string.strap_connected,
+                        R.string.strap_not_connected,
+                        R.string.signal_lost_hr,
+                    )
                     TvChip(tvStatus, tvPlaylistStatus)
                 }
+                if (steps.isNotEmpty()) StepReadoutLine(cue)
                 RideQueueNotice(playlist)
                 if (overlay.permissionMissing) {
                     Text(
@@ -162,6 +185,10 @@ fun RideScreen(
                     )
                     Readout(stringResource(R.string.knob), numbers.resistance?.toString(), lost = signal.bikeLost)
                     Readout(stringResource(R.string.elapsed), formatDuration(secondsRidden))
+                    Readout(
+                        stringResource(R.string.left),
+                        plannedLengthSeconds?.let { formatDuration((it - secondsRidden).coerceAtLeast(0)) },
+                    )
                     if (paused) PausedChip()
                 }
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -319,32 +346,55 @@ private fun RideQueueNotice(playlist: RidePlaylist) {
     }
 }
 
+/** Whether the bike or the HR Strap is up; one in Signal Lost isn't, even while still connected. */
+@Composable
+private fun ConnectionChip(
+    state: ConnectionState,
+    lost: Boolean,
+    connectedLabel: Int,
+    notConnectedLabel: Int,
+    lostLabel: Int,
+) {
+    val (label, color) = when {
+        lost -> lostLabel to MaterialTheme.colorScheme.errorContainer
+        state == ConnectionState.Connected -> connectedLabel to MaterialTheme.colorScheme.secondaryContainer
+        else -> notConnectedLabel to MaterialTheme.colorScheme.surfaceVariant
+    }
+    StatusChip(stringResource(label), color)
+}
+
+/** One word on how things stand, in a coloured box. */
+@Composable
+private fun StatusChip(text: String, color: Color, fontWeight: FontWeight? = null) {
+    Surface(color = color, shape = MaterialTheme.shapes.small) {
+        Text(
+            text,
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = fontWeight,
+        )
+    }
+}
+
 /** Whether the ride is reaching the TV Companion, and playing the Ride Queue there; the ride never waits for it. */
 @Composable
 private fun TvChip(status: TvStatus, playlist: PlaylistStatus?) {
     val playlistFailed = status == TvStatus.Connected && playlist == PlaylistStatus.Failed
     val problem = status == TvStatus.UpdateNeeded || playlistFailed
-    Surface(
-        color = if (problem) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = if (problem) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-        shape = MaterialTheme.shapes.small,
-    ) {
-        Text(
-            stringResource(
-                when (status) {
-                    TvStatus.NotFound -> R.string.tv_not_found
-                    TvStatus.Connected -> when (playlist) {
-                        PlaylistStatus.Opened -> R.string.tv_playing_queue
-                        PlaylistStatus.Failed -> R.string.tv_queue_failed
-                        PlaylistStatus.None, null -> R.string.tv_connected
-                    }
-                    TvStatus.UpdateNeeded -> R.string.tv_update_needed
-                },
-            ),
-            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.titleMedium,
-        )
-    }
+    StatusChip(
+        stringResource(
+            when (status) {
+                TvStatus.NotFound -> R.string.tv_not_found
+                TvStatus.Connected -> when (playlist) {
+                    PlaylistStatus.Opened -> R.string.tv_playing_queue
+                    PlaylistStatus.Failed -> R.string.tv_queue_failed
+                    PlaylistStatus.None, null -> R.string.tv_connected
+                }
+                TvStatus.UpdateNeeded -> R.string.tv_update_needed
+            },
+        ),
+        if (problem) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+    )
 }
 
 /**
@@ -410,18 +460,7 @@ private fun OverlayPad(
 
 @Composable
 private fun PausedChip() {
-    Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        shape = MaterialTheme.shapes.small,
-    ) {
-        Text(
-            stringResource(R.string.paused),
-            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
-    }
+    StatusChip(stringResource(R.string.paused), MaterialTheme.colorScheme.errorContainer, FontWeight.Bold)
 }
 
 @Composable

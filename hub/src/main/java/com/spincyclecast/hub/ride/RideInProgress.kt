@@ -37,6 +37,8 @@ class RideInProgress private constructor(
     val recorder: RideRecorder,
     /** The Workout's frozen steps; none for a Free Ride. */
     val steps: List<WorkoutStep>,
+    /** How long the ride is meant to last; null for a Free Ride, which has no length. */
+    val plannedLengthSeconds: Int?,
     /** The Steady Watts the steps were scaled from, nudge included; null for a Free Ride. */
     val nudgedSteadyWatts: Int?,
     /** The Endurance HR band an Endurance ride is ridden to; null for any other ride. */
@@ -144,6 +146,7 @@ class RideInProgress private constructor(
                 rideId = rideId,
                 recorder = recorder,
                 steps = emptyList(),
+                plannedLengthSeconds = null,
                 nudgedSteadyWatts = null,
                 enduranceHrBand = null,
                 cueEngine = null,
@@ -174,12 +177,13 @@ class RideInProgress private constructor(
             queue: List<QueuedVideo> = emptyList(),
         ): RideInProgress {
             val steps = generateWorkout(plan.family, plan.shape, plan.lengthMinutes, steadyWatts, plan.nudgeWatts)
+            val plannedLengthSeconds = plan.lengthMinutes * 60
             val rideId = rides.insertRide(
                 Ride(
                     startedAt = wallClock.instant(),
                     timeZone = wallClock.zone.id,
                     mode = RideMode.Workout,
-                    plannedLengthSeconds = plan.lengthMinutes * 60,
+                    plannedLengthSeconds = plannedLengthSeconds,
                     workoutFamily = plan.family,
                     workoutShape = plan.shape,
                     steadyWatts = steadyWatts,
@@ -195,6 +199,7 @@ class RideInProgress private constructor(
                 rideId = rideId,
                 recorder = recorder,
                 steps = steps,
+                plannedLengthSeconds = plannedLengthSeconds,
                 nudgedSteadyWatts = steadyWatts + plan.nudgeWatts,
                 enduranceHrBand = hrBand.takeIf { plan.family == WorkoutFamily.Endurance },
                 cueEngine = CueEngine(steps, plan.family, hrBand, knobHints),
@@ -241,6 +246,7 @@ class RideInProgress private constructor(
                 rideId = rideId,
                 recorder = recorder,
                 steps = steps,
+                plannedLengthSeconds = ride.plannedLengthSeconds,
                 nudgedSteadyWatts = ride.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
                 enduranceHrBand = band.takeIf { ride.workoutFamily == WorkoutFamily.Endurance },
                 cueEngine = cueEngine,

@@ -7,8 +7,8 @@ import com.spincyclecast.hub.workout.WorkoutStep
 /**
  * How a ride went, worked out from its Samples and frozen steps alone, so it
  * can always be recomputed. [estimatedSeconds] counts the missing seconds that
- * were filled in by interpolation for the work and average watts; longer gaps
- * are left out.
+ * were filled in by interpolation and went into the work, average watts or
+ * Watts at Target HR; longer gaps are left out.
  */
 data class RideSummary(
     val secondsRidden: Int,
@@ -47,6 +47,7 @@ fun rideSummary(
     val watts = samples.map { it.watts }
     val heartRates = samples.mapNotNull { it.heartRateBpm }
     val estimatedWatts = estimateShortGaps(watts)
+    val atTargetHr = targetHrBand?.let { targetHrSeconds(samples, estimatedWatts, it) }.orEmpty()
     val work = estimatedWatts.filterNotNull()
     // Each second's watts are its joules.
     val kilojoules = work.sumOf { it.value } / 1000.0
@@ -59,27 +60,37 @@ fun rideSummary(
         averageHeartRateBpm = heartRates.averageOrNull(),
         maxHeartRateBpm = heartRates.maxOrNull(),
         averageCadenceRpm = samples.mapNotNull { it.cadenceRpm }.averageOrNull(),
-        estimatedSeconds = work.count { it.estimated },
+        // A second with both its watts and HR estimated counts once.
+        estimatedSeconds = estimatedWatts.indices.count { second ->
+            estimatedWatts[second]?.estimated == true || atTargetHr[second]?.heartRateEstimated == true
+        },
         stepSecondsInBand = steps.map { step -> secondsInBand(step, samples) },
-        wattsAtTargetHr = targetHrBand?.let { wattsAtTargetHr(estimatedWatts, samples, it) },
+        wattsAtTargetHr = atTargetHr.values.map { it.watts }.averageOrNull(),
     )
 }
 
+/** A second that Watts at Target HR averages. */
+private data class TargetHrSecond(val watts: Double, val heartRateEstimated: Boolean)
+
 /**
- * The mean watts over minutes 10–25 of the ride while HR sat in [band], or
- * null when no second in that window was in band. Short gaps in HR are
+ * The seconds Watts at Target HR averages, by second offset: those in minutes
+ * 10–25 of the ride with watts known and HR in [band]. Short gaps in HR are
  * estimated like watts, so a strap blip doesn't drop in-band seconds.
  */
-private fun wattsAtTargetHr(estimatedWatts: List<Estimate?>, samples: List<Sample>, band: HrBand): Double? {
+private fun targetHrSeconds(
+    samples: List<Sample>,
+    estimatedWatts: List<Estimate?>,
+    band: HrBand,
+): Map<Int, TargetHrSecond> {
     val estimatedHeartRates = estimateShortGaps(samples.map { it.heartRateBpm })
     return TARGET_HR_WINDOW_SECONDS
-        .filter { second ->
-            val heartRate = estimatedHeartRates.getOrNull(second)?.value ?: return@filter false
-            heartRate >= band.lowBpm && heartRate <= band.highBpm
+        .mapNotNull { second ->
+            val watts = estimatedWatts.getOrNull(second) ?: return@mapNotNull null
+            val heartRate = estimatedHeartRates.getOrNull(second) ?: return@mapNotNull null
+            if (heartRate.value < band.lowBpm || heartRate.value > band.highBpm) return@mapNotNull null
+            second to TargetHrSecond(watts.value, heartRate.estimated)
         }
-        .mapNotNull { second -> estimatedWatts.getOrNull(second)?.value }
-        .takeIf { it.isNotEmpty() }
-        ?.average()
+        .toMap()
 }
 
 /** One second's value: as stored, or interpolated across a short gap. */

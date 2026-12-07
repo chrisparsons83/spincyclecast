@@ -72,6 +72,7 @@ class SimulatedEnduranceRideTest {
 
         rideHub.startRide(RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = -20, shape = null), backgroundScope)
         val riding = assertIs<RideHubState.Riding>(rideHub.state.value)
+        assertEquals(1800, riding.ride.plannedLengthSeconds, "the Ride Screen knows how long the ride is")
 
         advanceTimeBy(61.seconds)
         runCurrent()
