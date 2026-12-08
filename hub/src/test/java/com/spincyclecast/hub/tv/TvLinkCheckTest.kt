@@ -26,7 +26,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * The pre-ride check wizard step 4 runs, against the TV Companion's real end
@@ -175,6 +174,3 @@ class TvLinkCheckTest {
         servers.last { it.port == address.port }.stop()
     }
 }
-
-/** How long a test waits on the real link; generous so a loaded CI runner passes, as a pass never waits it out. */
-private val WAIT = 15.seconds

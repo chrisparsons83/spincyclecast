@@ -144,10 +144,7 @@ class TvLink(
      */
     suspend fun check() {
         try {
-            finder.find().collectLatest { address ->
-                _status.value = TvStatus.NotFound
-                if (address != null) keepConnected(address, ::holdWhileConnected)
-            }
+            connectToWhicheverTvIsFound(::holdWhileConnected)
             // A finder that stops looking leaves the last word, Update the TV Companion included, until step 4 closes.
             awaitCancellation()
         } finally {
@@ -192,14 +189,17 @@ class TvLink(
         launch {
             placement.map { it.side }.distinctUntilChanged().drop(1).collect { settings.setLastOverlaySide(it) }
         }
-        sendToWhicheverTvIsFound(ride)
+        connectToWhicheverTvIsFound { sendWhileConnected(ride, it) }
     }
 
-    /** Sends [ride] to whichever TV Companion is found, until the ride ends. */
-    private suspend fun sendToWhicheverTvIsFound(ride: RideHubState.Riding) {
+    /**
+     * Keeps a link to whichever TV Companion is found, running [whileConnected]
+     * on each connection, until cancelled or the finder stops looking.
+     */
+    private suspend fun connectToWhicheverTvIsFound(whileConnected: suspend (LinkSession) -> Unit) {
         finder.find().collectLatest { address ->
             _status.value = TvStatus.NotFound
-            if (address != null) keepConnected(address) { sendWhileConnected(ride, it) }
+            if (address != null) keepConnected(address, whileConnected)
         }
     }
 
