@@ -66,6 +66,19 @@ class TvCompanionTest {
     }
 
     @Test
+    fun `a Ride Hub that says hello after a ride has ended doesn't hear that ride's playlist`() = runBlocking {
+        val first = connect()
+        first.send(HubMessage.StateSync(playlistId = "PLride"))
+        awaitStatus(first, PlaylistStatus.Opened)
+        first.send(HubMessage.RideEnded)
+        withTimeout(5.seconds) { first.awaitClosed() }
+
+        val next = assertIs<Handshake.Connected>(LinkClient().also { lateHubs += it }.connect("127.0.0.1", port)).session
+
+        assertEquals(PlaylistStatus.None, withTimeout(5.seconds) { next.status.first { it != null } }?.playlist)
+    }
+
+    @Test
     fun `a ride shows the overlay with the live watts of each frame and ending it hides the overlay`() = runBlocking {
         val link = connect()
 

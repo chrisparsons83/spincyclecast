@@ -162,6 +162,8 @@ class TvCompanion(
             }
             HubMessage.RideEnded -> {
                 ride = null
+                // The video plays on, but the next Ride Hub to say hello isn't told this ride's playlist opened.
+                playlist = PlaylistStatus.None
                 videoPaused = false
                 watchdog?.cancel()
                 sessionWatch?.cancel()
