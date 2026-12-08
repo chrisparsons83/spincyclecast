@@ -27,6 +27,7 @@ installed, the two adb grants, and YouTube's TV app signed in.
 - [ ] Revoke the permission (`adb shell appops set com.spincyclecast.tv
       SYSTEM_ALERT_WINDOW deny`) and start a ride: the Ride Screen says "TV
       needs the overlay permission" and the show/hide button is greyed out.
+      Before that ride, wizard step 4's TV chip already says so.
       Grant it again ([README](../README.md#permissions-and-youtube-on-the-tv))
       afterwards.
 - [ ] Power-cycle the Onn (unplug it), don't open the app, and start another
@@ -34,6 +35,9 @@ installed, the two adb grants, and YouTube's TV app signed in.
       TV Companion started at boot.
 - [ ] With the Onn off, start a ride: the chip reads "TV: not found" and the ride
       records as normal.
+- [ ] With the Onn off, open wizard step 4: its TV chip reads "TV: not found".
+      Switch the Onn on and wait for it to boot: the chip turns to "TV:
+      connected" without leaving the step, and the TV shows nothing.
 
 - [ ] Build a Ride Queue of two or three ordinary videos (no live streams) and
       start a ride with it. Within a few seconds a private playlist named like

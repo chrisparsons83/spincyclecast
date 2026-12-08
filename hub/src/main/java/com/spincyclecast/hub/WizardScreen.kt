@@ -23,9 +23,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +43,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.spincyclecast.hub.queue.CoverageMeter
 import com.spincyclecast.hub.queue.FallbackNotice
 import com.spincyclecast.hub.queue.QueuedVideo
@@ -50,6 +55,7 @@ import com.spincyclecast.hub.storage.WatchProgress
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.telemetry.StrapStatus
+import com.spincyclecast.hub.tv.TvStatus
 import com.spincyclecast.hub.workout.MAX_NUDGE_WATTS
 import com.spincyclecast.hub.workout.NUDGE_STEP_WATTS
 import com.spincyclecast.hub.workout.ShapeRotation
@@ -107,6 +113,12 @@ fun WizardScreen(
     fallbackNotice: FallbackNotice? = null,
     /** Every video's Watch Progress by video ID, for step 4's marks and meter. */
     watchProgress: Map<String, WatchProgress> = emptyMap(),
+    /** How the TV Companion stands, for step 4's TV chip, as [checkTv] finds it. */
+    tvStatus: TvStatus = TvStatus.NotFound,
+    /** Whether the TV Companion says it lacks the overlay permission. */
+    tvPermissionMissing: Boolean = false,
+    /** The pre-ride check of the TV Companion, run while step 4 is on screen and the app in the foreground. */
+    checkTv: suspend () -> Unit = {},
 ) {
     ScreenOrientation(Orientation.Portrait)
     // Null is Free Ride; the family picked in History, else the Weekly Plan's, starts selected.
@@ -139,6 +151,9 @@ fun WizardScreen(
                 watchProgress = watchProgress,
                 rideLengthSeconds = rideLengthSeconds,
                 overlaySide = overlaySide,
+                tvStatus = tvStatus,
+                tvPermissionMissing = tvPermissionMissing,
+                checkTv = checkTv,
                 bike = bike,
                 strap = strap,
                 onAllowBluetooth = onAllowBluetooth,
@@ -532,7 +547,8 @@ private fun LengthAndNudgeStep(
 /**
  * Step 4: the coverage meter, the queued videos, the TV status and the side
  * the Telemetry Overlay starts on, then Start ride last. A short queue warns
- * but never blocks the start.
+ * but never blocks the start, and neither does the TV. The TV Companion is
+ * checked while this step is on screen in the foreground, until Start ride.
  */
 @Composable
 private fun VideosStep(
@@ -542,6 +558,9 @@ private fun VideosStep(
     watchProgress: Map<String, WatchProgress>,
     rideLengthSeconds: Int?,
     overlaySide: OverlaySide,
+    tvStatus: TvStatus,
+    tvPermissionMissing: Boolean,
+    checkTv: suspend () -> Unit,
     bike: BikeStatus?,
     strap: StrapStatus?,
     onAllowBluetooth: () -> Unit,
@@ -549,6 +568,12 @@ private fun VideosStep(
     onBack: () -> Unit,
     onStart: () -> Unit,
 ) {
+    // The ride looks for the TV on its own once started, so the check stops at Start ride.
+    var starting by remember { mutableStateOf(false) }
+    if (!starting) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { checkTv() } }
+    }
     val meter = CoverageMeter(queue, rideLengthSeconds, watchProgress)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -583,8 +608,7 @@ private fun VideosStep(
             Text(stringResource(R.string.add_or_change_videos))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // The TV link arrives with the TV Companion; until then the TV is never connected.
-            AssistChip(onClick = {}, label = { Text(stringResource(R.string.tv_not_connected)) })
+            TvChip(tvStatus, permissionMissing = tvPermissionMissing)
             if (bike is BikeStatus.Connected) {
                 AssistChip(onClick = {}, label = { Text(stringResource(R.string.bike_connected)) })
             }
@@ -600,7 +624,14 @@ private fun VideosStep(
             )
         }
         // On the real source the bike is required to start a ride.
-        Button(onClick = onStart, enabled = bike.allowsStart(), modifier = Modifier.fillMaxWidth().height(64.dp)) {
+        Button(
+            onClick = {
+                starting = true
+                onStart()
+            },
+            enabled = bike.allowsStart(),
+            modifier = Modifier.fillMaxWidth().height(64.dp),
+        ) {
             Text(stringResource(R.string.start_ride), style = MaterialTheme.typography.titleLarge)
         }
     }

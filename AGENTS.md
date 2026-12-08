@@ -27,7 +27,7 @@ Navigation for agents working in this repo.
   tests) and the rider's sign-in, `queue/` the Ride Queue builder, coverage
   meter, the ride's private YouTube playlist and the Watch Progress tracker, `history/` the History page's and the ride detail's numbers worked out
   from stored rides and the Steady Watts log, `tv/` the link to the TV Companion (NSD discovery, the
-  hello, the Overlay Frames and the status behind the Ride Screen's TV chip), and the screens sit
+  hello, the Overlay Frames and the status behind the TV chip on wizard step 4 and the Ride Screen), and the screens sit
   at the package root. Tests mirror the source tree.
 - `shared` holds the messages and both ends of the link (`link/`: the Ktor
   server the TV Companion runs and the client the Ride Hub connects with), so

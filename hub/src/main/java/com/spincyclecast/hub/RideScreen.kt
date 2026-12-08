@@ -363,40 +363,6 @@ private fun ConnectionChip(
     StatusChip(stringResource(label), color)
 }
 
-/** One word on how things stand, in a coloured box. */
-@Composable
-private fun StatusChip(text: String, color: Color, fontWeight: FontWeight? = null) {
-    Surface(color = color, shape = MaterialTheme.shapes.small) {
-        Text(
-            text,
-            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = fontWeight,
-        )
-    }
-}
-
-/** Whether the ride is reaching the TV Companion, and playing the Ride Queue there; the ride never waits for it. */
-@Composable
-private fun TvChip(status: TvStatus, playlist: PlaylistStatus?) {
-    val playlistFailed = status == TvStatus.Connected && playlist == PlaylistStatus.Failed
-    val problem = status == TvStatus.UpdateNeeded || playlistFailed
-    StatusChip(
-        stringResource(
-            when (status) {
-                TvStatus.NotFound -> R.string.tv_not_found
-                TvStatus.Connected -> when (playlist) {
-                    PlaylistStatus.Opened -> R.string.tv_playing_queue
-                    PlaylistStatus.Failed -> R.string.tv_queue_failed
-                    PlaylistStatus.None, null -> R.string.tv_connected
-                }
-                TvStatus.UpdateNeeded -> R.string.tv_update_needed
-            },
-        ),
-        if (problem) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
-    )
-}
-
 /**
  * Four arrows that dock the Telemetry Overlay to their side, the one it is on
  * marked, around a centre button that shows or hides it.

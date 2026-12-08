@@ -46,6 +46,26 @@ class TvCompanionTest {
     }
 
     @Test
+    fun `a Ride Hub that only says hello is told what the TV shows, and the TV draws nothing`() = runBlocking {
+        val link = connect()
+
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = true, OverlaySide.Right, visible = false))
+        assertEquals(PlaylistStatus.None, link.status.value?.playlist)
+        delay(200.milliseconds)
+        assertEquals(TelemetryOverlay.Hidden, companion.overlay.value)
+        assertEquals(null, companion.banner.value)
+    }
+
+    @Test
+    fun `a Ride Hub that only says hello hears that the TV lacks the overlay permission`() = runBlocking<Unit> {
+        overlayPermission = false
+
+        val link = connect()
+
+        awaitOverlayStatus(link, OverlayStatus(permissionGranted = false, OverlaySide.Right, visible = false))
+    }
+
+    @Test
     fun `a ride shows the overlay with the live watts of each frame and ending it hides the overlay`() = runBlocking {
         val link = connect()
 
