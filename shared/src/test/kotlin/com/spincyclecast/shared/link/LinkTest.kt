@@ -78,6 +78,44 @@ class LinkTest {
     }
 
     @Test
+    fun `a Ride Hub that says hello on the same version is greeted at once, and one on another version is not`() = runBlocking<Unit> {
+        val hellos = MutableStateFlow(0)
+        lateinit var greeting: LinkServer
+        greeting = LinkServer(
+            onMessage = {},
+            onHello = {
+                hellos.value++
+                greeting.send(TvMessage.Status(PlaylistStatus.None, OverlayStatus(permissionGranted = false, OverlaySide.Right, visible = false)))
+            },
+        )
+        try {
+            val port = greeting.start()
+            assertIs<Handshake.Mismatch>(client(protocolVersion = 99).connect(LOCALHOST, port))
+            assertEquals(0, hellos.value)
+
+            val session = assertIs<Handshake.Connected>(client().connect(LOCALHOST, port)).session
+
+            val status = withTimeout(5.seconds) { session.status.first { it != null } }
+            assertEquals(false, status?.overlay?.permissionGranted)
+            assertEquals(1, hellos.value)
+        } finally {
+            greeting.stop()
+        }
+    }
+
+    @Test
+    fun `the TV Companion knows while a Ride Hub on the same version is connected`() = runBlocking<Unit> {
+        val port = server.start()
+        assertEquals(false, server.hubConnected.value)
+
+        val session = assertIs<Handshake.Connected>(client().connect(LOCALHOST, port)).session
+        withTimeout(5.seconds) { server.hubConnected.first { it } }
+        session.close()
+
+        withTimeout(5.seconds) { server.hubConnected.first { !it } }
+    }
+
+    @Test
     fun `the TV Companion closes the link once it has the ride end, so the Ride Hub never closes over its last message`() = runBlocking {
         val port = server.start()
         val session = assertIs<Handshake.Connected>(client().connect(LOCALHOST, port)).session

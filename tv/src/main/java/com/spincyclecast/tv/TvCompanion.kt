@@ -62,7 +62,8 @@ data class OverlayBanner(val text: String, val lost: Boolean)
  * video change and every [nowPlayingEvery]; the Ride Hub's skip, pause and
  * resume reach the video through the session. Nothing is drawn without the overlay permission,
  * which [overlayPermission] checks afresh each time. Every change is reported
- * back to the Ride Hub as a status.
+ * back to the Ride Hub as a status, and so is how things stand when a Ride Hub
+ * says hello, ride or not.
  */
 class TvCompanion(
     private val player: YouTubePlayer,
@@ -103,7 +104,7 @@ class TvCompanion(
     @Volatile
     private var videoPaused = false
 
-    private val link = LinkServer(onMessage = ::onMessage)
+    private val link = LinkServer(onMessage = ::onMessage, onHello = ::onHello)
 
     /** The playlist YouTube's TV app was last opened on, so a Ride Hub joining late doesn't restart it. */
     private var playing: String? = null
@@ -161,6 +162,8 @@ class TvCompanion(
             }
             HubMessage.RideEnded -> {
                 ride = null
+                // The video plays on, but the next Ride Hub to say hello isn't told this ride's playlist opened.
+                playlist = PlaylistStatus.None
                 videoPaused = false
                 watchdog?.cancel()
                 sessionWatch?.cancel()
@@ -179,6 +182,12 @@ class TvCompanion(
             is HubMessage.Hello -> Unit
         }
     }
+
+    /**
+     * Tells a Ride Hub that has just said hello what the TV shows, so it
+     * learns about the overlay permission before a ride; draws nothing new.
+     */
+    private suspend fun onHello() = changing.withLock { report() }
 
     /** Starts the wait for the next frame: after [dimAfter] the overlay dims, after [hideAfter] it hides. */
     private fun watchFrames() {

@@ -284,7 +284,6 @@
     <string name="youtube_sign_in_failed">Couldn\'t open Google sign-in.</string>
     <string name="youtube_signed_in">Signed in</string>
     <string name="youtube_signed_out">Not signed in</string>
-    <string name="tv_not_connected">TV not connected</string>
     <string name="dock_overlay_left">Dock the overlay left</string>
     <string name="dock_overlay_right">Dock the overlay right</string>
     <string name="dock_overlay_top">Dock the overlay top</string>

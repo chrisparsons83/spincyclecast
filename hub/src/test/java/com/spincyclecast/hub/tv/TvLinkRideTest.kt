@@ -670,6 +670,3 @@ class TvLinkRideTest {
             ?: throw AssertionError("Timed out after $timeout; the TV Companion received: ${received.value}")
     }
 }
-
-/** How long a test waits on the real link or ride; generous so a loaded CI runner passes, as a pass never waits it out. */
-private val WAIT = 15.seconds

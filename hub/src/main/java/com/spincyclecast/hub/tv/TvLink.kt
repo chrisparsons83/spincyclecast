@@ -16,6 +16,7 @@ import com.spincyclecast.shared.link.LinkClient
 import com.spincyclecast.shared.link.LinkSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -40,12 +41,12 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 
-/** What the Ride Screen's TV chip says about the TV Companion. */
+/** What the TV chip, on wizard step 4 and the Ride Screen, says about the TV Companion. */
 enum class TvStatus {
     /** No TV Companion found, or none answering; the ride carries on without it. */
     NotFound,
 
-    /** The ride is reaching the TV Companion. */
+    /** The ride, or wizard step 4's pre-ride check, is reaching the TV Companion. */
     Connected,
 
     /** The TV Companion speaks another protocol version; the ride runs on the Ride Screen only. */
@@ -78,6 +79,8 @@ fun interface TvFinder {
  * ride's, and the ride end; it hears back what YouTube is playing. When the link drops it retries with
  * backoff for the rest of the ride and syncs again. The ride never waits for
  * it: with no TV Companion found the ride runs on the Ride Screen alone.
+ * Before a ride, wizard step 4 runs a pre-ride [check] that drives the same
+ * [status] and overlay permission.
  *
  * Each ride starts with the overlay showing on the side last docked to, kept
  * in [settings]; steps are named with [stepName].
@@ -132,6 +135,39 @@ class TvLink(
     /** Shows the Telemetry Overlay if hidden, hides it if showing. */
     fun toggleOverlay() = placement.update { it.copy(visible = !it.visible) }
 
+    /**
+     * The pre-ride check, while wizard step 4 is on screen: finds the TV
+     * Companion, says hello and holds that connection open, sending nothing
+     * else, so [status] and the overlay permission say how the TV stands and
+     * the TV draws nothing. Retries as a ride does, stops at a protocol
+     * mismatch, and runs until cancelled, which closes the connection.
+     */
+    suspend fun check() {
+        try {
+            connectToWhicheverTvIsFound(::holdWhileConnected)
+            // A finder that stops looking leaves the last word, Update the TV Companion included, until step 4 closes.
+            awaitCancellation()
+        } finally {
+            _status.value = TvStatus.NotFound
+        }
+    }
+
+    /** Holds the check's hello-only [session] open until it drops, hearing what the TV says it shows. */
+    private suspend fun holdWhileConnected(session: LinkSession) {
+        _status.value = TvStatus.Connected
+        try {
+            coroutineScope {
+                val hearing = launch { session.status.collect { tvOverlay.value = it?.overlay } }
+                session.awaitClosed()
+                hearing.cancel()
+            }
+        } finally {
+            _status.value = TvStatus.NotFound
+            tvOverlay.value = null
+            withContext(NonCancellable) { runCatching { session.close() } }
+        }
+    }
+
     /** Sends each ride in [states] to the TV Companion, until cancelled. */
     suspend fun follow(states: Flow<RideHubState?>) {
         states
@@ -153,27 +189,31 @@ class TvLink(
         launch {
             placement.map { it.side }.distinctUntilChanged().drop(1).collect { settings.setLastOverlaySide(it) }
         }
-        sendToWhicheverTvIsFound(ride)
+        connectToWhicheverTvIsFound { sendWhileConnected(ride, it) }
     }
 
-    /** Sends [ride] to whichever TV Companion is found, until the ride ends. */
-    private suspend fun sendToWhicheverTvIsFound(ride: RideHubState.Riding) {
+    /**
+     * Keeps a link to whichever TV Companion is found, running [whileConnected]
+     * on each connection, until cancelled or the finder stops looking.
+     */
+    private suspend fun connectToWhicheverTvIsFound(whileConnected: suspend (LinkSession) -> Unit) {
         finder.find().collectLatest { address ->
             _status.value = TvStatus.NotFound
-            if (address != null) keepRideSynced(ride, address)
+            if (address != null) keepConnected(address, whileConnected)
         }
     }
 
     /**
-     * Sends [ride] to the TV Companion at [address] until the ride ends, or
-     * the TV Companion turns out to speak another protocol version. When the
-     * link can't be made or drops, tries again after [retryDelay] (backing
-     * off while it keeps failing) for the rest of the ride; each connection
-     * starts with a full state sync. A link that held for [STABLE_LINK] starts
-     * the backoff over; one that drops sooner keeps backing off, so a TV that
-     * accepts and drops again isn't retried every second all ride.
+     * Keeps a link to the TV Companion at [address], running [whileConnected]
+     * on each connection, until cancelled or the TV Companion turns out to
+     * speak another protocol version. When the link can't be made or drops,
+     * tries again after [retryDelay] (backing off while it keeps failing); in
+     * a ride each connection starts with a full state sync. A link that held
+     * for [STABLE_LINK] starts the backoff over; one that drops sooner keeps
+     * backing off, so a TV that accepts and drops again isn't retried every
+     * second all ride.
      */
-    private suspend fun keepRideSynced(ride: RideHubState.Riding, address: TvAddress) {
+    private suspend fun keepConnected(address: TvAddress, whileConnected: suspend (LinkSession) -> Unit) {
         var failures = 0
         while (true) {
             val handshake = ignoringLinkFailures { client.connect(address.host, address.port) }
@@ -184,7 +224,7 @@ class TvLink(
                     return
                 }
                 is Handshake.Connected -> {
-                    val connectedFor = measureTime { sendWhileConnected(ride, handshake.session) }
+                    val connectedFor = measureTime { whileConnected(handshake.session) }
                     if (connectedFor >= STABLE_LINK) failures = 0
                     delay(retryDelay(failures++))
                 }

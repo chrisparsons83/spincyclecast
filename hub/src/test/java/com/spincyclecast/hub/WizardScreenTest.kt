@@ -27,10 +27,12 @@ import com.spincyclecast.hub.settings.RememberedStrap
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.telemetry.StrapStatus
+import com.spincyclecast.hub.tv.TvStatus
 import com.spincyclecast.hub.workout.ShapeRotation
 import com.spincyclecast.hub.workout.WeekStatus
 import com.spincyclecast.hub.workout.WeeklyPlan
 import com.spincyclecast.shared.OverlaySide
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -53,6 +55,11 @@ class WizardScreenTest {
     private var strap by mutableStateOf<StrapStatus?>(null)
     private var bluetoothAsked = 0
     private var bikeSetupDone by mutableStateOf(false)
+    private var tvStatus by mutableStateOf(TvStatus.NotFound)
+    private var tvPermissionMissing by mutableStateOf(false)
+
+    /** How many pre-ride checks of the TV Companion are running. */
+    private var checksRunning = 0
 
     private fun showWizard(queue: List<QueuedVideo>, pickedFamily: WorkoutFamily? = null) {
         compose.setContent {
@@ -80,6 +87,16 @@ class WizardScreenTest {
                     onAllowBluetooth = { bluetoothAsked++ },
                     bikeSetupDone = bikeSetupDone,
                     onBikeSetupDone = { bikeSetupDone = true },
+                    tvStatus = tvStatus,
+                    tvPermissionMissing = tvPermissionMissing,
+                    checkTv = {
+                        checksRunning++
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            checksRunning--
+                        }
+                    },
                     queueBuilder = { rideLengthSeconds, onDone ->
                         builderOpen = true
                         Button(onClick = {
@@ -107,13 +124,58 @@ class WizardScreenTest {
         compose.onNodeWithText("25:00 queued of a 30:00 ride").assertExists()
         compose.onNodeWithText("The queue is 5:00 shorter than the ride; the TV will stop before you do.").assertExists()
         compose.onNodeWithText("Rook endgames").assertExists()
-        compose.onNodeWithText("TV not connected").assertExists()
+        compose.onNodeWithText("TV: not found").assertExists()
         compose.onNodeWithText("Telemetry Overlay starts on the left").assertExists()
         compose.onAllNodes(hasClickAction()).onLast().assertTextEquals("Start ride")
 
         tap("Start ride")
 
         assertEquals(listOf<RidePlan>(RidePlan.Workout(WorkoutFamily.Endurance, 30, nudgeWatts = 0, shape = null)), started)
+    }
+
+    @Test
+    fun `step 4's TV chip says how the TV Companion stands, and Start ride stays enabled whatever it says`() {
+        showWizard(listOf(rookEndgames))
+        tap("Free Ride")
+        tap("Next")
+
+        for ((status, permissionMissing, text) in listOf(
+            Triple(TvStatus.NotFound, false, "TV: not found"),
+            Triple(TvStatus.Connected, false, "TV: connected"),
+            Triple(TvStatus.UpdateNeeded, false, "Update the TV Companion"),
+            Triple(TvStatus.Connected, true, "TV needs the overlay permission"),
+        )) {
+            tvStatus = status
+            tvPermissionMissing = permissionMissing
+            compose.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Start ride").performScrollTo().assertIsEnabled()
+        }
+    }
+
+    @Test
+    fun `the TV Companion is checked only while step 4 is on screen`() {
+        showWizard(listOf(rookEndgames))
+        compose.waitForIdle()
+        assertEquals(0, checksRunning, "step 1")
+        tap("Free Ride")
+        tap("Next")
+        compose.waitForIdle()
+        assertEquals(1, checksRunning, "step 4")
+
+        tap("Add or change videos")
+        compose.waitForIdle()
+        assertEquals(0, checksRunning, "the queue builder")
+        compose.onNodeWithText("Builder for null s: Done").performClick()
+        compose.waitForIdle()
+        assertEquals(1, checksRunning, "back on step 4")
+
+        tap("Back")
+        compose.waitForIdle()
+        assertEquals(0, checksRunning, "back on step 1")
+        tap("Next")
+        tap("Start ride")
+        compose.waitForIdle()
+        assertEquals(0, checksRunning, "after Start ride")
     }
 
     @Test

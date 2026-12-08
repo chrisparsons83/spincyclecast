@@ -242,6 +242,9 @@ class MainActivity : ComponentActivity() {
                                         onAllowBluetooth = allowBluetooth,
                                         bikeSetupDone = bikeSetupDone,
                                         onBikeSetupDone = riderViewModel::finishBikeSetup,
+                                        tvStatus = tvStatus,
+                                        tvPermissionMissing = tvOverlay.permissionMissing,
+                                        checkTv = tvLink::check,
                                         queueBuilder = { rideLengthSeconds, onDone ->
                                             RideQueueBuilderScreen(
                                                 sources = queueSources,

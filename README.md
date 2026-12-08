@@ -189,8 +189,8 @@ adb -s "$TV" shell cmd notification allow_listener com.spincyclecast.tv/com.spin
       the bottom of the first screen open **Debug settings** and choose
       **Simulated ride**.
 - [ ] Choose **Free Ride → Next → Add or change videos**, add two ordinary
-      videos (no live streams), **Done → Start ride**. (The "TV not connected"
-      chip on this last step doesn't reflect the TV; go by the Ride Screen's.)
+      videos (no live streams), **Done**. Before you start, the TV chip on
+      this last step reads "TV: connected"; then **Start ride**.
 - [ ] The Ride Screen's chip reads "TV: connected", then "TV: playing the Ride
       Queue".
 - [ ] A strip on the right of the TV shows the numbers, changing every second.
