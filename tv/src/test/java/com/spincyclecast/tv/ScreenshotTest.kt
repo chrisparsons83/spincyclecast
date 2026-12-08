@@ -60,7 +60,11 @@ class ScreenshotTest {
     @Test
     fun `Signal Lost banner`() = capture("signal-lost") {
         Strip(frame.copy(watts = null, wattsFit = null, knob = null, knobFit = null, cadenceRpm = null, cadenceFit = null, bikeLost = true))
-        SignalBanner(OverlayBanner("Bike Signal Lost · pausing in 7 s", lost = true), Modifier.align(Alignment.TopCenter))
+        // Beside a right strip the banner's window takes the rest of the width.
+        SignalBanner(
+            OverlayBanner("Bike Signal Lost · pausing in 7 s", lost = true),
+            Modifier.align(Alignment.TopStart).fillMaxWidth(1f - OverlayWindow.STRIP_WIDTH.toFloat()),
+        )
     }
 
     @Composable

@@ -27,7 +27,9 @@ import kotlin.math.roundToInt
  * `TYPE_APPLICATION_OVERLAY` window that never takes focus or touches:
  * docked left or right as a full-height strip about a fifth of the screen
  * wide, or top or bottom as a full-width band. The Signal Lost banner is a
- * window of its own across the top, so it shows with the overlay hidden.
+ * window of its own, so it shows with the overlay hidden. It runs along the
+ * top of whatever of the screen the overlay leaves: beside a strip, below a
+ * top band.
  * Drawing needs the overlay permission, granted once over adb.
  */
 class OverlayWindow(private val context: Context) {
@@ -47,9 +49,10 @@ class OverlayWindow(private val context: Context) {
                 shown.content = overlay
             }
         }
+        placeBanner()
     }
 
-    /** Shows [banner] across the top of the screen, or takes it away when null. */
+    /** Shows [banner] along the top, clear of the overlay, or takes it away when null. */
     fun showBanner(banner: OverlayBanner?) {
         if (banner == null) {
             bannerWindow?.let(::removeWindow)
@@ -62,21 +65,35 @@ class OverlayWindow(private val context: Context) {
 
     private fun addBannerWindow(): Window<OverlayBanner>? {
         if (!Settings.canDrawOverlays(context)) return null
-        val added = Window<OverlayBanner>(ComposeView(context), OverlaySide.Top) { SignalBanner(it) }
-        windows.addView(added.view, bannerLayout())
+        val side = window?.side
+        val added = Window<OverlayBanner>(ComposeView(context), side) { SignalBanner(it) }
+        windows.addView(added.view, bannerLayout(side))
         bannerWindow = added
         return added
     }
 
-    private fun bannerLayout() = WindowManager.LayoutParams(
-        WindowManager.LayoutParams.MATCH_PARENT,
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-        PixelFormat.TRANSLUCENT,
-    ).apply { gravity = Gravity.TOP }
+    /** Moves the banner, if it is up, when the overlay has moved, shown or hidden. */
+    private fun placeBanner() {
+        val banner = bannerWindow ?: return
+        val side = window?.side
+        if (banner.side == side) return
+        windows.updateViewLayout(banner.view, bannerLayout(side))
+        banner.side = side
+    }
+
+    /** The banner's place beside an overlay docked to [side]; null with no overlay. */
+    private fun bannerLayout(side: OverlaySide?): WindowManager.LayoutParams {
+        val screen = context.resources.displayMetrics
+        val width = if (side?.isStrip == true) screen.widthPixels - stripWidthPixels() else WindowManager.LayoutParams.MATCH_PARENT
+        return overlayParams(width, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.TOP or when (side) {
+                OverlaySide.Left -> Gravity.END
+                OverlaySide.Right -> Gravity.START
+                OverlaySide.Top, OverlaySide.Bottom, null -> Gravity.CENTER_HORIZONTAL
+            }
+            y = if (side == OverlaySide.Top) bandHeightPixels() else 0
+        }
+    }
 
     private fun add(side: OverlaySide): Window<TelemetryOverlay.Showing>? {
         if (!Settings.canDrawOverlays(context)) {
@@ -100,16 +117,10 @@ class OverlayWindow(private val context: Context) {
     }
 
     private fun layoutFor(side: OverlaySide): WindowManager.LayoutParams {
-        val screen = context.resources.displayMetrics
         val strip = side.isStrip
-        return WindowManager.LayoutParams(
-            if (strip) (screen.widthPixels * STRIP_WIDTH).roundToInt() else WindowManager.LayoutParams.MATCH_PARENT,
-            if (strip) WindowManager.LayoutParams.MATCH_PARENT else (screen.heightPixels * BAND_HEIGHT).roundToInt(),
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT,
+        return overlayParams(
+            if (strip) stripWidthPixels() else WindowManager.LayoutParams.MATCH_PARENT,
+            if (strip) WindowManager.LayoutParams.MATCH_PARENT else bandHeightPixels(),
         ).apply {
             gravity = when (side) {
                 OverlaySide.Left -> Gravity.START or Gravity.TOP
@@ -120,13 +131,30 @@ class OverlayWindow(private val context: Context) {
         }
     }
 
+    private fun stripWidthPixels() = (context.resources.displayMetrics.widthPixels * STRIP_WIDTH).roundToInt()
+
+    private fun bandHeightPixels() = (context.resources.displayMetrics.heightPixels * BAND_HEIGHT).roundToInt()
+
+    /** A window over other apps that never takes focus or touches. */
+    private fun overlayParams(width: Int, height: Int) = WindowManager.LayoutParams(
+        width,
+        height,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT,
+    )
+
     /**
-     * The overlay window's Compose view. A window added from a service has no
-     * activity to own it, so it carries its own lifecycle and saved state.
+     * One of the overlay's windows and its Compose view. A window added from a
+     * service has no activity to own it, so it carries its own lifecycle and
+     * saved state.
      */
     private class Window<T : Any>(
         val view: ComposeView,
-        var side: OverlaySide,
+        /** Where the overlay's window is docked; for the banner's, the overlay it keeps clear of, if any. */
+        var side: OverlaySide?,
         private val draw: @Composable (T) -> Unit,
     ) : SavedStateRegistryOwner {
         private val lifecycleRegistry = LifecycleRegistry(this)

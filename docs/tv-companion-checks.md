@@ -86,8 +86,15 @@ couldn't open the Ride Queue".
       the Ride Screen's chip goes from "not found" to "connected" and the
       overlay appears mid-ride.
 - [ ] Pull the strap off (or switch the bike off): the TV shows the red Signal
-      Lost banner across the top with the same words as the Ride Screen, the
+      Lost banner along the top with the same words as the Ride Screen, the
       lost numbers read "--" with a small red mark, and hiding the overlay
       from the pad leaves the banner showing.
 - [ ] Pause the ride: the Step card says "Paused". Resume: it goes.
+- [ ] With the overlay as a strip, in a Workout that is both paused and in
+      Signal Lost (switch the bike off), read it from the saddle: every line
+      of every card reads whole, and the banner doesn't cover the strip.
+- [ ] With the banner still up, press each arrow on the overlay pad and then
+      its centre: beside a strip the banner takes the rest of the width, it
+      sits just below a top band, and it spans the top with the overlay at the
+      bottom or hidden.
 - [ ] End the ride: the overlay and the banner go away.

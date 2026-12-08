@@ -10,9 +10,9 @@
     <string name="cadence">%1$s rpm</string>
     <string name="cadence_hint">@ %1$d</string>
     <string name="kcal">%1$s kcal</string>
-    <string name="step_line">%1$s · %2$s</string>
-    <string name="next_step">Next: %1$s · %2$s · %3$s</string>
-    <string name="elapsed_remaining">%1$s · %2$s left</string>
+    <string name="dot_joined">%1$s · %2$s</string>
+    <string name="next_step">Next: %1$s</string>
+    <string name="time_left">%1$s left</string>
     <string name="paused">Paused</string>
     <string name="phone_disconnected">Phone disconnected, recording may have stopped</string>
     <string name="workout_complete">Workout complete</string>
