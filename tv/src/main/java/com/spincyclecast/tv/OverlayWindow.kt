@@ -37,19 +37,23 @@ class OverlayWindow(private val context: Context) {
     private var window: Window<TelemetryOverlay.Showing>? = null
     private var bannerWindow: Window<OverlayBanner>? = null
 
+    /** The side [window] is docked to, which the banner keeps clear of; null with no overlay up. */
+    private var dockedSide: OverlaySide? = null
+
     fun show(overlay: TelemetryOverlay) {
+        val before = dockedSide
         when (overlay) {
             TelemetryOverlay.Hidden -> remove()
             is TelemetryOverlay.Showing -> {
                 val shown = window ?: add(overlay.side) ?: return
-                if (shown.side != overlay.side) {
+                if (dockedSide != overlay.side) {
                     windows.updateViewLayout(shown.view, layoutFor(overlay.side))
-                    shown.side = overlay.side
+                    dockedSide = overlay.side
                 }
                 shown.content = overlay
             }
         }
-        placeBanner()
+        if (dockedSide != before) bannerWindow?.let { windows.updateViewLayout(it.view, bannerLayout()) }
     }
 
     /** Shows [banner] along the top, clear of the overlay, or takes it away when null. */
@@ -65,24 +69,15 @@ class OverlayWindow(private val context: Context) {
 
     private fun addBannerWindow(): Window<OverlayBanner>? {
         if (!Settings.canDrawOverlays(context)) return null
-        val side = window?.side
-        val added = Window<OverlayBanner>(ComposeView(context), side) { SignalBanner(it) }
-        windows.addView(added.view, bannerLayout(side))
+        val added = Window<OverlayBanner>(ComposeView(context)) { SignalBanner(it) }
+        windows.addView(added.view, bannerLayout())
         bannerWindow = added
         return added
     }
 
-    /** Moves the banner, if it is up, when the overlay has moved, shown or hidden. */
-    private fun placeBanner() {
-        val banner = bannerWindow ?: return
-        val side = window?.side
-        if (banner.side == side) return
-        windows.updateViewLayout(banner.view, bannerLayout(side))
-        banner.side = side
-    }
-
-    /** The banner's place beside an overlay docked to [side]; null with no overlay. */
-    private fun bannerLayout(side: OverlaySide?): WindowManager.LayoutParams {
+    /** The banner's place, clear of the overlay at [dockedSide]. */
+    private fun bannerLayout(): WindowManager.LayoutParams {
+        val side = dockedSide
         val screen = context.resources.displayMetrics
         val width = if (side?.isStrip == true) screen.widthPixels - stripWidthPixels() else WindowManager.LayoutParams.MATCH_PARENT
         return overlayParams(width, WindowManager.LayoutParams.WRAP_CONTENT).apply {
@@ -100,15 +95,17 @@ class OverlayWindow(private val context: Context) {
             Log.w(LOG_TAG, "No overlay permission; grant it with adb (see README.md's TV setup)")
             return null
         }
-        val added = Window<TelemetryOverlay.Showing>(ComposeView(context), side) { TelemetryCards(it) }
+        val added = Window<TelemetryOverlay.Showing>(ComposeView(context)) { TelemetryCards(it) }
         windows.addView(added.view, layoutFor(side))
         window = added
+        dockedSide = side
         return added
     }
 
     private fun remove() {
         window?.let(::removeWindow)
         window = null
+        dockedSide = null
     }
 
     private fun removeWindow(window: Window<*>) {
@@ -153,8 +150,6 @@ class OverlayWindow(private val context: Context) {
      */
     private class Window<T : Any>(
         val view: ComposeView,
-        /** Where the overlay's window is docked; for the banner's, the overlay it keeps clear of, if any. */
-        var side: OverlaySide?,
         private val draw: @Composable (T) -> Unit,
     ) : SavedStateRegistryOwner {
         private val lifecycleRegistry = LifecycleRegistry(this)

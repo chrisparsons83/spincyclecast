@@ -1,20 +1,20 @@
 package com.spincyclecast.tv
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.spincyclecast.shared.CurrentStep
 import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.NextStep
@@ -28,6 +28,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Every line of the Telemetry Overlay's cards reads whole, drawn at the size [OverlayWindow] gives it. */
 @RunWith(RobolectricTestRunner::class)
@@ -91,6 +92,15 @@ class OverlayLayoutTest {
     }
 
     @Test
+    fun `a band's profile grows into the next step's line on the last step, to 40 dp at most`() {
+        draw(OverlaySide.Bottom, steps, liveBike.copy(nextStep = null))
+
+        compose.onNodeWithTag(MINI_PROFILE).assertHeightIsAtLeast(20.dp)
+        val height = compose.onNodeWithTag(MINI_PROFILE).getUnclippedBoundsInRoot().height
+        assertTrue(height <= 40.dp, "the profile is $height tall")
+    }
+
+    @Test
     fun `a strip reads whole on a Free Ride past an hour`() {
         draw(OverlaySide.Right, emptyList(), freeRide)
 
@@ -123,12 +133,7 @@ class OverlayLayoutTest {
     private fun draw(side: OverlaySide, steps: List<OverlayStep>, frame: HubMessage.OverlayFrame) {
         compose.setContent {
             Box(Modifier.fillMaxSize()) {
-                val size = if (side.isStrip) {
-                    Modifier.fillMaxHeight().fillMaxWidth(OverlayWindow.STRIP_WIDTH.toFloat())
-                } else {
-                    Modifier.fillMaxWidth().fillMaxHeight(OverlayWindow.BAND_HEIGHT.toFloat())
-                }
-                TelemetryCards(TelemetryOverlay.Showing(side, steps, frame), size)
+                TelemetryCards(TelemetryOverlay.Showing(side, steps, frame), Modifier.overlayWindowSize(side))
             }
         }
     }
