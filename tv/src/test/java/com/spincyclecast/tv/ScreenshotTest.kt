@@ -3,7 +3,6 @@ package com.spincyclecast.tv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -53,22 +52,26 @@ class ScreenshotTest {
     fun `Telemetry Overlay as a bottom band`() = capture("overlay-band") {
         TelemetryCards(
             TelemetryOverlay.Showing(OverlaySide.Bottom, steps, frame),
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(OverlayWindow.BAND_HEIGHT.toFloat()),
+            Modifier.align(Alignment.BottomCenter).overlayWindowSize(OverlaySide.Bottom),
         )
     }
 
     @Test
     fun `Signal Lost banner`() = capture("signal-lost") {
         Strip(frame.copy(watts = null, wattsFit = null, knob = null, knobFit = null, cadenceRpm = null, cadenceFit = null, bikeLost = true))
-        SignalBanner(OverlayBanner("Bike Signal Lost · pausing in 7 s", lost = true), Modifier.align(Alignment.TopCenter))
+        // Beside a right strip the banner's window takes the rest of the width.
+        SignalBanner(
+            OverlayBanner("Bike Signal Lost · pausing in 7 s", lost = true),
+            Modifier.align(Alignment.TopStart).fillMaxWidth(1f - OverlayWindow.STRIP_WIDTH.toFloat()),
+        )
     }
 
     @Composable
     private fun BoxScope.Strip(frame: HubMessage.OverlayFrame) {
-        // The strip's window takes this fraction of the screen's width, at full height.
-        Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(OverlayWindow.STRIP_WIDTH.toFloat())) {
-            TelemetryCards(TelemetryOverlay.Showing(OverlaySide.Right, steps, frame))
-        }
+        TelemetryCards(
+            TelemetryOverlay.Showing(OverlaySide.Right, steps, frame),
+            Modifier.align(Alignment.CenterEnd).overlayWindowSize(OverlaySide.Right),
+        )
     }
 
     private fun capture(name: String, windows: @Composable BoxScope.() -> Unit) {

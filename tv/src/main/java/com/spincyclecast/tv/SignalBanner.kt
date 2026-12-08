@@ -13,7 +13,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The Signal Lost bar across the top of the TV: red while a source is lost, calmer for a "back" message. */
+/** The Signal Lost bar along the top of the TV: red while a source is lost, calmer for a "back" message. */
 @Composable
 fun SignalBanner(banner: OverlayBanner, modifier: Modifier = Modifier) {
     Text(

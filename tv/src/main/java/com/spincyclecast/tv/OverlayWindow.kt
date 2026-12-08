@@ -27,7 +27,9 @@ import kotlin.math.roundToInt
  * `TYPE_APPLICATION_OVERLAY` window that never takes focus or touches:
  * docked left or right as a full-height strip about a fifth of the screen
  * wide, or top or bottom as a full-width band. The Signal Lost banner is a
- * window of its own across the top, so it shows with the overlay hidden.
+ * window of its own, so it shows with the overlay hidden. It runs along the
+ * top of whatever of the screen the overlay leaves: beside a strip, below a
+ * top band.
  * Drawing needs the overlay permission, granted once over adb.
  */
 class OverlayWindow(private val context: Context) {
@@ -35,21 +37,26 @@ class OverlayWindow(private val context: Context) {
     private var window: Window<TelemetryOverlay.Showing>? = null
     private var bannerWindow: Window<OverlayBanner>? = null
 
+    /** The side [window] is docked to, which the banner keeps clear of; null with no overlay up. */
+    private var dockedSide: OverlaySide? = null
+
     fun show(overlay: TelemetryOverlay) {
+        val before = dockedSide
         when (overlay) {
             TelemetryOverlay.Hidden -> remove()
             is TelemetryOverlay.Showing -> {
                 val shown = window ?: add(overlay.side) ?: return
-                if (shown.side != overlay.side) {
+                if (dockedSide != overlay.side) {
                     windows.updateViewLayout(shown.view, layoutFor(overlay.side))
-                    shown.side = overlay.side
+                    dockedSide = overlay.side
                 }
                 shown.content = overlay
             }
         }
+        if (dockedSide != before) bannerWindow?.let { windows.updateViewLayout(it.view, bannerLayout()) }
     }
 
-    /** Shows [banner] across the top of the screen, or takes it away when null. */
+    /** Shows [banner] along the top, clear of the overlay, or takes it away when null. */
     fun showBanner(banner: OverlayBanner?) {
         if (banner == null) {
             bannerWindow?.let(::removeWindow)
@@ -62,36 +69,43 @@ class OverlayWindow(private val context: Context) {
 
     private fun addBannerWindow(): Window<OverlayBanner>? {
         if (!Settings.canDrawOverlays(context)) return null
-        val added = Window<OverlayBanner>(ComposeView(context), OverlaySide.Top) { SignalBanner(it) }
+        val added = Window<OverlayBanner>(ComposeView(context)) { SignalBanner(it) }
         windows.addView(added.view, bannerLayout())
         bannerWindow = added
         return added
     }
 
-    private fun bannerLayout() = WindowManager.LayoutParams(
-        WindowManager.LayoutParams.MATCH_PARENT,
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-        PixelFormat.TRANSLUCENT,
-    ).apply { gravity = Gravity.TOP }
+    /** The banner's place, clear of the overlay at [dockedSide]. */
+    private fun bannerLayout(): WindowManager.LayoutParams {
+        val side = dockedSide
+        val screen = context.resources.displayMetrics
+        val width = if (side?.isStrip == true) screen.widthPixels - stripWidthPixels() else WindowManager.LayoutParams.MATCH_PARENT
+        return overlayParams(width, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.TOP or when (side) {
+                OverlaySide.Left -> Gravity.END
+                OverlaySide.Right -> Gravity.START
+                OverlaySide.Top, OverlaySide.Bottom, null -> Gravity.CENTER_HORIZONTAL
+            }
+            y = if (side == OverlaySide.Top) bandHeightPixels() else 0
+        }
+    }
 
     private fun add(side: OverlaySide): Window<TelemetryOverlay.Showing>? {
         if (!Settings.canDrawOverlays(context)) {
             Log.w(LOG_TAG, "No overlay permission; grant it with adb (see README.md's TV setup)")
             return null
         }
-        val added = Window<TelemetryOverlay.Showing>(ComposeView(context), side) { TelemetryCards(it) }
+        val added = Window<TelemetryOverlay.Showing>(ComposeView(context)) { TelemetryCards(it) }
         windows.addView(added.view, layoutFor(side))
         window = added
+        dockedSide = side
         return added
     }
 
     private fun remove() {
         window?.let(::removeWindow)
         window = null
+        dockedSide = null
     }
 
     private fun removeWindow(window: Window<*>) {
@@ -100,16 +114,10 @@ class OverlayWindow(private val context: Context) {
     }
 
     private fun layoutFor(side: OverlaySide): WindowManager.LayoutParams {
-        val screen = context.resources.displayMetrics
         val strip = side.isStrip
-        return WindowManager.LayoutParams(
-            if (strip) (screen.widthPixels * STRIP_WIDTH).roundToInt() else WindowManager.LayoutParams.MATCH_PARENT,
-            if (strip) WindowManager.LayoutParams.MATCH_PARENT else (screen.heightPixels * BAND_HEIGHT).roundToInt(),
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT,
+        return overlayParams(
+            if (strip) stripWidthPixels() else WindowManager.LayoutParams.MATCH_PARENT,
+            if (strip) WindowManager.LayoutParams.MATCH_PARENT else bandHeightPixels(),
         ).apply {
             gravity = when (side) {
                 OverlaySide.Left -> Gravity.START or Gravity.TOP
@@ -120,13 +128,28 @@ class OverlayWindow(private val context: Context) {
         }
     }
 
+    private fun stripWidthPixels() = (context.resources.displayMetrics.widthPixels * STRIP_WIDTH).roundToInt()
+
+    private fun bandHeightPixels() = (context.resources.displayMetrics.heightPixels * BAND_HEIGHT).roundToInt()
+
+    /** A window over other apps that never takes focus or touches. */
+    private fun overlayParams(width: Int, height: Int) = WindowManager.LayoutParams(
+        width,
+        height,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT,
+    )
+
     /**
-     * The overlay window's Compose view. A window added from a service has no
-     * activity to own it, so it carries its own lifecycle and saved state.
+     * One of the overlay's windows and its Compose view. A window added from a
+     * service has no activity to own it, so it carries its own lifecycle and
+     * saved state.
      */
     private class Window<T : Any>(
         val view: ComposeView,
-        var side: OverlaySide,
         private val draw: @Composable (T) -> Unit,
     ) : SavedStateRegistryOwner {
         private val lifecycleRegistry = LifecycleRegistry(this)

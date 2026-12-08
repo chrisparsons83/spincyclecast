@@ -284,7 +284,7 @@ For the real ride:
 If the bike's or HR Strap's signal is lost mid-ride (Signal Lost), the phone
 and the TV both say so, and a lost bike pauses the ride:
 
-<img src="docs/screenshots/tv/signal-lost.png" width="600" alt="The Signal Lost banner across the top of the TV">
+<img src="docs/screenshots/tv/signal-lost.png" width="600" alt="The Signal Lost banner along the top of the TV, beside the overlay strip">
 
 When you end the ride you get its summary, and History (the 📈 on the first
 screen) keeps the weeks:

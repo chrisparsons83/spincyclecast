@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -22,12 +24,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,22 +55,28 @@ import java.util.Locale
 fun TelemetryCards(overlay: TelemetryOverlay.Showing, modifier: Modifier = Modifier) {
     val frame = overlay.frame
     val strip = overlay.side.isStrip
-    val cards: List<@Composable (Modifier) -> Unit> = listOf(
-        { StepCard(frame, overlay.steps, profileHeight = if (strip) 40.dp else 8.dp, it) },
-        { WattsCard(frame, it) },
-        { BikeCard(frame, it) },
-        { BodyCard(frame, it) },
-    )
     val spacing = Arrangement.spacedBy(CARD_GAP)
-    Box(modifier.fillMaxSize().background(BACKDROP).padding(CARD_GAP)) {
+    // A band is short: it gives up some of its top and bottom edge to fit the Step card's lines.
+    val edge = if (strip) CARD_GAP else CARD_GAP / 4
+    Box(modifier.fillMaxSize().background(BACKDROP).padding(horizontal = CARD_GAP, vertical = edge)) {
         Box(Modifier.fillMaxSize().alpha(if (overlay.disconnected) DIMMED else 1f)) {
             if (strip) {
+                // The Step card takes the height the others leave.
                 Column(Modifier.fillMaxSize(), verticalArrangement = spacing) {
-                    cards.forEachIndexed { index, card -> card(Modifier.fillMaxWidth().weight(if (index == 0) 1.4f else 1f)) }
+                    val card = Modifier.fillMaxWidth()
+                    StepCard(frame, overlay.steps, strip, card.weight(1f))
+                    WattsCard(frame, strip, card)
+                    BikeCard(frame, strip, card)
+                    BodyCard(frame, strip, card)
                 }
             } else {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = spacing) {
-                    cards.forEachIndexed { index, card -> card(Modifier.fillMaxSize().weight(if (index == 0) 1.4f else 1f)) }
+                    val card = Modifier.fillMaxHeight()
+                    // Wide enough for the next step on one line.
+                    StepCard(frame, overlay.steps, strip, card.weight(1.6f))
+                    WattsCard(frame, strip, card.weight(1f))
+                    BikeCard(frame, strip, card.weight(1f))
+                    BodyCard(frame, strip, card.weight(1f))
                 }
             }
         }
@@ -89,32 +97,80 @@ fun TelemetryCards(overlay: TelemetryOverlay.Showing, modifier: Modifier = Modif
  * Time left in the step large, highlighted in its last 10 s, with the step's
  * name and band, the mini profile with a you-are-here marker, the next step
  * and elapsed/remaining. A Free Ride, or a Workout whose steps are done,
- * makes elapsed/remaining the big number.
+ * makes elapsed the big number, with any time left small below: the two are
+ * too wide to be big on one line. A strip splits the step's and the next
+ * step's lines in two; a band says Paused beside the big number, having no
+ * height to spare. The profile takes what height the lines leave.
  */
 @Composable
-private fun StepCard(frame: HubMessage.OverlayFrame, steps: List<OverlayStep>, profileHeight: Dp, modifier: Modifier) {
+private fun StepCard(frame: HubMessage.OverlayFrame, steps: List<OverlayStep>, strip: Boolean, modifier: Modifier) {
     val step = frame.step
-    Card(modifier) {
-        if (frame.paused) Line(stringResource(R.string.paused), 24.sp, HIGHLIGHT, bold = true)
-        if (step != null) {
-            Big(formatClock(step.secondsLeft), color = if (step.secondsLeft <= LAST_SECONDS) HIGHLIGHT else Color.White)
-            Small(stepLine(step), bold = true)
+    Card(strip, modifier) {
+        val big: @Composable () -> Unit = {
+            if (step != null) {
+                Big(formatClock(step.secondsLeft), color = if (step.secondsLeft <= LAST_SECONDS) HIGHLIGHT else Color.White)
+            } else {
+                Big(formatClock(frame.elapsedSeconds))
+            }
+        }
+        if (strip) {
+            if (frame.paused) Paused()
+            big()
         } else {
-            Big(elapsedRemaining(frame))
-            if (steps.isNotEmpty()) Small(stringResource(R.string.workout_complete), bold = true)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                big()
+                if (frame.paused) Paused()
+            }
+        }
+        if (step != null) {
+            SplitInStrip(step.name, formatBand(step.watts), strip, bold = true)
+        } else if (steps.isNotEmpty()) {
+            Small(stringResource(R.string.workout_complete), bold = true)
         }
         if (steps.isNotEmpty()) {
-            MiniProfile(steps, frame.elapsedSeconds, Modifier.fillMaxWidth().height(profileHeight).padding(vertical = 2.dp))
+            MiniProfile(
+                steps,
+                frame.elapsedSeconds,
+                Modifier.fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(min = PROFILE_MIN, max = PROFILE_MAX)
+                    .fillMaxHeight()
+                    .testTag(MINI_PROFILE)
+                    .padding(vertical = 2.dp),
+            )
         }
-        frame.nextStep?.let { Small(nextStepLine(it)) }
-        if (step != null) Small(elapsedRemaining(frame))
+        frame.nextStep?.let {
+            SplitInStrip(
+                stringResource(R.string.next_step, it.name),
+                stringResource(R.string.dot_joined, formatBand(it.watts), formatClock(it.lengthSeconds)),
+                strip,
+            )
+        }
+        frame.remainingSeconds?.let {
+            val left = stringResource(R.string.time_left, formatClock(it))
+            Small(if (step != null) stringResource(R.string.dot_joined, formatClock(frame.elapsedSeconds), left) else left)
+        }
+    }
+}
+
+@Composable
+private fun Paused() = Line(stringResource(R.string.paused), 24.sp, HIGHLIGHT, bold = true)
+
+/** Two small lines in a strip, which is too narrow for them on one; joined by a dot in a band. */
+@Composable
+private fun SplitInStrip(first: String, second: String, strip: Boolean, bold: Boolean = false) {
+    if (strip) {
+        Small(first, bold)
+        Small(second, bold)
+    } else {
+        Small(stringResource(R.string.dot_joined, first, second), bold)
     }
 }
 
 /** Current watts large, coloured under/in/over its band, with the band and the ride average. */
 @Composable
-private fun WattsCard(frame: HubMessage.OverlayFrame, modifier: Modifier) {
-    Card(modifier) {
+private fun WattsCard(frame: HubMessage.OverlayFrame, strip: Boolean, modifier: Modifier) {
+    Card(strip, modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
             Big(frame.watts?.toString() ?: NO_VALUE, color = fitColor(frame.wattsFit))
             if (frame.bikeLost) LostMark()
@@ -125,27 +181,45 @@ private fun WattsCard(frame: HubMessage.OverlayFrame, modifier: Modifier) {
     }
 }
 
-/** Knob with this step's hinted knob, cadence with its hinted rpm, each coloured in/out. */
+/**
+ * Knob with this step's hinted knob, cadence with its hinted rpm, each
+ * coloured in/out. A strip puts each hint under its value, so a Signal Lost
+ * mark can't push it out; a band puts it beside.
+ */
 @Composable
-private fun BikeCard(frame: HubMessage.OverlayFrame, modifier: Modifier) {
-    Card(modifier) {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Medium(stringResource(R.string.knob, frame.knob?.toString() ?: NO_VALUE), color = fitColor(frame.knobFit))
-            if (frame.bikeLost) LostMark()
-            frame.knobHint?.let { Small(stringResource(R.string.knob_hint, it)) }
-        }
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Medium(stringResource(R.string.cadence, frame.cadenceRpm?.toString() ?: NO_VALUE), color = fitColor(frame.cadenceFit))
-            if (frame.bikeLost) LostMark()
-            frame.cadenceHintRpm?.let { Small(stringResource(R.string.cadence_hint, it)) }
-        }
+private fun BikeCard(frame: HubMessage.OverlayFrame, strip: Boolean, modifier: Modifier) {
+    Card(strip, modifier) {
+        BikeValue(
+            stringResource(R.string.knob, frame.knob?.toString() ?: NO_VALUE),
+            fitColor(frame.knobFit),
+            frame.bikeLost,
+            frame.knobHint?.let { stringResource(R.string.knob_hint, it) },
+            strip,
+        )
+        BikeValue(
+            stringResource(R.string.cadence, frame.cadenceRpm?.toString() ?: NO_VALUE),
+            fitColor(frame.cadenceFit),
+            frame.bikeLost,
+            frame.cadenceHintRpm?.let { stringResource(R.string.cadence_hint, it) },
+            strip,
+        )
     }
+}
+
+@Composable
+private fun BikeValue(value: String, color: Color, lost: Boolean, hint: String?, strip: Boolean) {
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Medium(value, color)
+        if (lost) LostMark()
+        if (!strip) hint?.let { Small(it) }
+    }
+    if (strip) hint?.let { Small(it) }
 }
 
 /** HR large, coloured against the Endurance HR band on Endurance rides, and kcal so far. */
 @Composable
-private fun BodyCard(frame: HubMessage.OverlayFrame, modifier: Modifier) {
-    Card(modifier) {
+private fun BodyCard(frame: HubMessage.OverlayFrame, strip: Boolean, modifier: Modifier) {
+    Card(strip, modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
             Big(frame.heartRateBpm?.toString() ?: NO_VALUE, color = fitColor(frame.heartRateFit))
             if (frame.heartRateLost) LostMark()
@@ -178,9 +252,11 @@ private fun MiniProfile(steps: List<OverlayStep>, elapsedSeconds: Int, modifier:
 }
 
 @Composable
-private fun Card(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun Card(strip: Boolean, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    // A strip's cards are short of width, and the Step card in either is short of height.
+    val padding = if (strip) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else PaddingValues(horizontal = 12.dp, vertical = 2.dp)
     Column(
-        modifier.background(CARD, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier.background(CARD, RoundedCornerShape(12.dp)).padding(padding),
         verticalArrangement = Arrangement.Center,
         content = content,
     )
@@ -214,20 +290,6 @@ private fun Line(text: String, size: TextUnit, color: Color, bold: Boolean) {
     )
 }
 
-@Composable
-private fun stepLine(step: CurrentStep): String = stringResource(R.string.step_line, step.name, formatBand(step.watts))
-
-@Composable
-private fun nextStepLine(next: NextStep): String =
-    stringResource(R.string.next_step, next.name, formatBand(next.watts), formatClock(next.lengthSeconds))
-
-@Composable
-private fun elapsedRemaining(frame: HubMessage.OverlayFrame): String {
-    val elapsed = formatClock(frame.elapsedSeconds)
-    val remaining = frame.remainingSeconds ?: return elapsed
-    return stringResource(R.string.elapsed_remaining, elapsed, formatClock(remaining))
-}
-
 private fun fitColor(fit: Fit?): Color = when (fit) {
     Fit.Under -> UNDER
     Fit.In -> IN
@@ -254,6 +316,14 @@ private const val LAST_SECONDS = 10
 private const val DIMMED = 0.35f
 
 private val CARD_GAP = 8.dp
+
+/** The mini profile's height: as much of this as the Step card's lines leave. */
+private val PROFILE_MAX = 40.dp
+private val PROFILE_MIN = 8.dp
+
+/** The test tag of the Step card's mini profile. */
+internal const val MINI_PROFILE = "mini-profile"
+
 private val BACKDROP = Color(0x99000000)
 private val CARD = Color(0xCC1B1F24)
 private val SECONDARY = Color(0xFFD5DAE0)
