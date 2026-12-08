@@ -23,6 +23,23 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Both APKs sign with one debug key (ADR 0005). Pull requests from forks
+      # and Dependabot get no secrets, so they build with a throwaway key; a
+      # build on main must not, as its APKs are the ones installed.
+      - name: Shared debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            mkdir -p ~/.config/spincyclecast
+            echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.config/spincyclecast/debug.keystore
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "::error::The DEBUG_KEYSTORE_BASE64 secret is not set"
+            exit 1
+          else
+            echo "::warning::No DEBUG_KEYSTORE_BASE64: these APKs can't sign in to YouTube"
+          fi
+
       # AGP installs the compile SDK platform on first use; the runner's SDK
       # licences are already accepted.
       # `test` includes the Room migration tests against hub/schemas and the

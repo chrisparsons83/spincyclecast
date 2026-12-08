@@ -1,46 +1,12 @@
-# TV Companion setup on the Onn
+# TV Companion checks by hand
 
-One-time setup to get the TV Companion onto the bike TV's onn. 4K Plus and
-drawing the Telemetry Overlay, then a check by hand. Every step after the first
-runs from the rider's PC; adb from the Windows Android SDK works straight from
-WSL with mirrored networking.
+What to check on the bike TV's Onn, beyond the README's short TV check. It
+assumes [the README's setup](../README.md#tv-setup) is done: both apps
+installed, the two adb grants, and YouTube's TV app signed in.
 
-## 1. Wireless adb
+## 1. Overlay and Ride Queue
 
-- [ ] On the Onn: Settings → System → About → press **Android TV OS build** seven
-      times to unlock Developer options.
-- [ ] Settings → System → Developer options → turn on **Wireless debugging**.
-- [ ] In Wireless debugging, choose **Pair device with pairing code**; note the
-      pairing code and the `IP:port` it shows.
-- [ ] `adb pair <ip>:<pairing-port>` and type the pairing code.
-- [ ] `adb connect <ip>:<port>`, with the port Wireless debugging shows
-      outside the pairing dialog (it differs from the pairing port).
-- [ ] `adb devices` lists the Onn as `device`.
-
-## 2. Install
-
-- [ ] Download the `apks` artifact from the PR's CI run (or build with
-      `./check assembleDebug`) and unzip it.
-- [ ] `adb install -r tv-debug.apk` for the TV Companion.
-- [ ] `adb install -r hub-debug.apk` on the rider's phone, with the phone
-      connected instead (USB or its own wireless debugging).
-
-## 3. Overlay permission
-
-- [ ] `adb shell appops set com.spincyclecast.tv SYSTEM_ALERT_WINDOW allow`
-- [ ] YouTube's own TV app is signed in on the Onn with the rider's Premium
-      account, the same account the Ride Hub signs in to.
-- [ ] `adb shell cmd notification allow_listener com.spincyclecast.tv/com.spincyclecast.tv.MediaSessionListener`
-      lets the TV Companion read and drive YouTube's media session (Watch
-      Progress, Skip video, pausing the video with the ride).
-- [ ] Open **TV Companion** from the Onn's apps row. It starts listening for the
-      Ride Hub and shows "Overlay permission: granted" and "Media session
-      access: allowed". Opening it once is
-      only needed after an install, since it starts by itself at boot.
-
-## 4. Check by hand
-
-- [ ] Phone and Onn on the same Wi-Fi.
+- [ ] Phone and the bike TV's Onn on the same Wi-Fi.
 - [ ] Start a ride on the phone (a simulated one from debug settings will do).
       The Ride Screen's chip reads "TV: connected" within a few seconds.
 - [ ] A strip on the right of the TV shows the Step, Watts, Bike and Body
@@ -53,7 +19,7 @@ WSL with mirrored networking.
       overlay"; press it again and it comes back on the same side.
 - [ ] End the ride: the overlay goes away. Start another: it starts on the
       side last docked to.
-- [ ] From the couch, ride a Workout and a Free Ride and check every card
+- [ ] From the saddle, ride a Workout and a Free Ride and check every card
       reads at a glance: time left in the step (yellow in its last 10 s), the
       step and its band, the mini profile with its marker, the next step,
       watts coloured under/in/over, knob and cadence with their hints, HR and
@@ -61,7 +27,8 @@ WSL with mirrored networking.
 - [ ] Revoke the permission (`adb shell appops set com.spincyclecast.tv
       SYSTEM_ALERT_WINDOW deny`) and start a ride: the Ride Screen says "TV
       needs the overlay permission" and the show/hide button is greyed out.
-      Grant it again (step 3) afterwards.
+      Grant it again ([README](../README.md#permissions-and-youtube-on-the-tv))
+      afterwards.
 - [ ] Power-cycle the Onn (unplug it), don't open the app, and start another
       ride: the chip still reads "TV: connected" and the strip shows, so the
       TV Companion started at boot.
@@ -79,7 +46,7 @@ WSL with mirrored networking.
       which is gone from the library.
 - [ ] Start a ride with no queue: YouTube isn't opened and no playlist is made.
 
-## 4b. Media session, by hand
+## 2. Media session
 
 - [ ] Ride with a queue of three ordinary videos. Press **Skip video** on the
       Ride Screen: the TV moves on to the next video. The button is greyed
@@ -96,14 +63,15 @@ WSL with mirrored networking.
       it is marked in the builder while on the simulated source, and not
       after switching debug settings back to Real.
 - [ ] `adb logcat -s TvCompanion` mentions the notification listener if its
-      access is missing: run the `allow_listener` step again.
+      access is missing: [grant it again](../README.md#permissions-and-youtube-on-the-tv).
 
-If the overlay never shows but the chip reads "TV: connected", run step 3 again:
-`adb logcat -s TvCompanion` says when the permission is missing. Without it,
+If the overlay never shows but the chip reads "TV: connected",
+[grant the overlay permission again](../README.md#permissions-and-youtube-on-the-tv):
+`adb logcat -s TvCompanion` says when it is missing. Without it,
 YouTube can't be opened from the background either, and the chip reads "TV
 couldn't open the Ride Queue".
 
-## 5. Link resilience, by hand
+## 3. Link resilience
 
 - [ ] Mid-ride, switch the TV's input away and back, or toggle the Onn's Wi-Fi:
       after about 3 s the overlay dims and says "Phone disconnected, recording

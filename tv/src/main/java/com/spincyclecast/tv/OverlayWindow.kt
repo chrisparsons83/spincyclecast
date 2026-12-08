@@ -80,7 +80,7 @@ class OverlayWindow(private val context: Context) {
 
     private fun add(side: OverlaySide): Window<TelemetryOverlay.Showing>? {
         if (!Settings.canDrawOverlays(context)) {
-            Log.w(LOG_TAG, "No overlay permission; grant it with adb (see docs/tv-companion-setup.md)")
+            Log.w(LOG_TAG, "No overlay permission; grant it with adb (see README.md's TV setup)")
             return null
         }
         val added = Window<TelemetryOverlay.Showing>(ComposeView(context), side) { TelemetryCards(it) }
@@ -150,7 +150,8 @@ class OverlayWindow(private val context: Context) {
         }
     }
 
-    private companion object {
+    internal companion object {
+        /** How much of the screen's width a strip takes, and of its height a band. */
         const val STRIP_WIDTH = 0.2
         const val BAND_HEIGHT = 0.24
     }

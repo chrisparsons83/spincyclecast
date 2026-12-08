@@ -1,3 +1,5 @@
+import com.android.build.api.dsl.ApplicationExtension
+import io.github.takahirom.roborazzi.RoborazziExtension
 import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import java.time.Duration
@@ -10,6 +12,7 @@ plugins {
     alias(libs.plugins.android.lint) apply false
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.room) apply false
+    alias(libs.plugins.roborazzi) apply false
     alias(libs.plugins.spotless)
 }
 
@@ -46,7 +49,34 @@ spotless {
     }
 }
 
+// The one debug key both apps sign with, kept outside the repo (ADR 0005). CI
+// writes it here from a secret.
+val sharedDebugKeystore = File(System.getProperty("user.home"), ".config/spincyclecast/debug.keystore")
+
 subprojects {
+    plugins.withId("com.android.application") {
+        extensions.configure<ApplicationExtension> {
+            if (sharedDebugKeystore.isFile) {
+                // The standard Android debug passwords: the file itself is the secret.
+                signingConfigs.getByName("debug") {
+                    storeFile = sharedDebugKeystore
+                    storePassword = "android"
+                    keyAlias = "androiddebugkey"
+                    keyPassword = "android"
+                }
+            } else {
+                logger.warn("No $sharedDebugKeystore: signing with this machine's own debug key, so YouTube sign-in won't work.")
+            }
+        }
+    }
+
+    // The README's screenshots, a folder per module: `./check recordRoborazziDebug`
+    // records them; nothing compares them.
+    val screenshots = rootProject.layout.projectDirectory.dir("docs/screenshots/$name")
+    plugins.withId("io.github.takahirom.roborazzi") {
+        extensions.configure<RoborazziExtension> { outputDir.set(screenshots) }
+    }
+
     tasks.withType<Test>().configureEach {
         // A test that leaves a ride recording spins on virtual time; fail fast
         // instead of hanging CI or an agent until an outer timeout fires.
