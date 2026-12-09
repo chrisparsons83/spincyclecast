@@ -2,10 +2,10 @@ package com.spincyclecast.hub
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.GlassCard
+import com.spincyclecast.design.GradientButton
+import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.telemetry.StrapStatus
 
@@ -27,11 +30,11 @@ internal fun BikeStatus?.allowsStart(): Boolean = this?.readyToRide ?: true
  */
 @Composable
 fun BikeSetupCard(onDone: () -> Unit, modifier: Modifier = Modifier) {
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    GlassCard(modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.bike_setup_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.bike_setup_auto_connect_hr), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onDone) { Text(stringResource(R.string.bike_setup_done)) }
+            Text(stringResource(R.string.bike_setup_auto_connect_hr), style = MaterialTheme.typography.bodyMedium, color = Palette.TextSecondary)
+            GradientButton(onClick = onDone) { Text(stringResource(R.string.bike_setup_done)) }
         }
     }
 }
@@ -46,21 +49,14 @@ fun BikeSetupCard(onDone: () -> Unit, modifier: Modifier = Modifier) {
 fun BikeStatusCard(bike: BikeStatus?, onAllowBluetooth: () -> Unit, modifier: Modifier = Modifier) {
     if (bike.allowsStart()) return
     val problem = bike?.needsRider == true
-    Card(
-        modifier.fillMaxWidth(),
-        colors = if (problem) {
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-        } else {
-            CardDefaults.cardColors()
-        },
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val content: @Composable ColumnScope.() -> Unit = {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (bike) {
                 BikeStatus.Searching ->
                     Text(stringResource(R.string.bike_searching), style = MaterialTheme.typography.bodyMedium)
                 BikeStatus.PermissionNeeded -> {
                     Text(stringResource(R.string.bike_permission_needed), style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = onAllowBluetooth) { Text(stringResource(R.string.allow_bluetooth)) }
+                    GradientButton(onClick = onAllowBluetooth) { Text(stringResource(R.string.allow_bluetooth)) }
                 }
                 BikeStatus.BluetoothOff ->
                     Text(stringResource(R.string.bike_bluetooth_off), style = MaterialTheme.typography.bodyMedium)
@@ -72,6 +68,16 @@ fun BikeStatusCard(bike: BikeStatus?, onAllowBluetooth: () -> Unit, modifier: Mo
                     Text(stringResource(R.string.bike_connecting), style = MaterialTheme.typography.bodyMedium)
             }
         }
+    }
+    // A problem the rider must fix stays a solid red card, so it can't be mistaken for an ordinary one.
+    if (problem) {
+        Card(
+            modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+            content = content,
+        )
+    } else {
+        GlassCard(modifier.fillMaxWidth(), content = content)
     }
 }
 

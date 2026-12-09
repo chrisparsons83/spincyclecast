@@ -15,11 +15,11 @@ object Palette {
     /** The backdrop gradient's lower stop, a little lighter than [Base]. */
     val BaseSecondStop = Color(0xFF2A1F5C)
 
-    /** The backdrop's soft violet glow, at low alpha. */
-    val Glow1 = Color(0x597C4DFF)
+    /** The backdrop's soft violet glow, at its centre; it fades to nothing. Glass shows it through. */
+    val Glow1 = Color(0x737C4DFF)
 
-    /** The backdrop's soft magenta glow, at low alpha. */
-    val Glow2 = Color(0x40E040FB)
+    /** The backdrop's soft magenta glow, at its centre; it fades to nothing. */
+    val Glow2 = Color(0x59E040FB)
 
     /** Violet: selection, links and the primary gradient's start. */
     val Accent = Color(0xFF7B5CF0)
@@ -27,14 +27,26 @@ object Palette {
     /** Magenta: where the primary gradient ends. */
     val AccentGradientEnd = Color(0xFFBE3FB4)
 
+    /** Accent-coloured text and links: [Accent] lightened until small text reads on glass. */
+    val AccentText = Color(0xFFC4B5FF)
+
     val TextPrimary = Color(0xFFFFFFFF)
     val TextSecondary = Color(0xB3FFFFFF)
 
-    /** A glass card's fill, drawn over [Base]. */
-    val GlassFill = Color(0x14FFFFFF)
+    /** Faux glass, first layer: [Base], see-through enough that the glows behind tint the card. */
+    val GlassTint = Base.copy(alpha = 0.65f)
 
-    /** A glass card's thin light border. */
-    val GlassBorder = Color(0x24FFFFFF)
+    /** Faux glass, second layer: a white sheen, strongest at the card's top edge... */
+    val GlassSheenTop = Color(0x14FFFFFF)
+
+    /** ...fading almost to nothing at its bottom. */
+    val GlassSheenBottom = Color(0x05FFFFFF)
+
+    /** A glass card's border along its top edge, where the light catches it... */
+    val GlassHighlight = Color(0x4DFFFFFF)
+
+    /** ...fading to this along its bottom edge. */
+    val GlassBorder = Color(0x14FFFFFF)
 
     /** The Telemetry Overlay's card: [Base], see-through enough to show the video and opaque enough to read over it. */
     val TvCardFill = Base.copy(alpha = 0.8f)
@@ -59,13 +71,17 @@ object Palette {
     val Hills = Color(0xFFFF9A3C)
     val Variance = Color(0xFFB5E655)
 
-    /** The step-profile intensity scale: fraction of Steady Watts to colour, blue (easy) through to red (hard). */
+    /**
+     * The step-profile intensity scale: fraction of Steady Watts to colour,
+     * blue (easy) through cyan, yellow and orange to red (hard), lightened to
+     * sit on the dark backdrop without shouting.
+     */
     val IntensityStops: List<Pair<Double, Color>> = listOf(
-        0.65 to Color(0xFF3B7DD8),
-        0.85 to Color(0xFF35B6D4),
-        1.0 to Color(0xFFF2C14E),
-        1.2 to Color(0xFFF08A3C),
-        1.4 to Color(0xFFD9443A),
+        0.65 to Color(0xFF5C9BFF),
+        0.85 to Color(0xFF4FD1E0),
+        1.0 to Color(0xFFFFD166),
+        1.2 to Color(0xFFFF9F5A),
+        1.4 to Color(0xFFFF6B6B),
     )
 }
 

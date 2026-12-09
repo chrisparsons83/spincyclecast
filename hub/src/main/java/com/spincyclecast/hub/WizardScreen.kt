@@ -2,6 +2,7 @@ package com.spincyclecast.hub
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,9 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -34,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -48,6 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.spincyclecast.design.GlassCard
+import com.spincyclecast.design.GradientButton
+import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.queue.CoverageMeter
 import com.spincyclecast.hub.queue.FallbackNotice
 import com.spincyclecast.hub.queue.QueuedVideo
@@ -243,8 +250,8 @@ private fun FamilyStep(
     onBikeSetupDone: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
+        verticalArrangement = Arrangement.spacedBy(CARD_GAP),
     ) {
         ScreenHeader(stringResource(R.string.choose_a_ride)) {
             HeaderIconButton(R.drawable.ic_history, stringResource(R.string.open_history), onOpenHistory)
@@ -259,7 +266,7 @@ private fun FamilyStep(
             selected = selected == null,
             onClick = { onSelect(null) },
         ) {
-            FreeRideProfile(Modifier.fillMaxWidth().height(40.dp))
+            FreeRideProfile(Modifier.fillMaxWidth().height(PROFILE_HEIGHT))
         }
         for (family in WorkoutFamily.entries) {
             val length = defaultLengths.minutesFor(family)
@@ -274,18 +281,29 @@ private fun FamilyStep(
                 StepProfile(
                     generateWorkout(family, shape, length, steadyWatts, nudgeWatts = 0),
                     nudgedSteadyWatts = steadyWatts,
-                    modifier = Modifier.fillMaxWidth().height(40.dp),
+                    modifier = Modifier.fillMaxWidth().height(PROFILE_HEIGHT),
                 )
             }
         }
-        Button(onClick = onNext, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-            Text(stringResource(R.string.next), style = MaterialTheme.typography.titleLarge)
+        GradientButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(PRIMARY_BUTTON_HEIGHT)) {
+            Text(stringResource(R.string.next), style = MaterialTheme.typography.titleMedium)
         }
-        TextButton(onClick = onOpenDebugSettings, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text(stringResource(R.string.debug_settings))
+        TextButton(
+            onClick = onOpenDebugSettings,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            colors = ButtonDefaults.textButtonColors(contentColor = Palette.AccentText),
+        ) {
+            Text(stringResource(R.string.debug_settings), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
+
+// Step 1's spacing on the tighter scale; the other steps move onto it with #87.
+private val PAGE_PADDING = 16.dp
+private val CARD_GAP = 12.dp
+private val CARD_PADDING = 14.dp
+private val PROFILE_HEIGHT = 32.dp
+private val PRIMARY_BUTTON_HEIGHT = 56.dp
 
 /**
  * The Start Prompt: the week's status, the rides done this week and one line
@@ -301,25 +319,21 @@ fun StartPromptCard(
 ) {
     val prompt = startPrompt(LocalContext.current, plan)
     val content: @Composable ColumnScope.() -> Unit = {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 stringResource(R.string.this_week),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelMedium,
+                color = Palette.AccentText,
             )
             Text(prompt.headline, style = MaterialTheme.typography.titleMedium)
             if (plan.ridesThisWeek.isNotEmpty()) {
                 Text(weekRidesText(plan.ridesThisWeek), style = MaterialTheme.typography.bodyMedium)
             }
-            Text(prompt.advice, style = MaterialTheme.typography.bodyMedium)
+            Text(prompt.advice, style = MaterialTheme.typography.bodyMedium, color = Palette.TextSecondary)
             action()
         }
     }
-    if (onClick == null) {
-        OutlinedCard(Modifier.fillMaxWidth(), content = content)
-    } else {
-        OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth(), content = content)
-    }
+    GlassCard(Modifier.fillMaxWidth(), onClick = onClick, content = content)
 }
 
 /** This week's rides as one line, such as "Mon Endurance · Wed Intervals". */
@@ -338,14 +352,20 @@ private fun weekRidesText(rides: List<WeekRide>): String {
 /** Free Ride's step profile: one flat, uncoloured bar, as it has no steps or targets. */
 @Composable
 private fun FreeRideProfile(modifier: Modifier = Modifier) {
-    val color = MaterialTheme.colorScheme.outlineVariant
     Canvas(modifier) {
         val height = size.height * FREE_RIDE_PROFILE_HEIGHT
-        drawRect(color = color, topLeft = Offset(0f, size.height - height), size = Size(size.width, height))
+        drawRoundRect(
+            color = Palette.TextSecondary,
+            alpha = FREE_RIDE_PROFILE_ALPHA,
+            topLeft = Offset(0f, size.height - height),
+            size = Size(size.width, height),
+            cornerRadius = CornerRadius(2.dp.toPx()),
+        )
     }
 }
 
 private const val FREE_RIDE_PROFILE_HEIGHT = 0.5f
+private const val FREE_RIDE_PROFILE_ALPHA = 0.35f
 
 private fun familyDescription(family: WorkoutFamily) = when (family) {
     WorkoutFamily.Endurance -> R.string.endurance_description
@@ -426,21 +446,32 @@ private fun ChoiceCard(
     badge: String? = null,
     profile: @Composable () -> Unit = {},
 ) {
-    OutlinedCard(
+    GlassCard(
         onClick = onClick ?: {},
         enabled = onClick != null,
-        border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        selected = selected,
         modifier = Modifier.fillMaxWidth().alpha(if (onClick == null) DISABLED_ALPHA else 1f),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (badge != null) AssistChip(onClick = {}, label = { Text(badge) })
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (badge != null) Badge(badge)
             }
-            Text(description, style = MaterialTheme.typography.bodyMedium)
+            Text(description, style = MaterialTheme.typography.bodyMedium, color = Palette.TextSecondary)
             profile()
         }
     }
+}
+
+/** A small accent pill on a card, such as "Suggested this week". */
+@Composable
+private fun Badge(text: String) {
+    Text(
+        text,
+        Modifier.border(1.dp, Palette.Accent, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = Palette.AccentText,
+    )
 }
 
 private const val DISABLED_ALPHA = 0.38f

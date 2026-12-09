@@ -1,6 +1,5 @@
 package com.spincyclecast.design
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -26,6 +25,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
 
@@ -40,17 +41,12 @@ fun GlowBackdrop(modifier: Modifier = Modifier, content: @Composable BoxScope.()
         modifier
             .background(Brush.verticalGradient(listOf(Palette.Base, Palette.BaseSecondStop)))
             .drawBehind {
+                // Inside the screen rather than in its corners, so they sit behind the cards and glass has colour to show.
                 val reach = size.maxDimension * GLOW_REACH
-                drawCircle(
-                    Brush.radialGradient(listOf(Palette.Glow1, Color.Transparent), Offset(0f, size.height * 0.15f), reach),
-                    radius = reach,
-                    center = Offset(0f, size.height * 0.15f),
-                )
-                drawCircle(
-                    Brush.radialGradient(listOf(Palette.Glow2, Color.Transparent), Offset(size.width, size.height * 0.85f), reach),
-                    radius = reach,
-                    center = Offset(size.width, size.height * 0.85f),
-                )
+                for ((glow, x, y) in GLOWS) {
+                    val centre = Offset(size.width * x, size.height * y)
+                    drawCircle(Brush.radialGradient(listOf(glow, Color.Transparent), centre, reach), radius = reach, center = centre)
+                }
             },
     ) {
         CompositionLocalProvider(LocalContentColor provides Palette.TextPrimary) { content() }
@@ -58,7 +54,30 @@ fun GlowBackdrop(modifier: Modifier = Modifier, content: @Composable BoxScope.()
 }
 
 /** How far each glow spreads, as a fraction of the backdrop's longer side. */
-private const val GLOW_REACH = 0.6f
+private const val GLOW_REACH = 0.55f
+
+/** Each glow and where its centre sits, as fractions of the backdrop's width and height. */
+private val GLOWS = listOf(
+    Triple(Palette.Glow1, 0.15f, 0.3f),
+    Triple(Palette.Glow2, 0.9f, 0.72f),
+)
+
+/**
+ * Draws faux glass in [shape]: a [Palette.GlassTint] the backdrop shows
+ * through, a white sheen strongest at the top, and a border that catches the
+ * light along the top edge and fades along the bottom. A [selected] border is
+ * the accent instead. There is no real blur (ADR 0006).
+ */
+fun Modifier.glass(shape: Shape, selected: Boolean = false): Modifier =
+    background(Palette.GlassTint, shape)
+        .background(Brush.verticalGradient(listOf(Palette.GlassSheenTop, Palette.GlassSheenBottom)), shape)
+        .border(
+            if (selected) SELECTED_BORDER else 1.dp,
+            if (selected) SolidColor(Palette.Accent) else Brush.verticalGradient(listOf(Palette.GlassHighlight, Palette.GlassBorder)),
+            shape,
+        )
+
+private val SELECTED_BORDER = 2.dp
 
 /**
  * A faux-glass card: a translucent tinted fill, a thin light border and
@@ -73,19 +92,18 @@ fun GlassCard(
     selected: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val border = if (selected) BorderStroke(2.dp, Palette.Accent) else BorderStroke(1.dp, Palette.GlassBorder)
     val inside: @Composable () -> Unit = { Column(content = content) }
+    val glassy = modifier.glass(CardShape, selected)
     if (onClick == null) {
-        Surface(modifier, shape = CardShape, color = Palette.GlassFill, contentColor = Palette.TextPrimary, border = border, content = inside)
+        Surface(glassy, shape = CardShape, color = Color.Transparent, contentColor = Palette.TextPrimary, content = inside)
     } else {
         Surface(
             onClick = onClick,
-            modifier = modifier,
+            modifier = glassy,
             enabled = enabled,
             shape = CardShape,
-            color = Palette.GlassFill,
+            color = Color.Transparent,
             contentColor = Palette.TextPrimary,
-            border = border,
             content = inside,
         )
     }
@@ -137,8 +155,7 @@ fun GlassIconButton(
         onClick = onClick,
         modifier = modifier
             .size(ICON_BUTTON_SIZE)
-            .background(Palette.GlassFill, CircleShape)
-            .border(1.dp, Palette.GlassBorder, CircleShape),
+            .glass(CircleShape),
         enabled = enabled,
         colors = IconButtonDefaults.iconButtonColors(contentColor = Palette.TextPrimary),
     ) {

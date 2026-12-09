@@ -57,9 +57,9 @@ fun ScreenHeader(
             HeaderIconButton(R.drawable.ic_back, stringResource(R.string.back), onBack, enabled = backEnabled)
         }
         Column(Modifier.weight(1f)) {
-            if (title != null) Text(title, style = MaterialTheme.typography.headlineLarge)
+            if (title != null) Text(title, style = MaterialTheme.typography.headlineSmall)
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         actions()

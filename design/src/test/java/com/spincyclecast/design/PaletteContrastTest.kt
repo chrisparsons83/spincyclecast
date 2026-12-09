@@ -13,13 +13,21 @@ import kotlin.test.assertTrue
  * palette is retuned. Translucent colours are composited over what they sit on.
  */
 class PaletteContrastTest {
-    private val glassCard = Palette.GlassFill.compositeOver(Palette.Base)
+    /**
+     * A glass card at its lightest, where it is hardest to read on: its top
+     * sheen over its tint, over the centre of each glow and over the bare base.
+     */
+    private val glassCards = listOf(Palette.Glow1, Palette.Glow2, Color.Transparent).map { glow ->
+        val backdrop = glow.compositeOver(Palette.BaseSecondStop)
+        Palette.GlassSheenTop.compositeOver(Palette.GlassTint.compositeOver(backdrop))
+    }
 
     @Test
     fun `text reads on the base and on a glass card`() {
-        for (background in listOf(Palette.Base, glassCard)) {
+        for (background in listOf(Palette.Base) + glassCards) {
             assertContrast("text primary", Palette.TextPrimary, background, TEXT)
             assertContrast("text secondary", Palette.TextSecondary, background, TEXT)
+            assertContrast("accent text", Palette.AccentText, background, TEXT)
         }
     }
 
@@ -36,7 +44,18 @@ class PaletteContrastTest {
             "highlight" to Palette.Highlight,
             "lost" to Palette.Lost,
         )
-        for ((name, colour) in colours) assertContrast(name, colour, glassCard, GRAPHIC)
+        for (glassCard in glassCards) {
+            for ((name, colour) in colours) assertContrast(name, colour, glassCard, GRAPHIC)
+        }
+    }
+
+    @Test
+    fun `every step-profile colour stands out on a glass card`() {
+        for (glassCard in glassCards) {
+            for ((fraction, colour) in Palette.IntensityStops) {
+                assertContrast("intensity at $fraction of Steady Watts", colour, glassCard, GRAPHIC)
+            }
+        }
     }
 
     @Test
