@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "spincyclecast"
 
-include(":hub", ":tv", ":shared")
+include(":hub", ":tv", ":shared", ":design")

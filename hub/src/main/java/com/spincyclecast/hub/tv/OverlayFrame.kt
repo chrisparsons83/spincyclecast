@@ -1,7 +1,7 @@
 package com.spincyclecast.hub.tv
 
 import androidx.compose.ui.graphics.toArgb
-import com.spincyclecast.hub.intensityColor
+import com.spincyclecast.design.intensityColor
 import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.SignalState
 import com.spincyclecast.hub.workout.StepKind

@@ -1,6 +1,5 @@
 package com.spincyclecast.hub
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -190,7 +189,7 @@ class ScreenshotTest {
         Video(id, title, channel, channel, minutes * 60, live = false)
 
     private fun capture(name: String, screen: @Composable () -> Unit) {
-        compose.setContent { MaterialTheme { screen() } }
+        compose.setContent { RideHubTheme { screen() } }
         compose.onRoot().captureRoboImage("$name.png")
     }
 

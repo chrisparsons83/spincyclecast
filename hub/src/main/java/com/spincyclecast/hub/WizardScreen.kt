@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
@@ -82,7 +84,7 @@ import java.time.format.TextStyle
  * goes straight to step 4. "Add or change videos" shows [queueBuilder] in
  * place of the wizard, which keeps its place until the builder is done.
  *
- * The 📈 icon and the Start Prompt on step 1 open History; a [pickedFamily]
+ * The History icon and the Start Prompt on step 1 open History; a [pickedFamily]
  * from History's Start button opens the wizard on the step after step 1 with
  * that family chosen.
  */
@@ -142,7 +144,7 @@ fun WizardScreen(
         queueBuilder(rideLengthSeconds) { buildingQueue = false }
         return
     }
-    Surface(modifier.fillMaxSize()) {
+    Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         when {
             step == WizardStep.Videos -> VideosStep(
                 title = if (chosen == null) stringResource(R.string.free_ride) else workoutName(chosen, shape),
@@ -241,20 +243,12 @@ private fun FamilyStep(
     onBikeSetupDone: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.choose_a_ride),
-                style = MaterialTheme.typography.headlineLarge,
-                modifier = Modifier.weight(1f),
-            )
-            val openHistory = stringResource(R.string.open_history)
-            TextButton(onClick = onOpenHistory, modifier = Modifier.semantics { contentDescription = openHistory }) {
-                Text(HISTORY_ICON, style = MaterialTheme.typography.titleLarge)
-            }
-            TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings)) }
+        ScreenHeader(stringResource(R.string.choose_a_ride)) {
+            HeaderIconButton(R.drawable.ic_history, stringResource(R.string.open_history), onOpenHistory)
+            HeaderIconButton(R.drawable.ic_settings, stringResource(R.string.settings), onOpenSettings)
         }
         if (bike != null && !bikeSetupDone) BikeSetupCard(onDone = onBikeSetupDone)
         BikeStatusCard(bike, onAllowBluetooth)
@@ -292,9 +286,6 @@ private fun FamilyStep(
         }
     }
 }
-
-/** History's icon on step 1. */
-private const val HISTORY_ICON = "📈"
 
 /**
  * The Start Prompt: the week's status, the rides done this week and one line
@@ -380,16 +371,10 @@ private fun ShapeStep(
     onNext: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(familyName(family), style = MaterialTheme.typography.headlineLarge)
-                Text(stringResource(R.string.choose_a_shape), style = MaterialTheme.typography.titleMedium)
-            }
-            TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
-        }
+        ScreenHeader(familyName(family), subtitle = stringResource(R.string.choose_a_shape), onBack = onBack)
         for (shape in WorkoutShape.of(family)) {
             val fits = shape.fitsIn(lengthMinutes)
             if (fits) {
@@ -480,17 +465,10 @@ private fun LengthAndNudgeStep(
     val nudgedSteadyWatts = steadyWatts + nudgeWatts
     val steps = generateWorkout(family, shape, lengthMinutes, steadyWatts, nudgeWatts)
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                workoutName(family, shape),
-                style = MaterialTheme.typography.headlineLarge,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
-        }
+        ScreenHeader(workoutName(family, shape), onBack = onBack)
         StepProfile(steps, nudgedSteadyWatts = nudgedSteadyWatts, modifier = Modifier.fillMaxWidth().height(160.dp))
         for (step in steps) {
             Row(Modifier.fillMaxWidth()) {
@@ -576,16 +554,10 @@ private fun VideosStep(
     }
     val meter = CoverageMeter(queue, rideLengthSeconds, watchProgress)
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.headlineLarge)
-                Text(stringResource(R.string.videos), style = MaterialTheme.typography.titleMedium)
-            }
-            TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
-        }
+        ScreenHeader(title, subtitle = stringResource(R.string.videos), onBack = onBack)
         CoverageMeterView(meter)
         QueueNotices(meter, fallbackNotice)
         if (queue.isEmpty()) {
@@ -650,7 +622,7 @@ private fun overlaySideName(side: OverlaySide): String = stringResource(
 @Preview(widthDp = 360, heightDp = 720)
 @Composable
 private fun WizardScreenPreview() {
-    MaterialTheme {
+    RideHubTheme {
         WizardScreen(
             steadyWatts = 140,
             defaultLengths = DefaultLengths(),

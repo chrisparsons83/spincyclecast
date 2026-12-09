@@ -1,0 +1,90 @@
+package com.spincyclecast.design
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * Every pair #84 lists stays readable, by the WCAG contrast ratio, however the
+ * palette is retuned. Translucent colours are composited over what they sit on.
+ */
+class PaletteContrastTest {
+    private val glassCard = Palette.GlassFill.compositeOver(Palette.Base)
+
+    @Test
+    fun `text reads on the base and on a glass card`() {
+        for (background in listOf(Palette.Base, glassCard)) {
+            assertContrast("text primary", Palette.TextPrimary, background, TEXT)
+            assertContrast("text secondary", Palette.TextSecondary, background, TEXT)
+        }
+    }
+
+    @Test
+    fun `family, band, highlight and lost colours stand out on a glass card`() {
+        val colours = mapOf(
+            "Endurance" to Palette.Endurance,
+            "Intervals" to Palette.Intervals,
+            "Hills" to Palette.Hills,
+            "Variance" to Palette.Variance,
+            "under the band" to Palette.BandUnder,
+            "in the band" to Palette.BandIn,
+            "over the band" to Palette.BandOver,
+            "highlight" to Palette.Highlight,
+            "lost" to Palette.Lost,
+        )
+        for ((name, colour) in colours) assertContrast(name, colour, glassCard, GRAPHIC)
+    }
+
+    @Test
+    fun `overlay text reads on the TV card over white and black video`() {
+        for (video in listOf(Color.White, Color.Black)) {
+            val card = Palette.TvCardFill.compositeOver(video)
+            assertContrast("text primary over $video", Palette.TextPrimary, card, TEXT)
+            assertContrast("text secondary over $video", Palette.TextSecondary, card, TEXT)
+        }
+    }
+
+    @Test
+    fun `the accent stands out on the base`() {
+        assertContrast("accent", Palette.Accent, Palette.Base, GRAPHIC)
+    }
+
+    @Test
+    fun `text reads on both ends of the accent gradient`() {
+        assertContrast("text on the gradient start", Palette.TextPrimary, Palette.Accent, TEXT)
+        assertContrast("text on the gradient end", Palette.TextPrimary, Palette.AccentGradientEnd, TEXT)
+    }
+
+    @Test
+    fun `the ratio matches WCAG's worked extremes`() {
+        assertTrue(contrast(Color.White, Color.Black) in 20.99..21.01)
+        assertTrue(contrast(Color.White, Color.White) in 0.99..1.01)
+    }
+
+    private fun assertContrast(name: String, foreground: Color, background: Color, minimum: Double) {
+        val ratio = contrast(foreground, background)
+        assertTrue(ratio >= minimum, "$name: contrast %.2f:1 is below %.1f:1".format(ratio, minimum))
+    }
+
+    /** The WCAG 2 contrast ratio, with [foreground] composited over the opaque [background]. */
+    private fun contrast(foreground: Color, background: Color): Double {
+        val a = luminance(foreground.compositeOver(background))
+        val b = luminance(background)
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
+    /** WCAG 2 relative luminance of an opaque sRGB colour. */
+    private fun luminance(colour: Color): Double {
+        fun channel(c: Float): Double = if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        return 0.2126 * channel(colour.red) + 0.7152 * channel(colour.green) + 0.0722 * channel(colour.blue)
+    }
+
+    private companion object {
+        const val TEXT = 4.5
+        const val GRAPHIC = 3.0
+    }
+}

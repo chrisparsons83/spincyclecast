@@ -148,7 +148,7 @@ class RideDetailScreenTest {
     fun `Back goes back, and deleting a ride asks first`() {
         show(enduranceDetail())
 
-        compose.onNodeWithText("Back").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         assertEquals(1, backs.size)
 
         compose.onNodeWithText("Delete ride").performScrollTo().performClick()

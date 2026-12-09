@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -73,19 +74,12 @@ fun HistoryScreen(
     modifier: Modifier = Modifier,
 ) {
     ScreenOrientation(Orientation.Portrait)
-    Surface(modifier.fillMaxSize()) {
+    Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.history),
-                    style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
-            }
+            ScreenHeader(stringResource(R.string.history), onBack = onBack)
             StartPromptSection(history.weeklyPlan, onStartRide)
             ThisWeekSection(history.thisWeek, onOpenRide)
             RidesPerWeekSection(history.ridesPerWeek, history.weeksInARow)

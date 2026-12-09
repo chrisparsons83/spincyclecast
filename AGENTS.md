@@ -29,6 +29,13 @@ Navigation for agents working in this repo.
   from stored rides and the Steady Watts log, `tv/` the link to the TV Companion (NSD discovery, the
   hello, the Overlay Frames and the status behind the TV chip on wizard step 4 and the Ride Screen), and the screens sit
   at the package root. Tests mirror the source tree.
+- `design` (Android library, Compose; ADR 0006) holds the look both apps
+  share: the palette tokens (`Palette`, guarded by `PaletteContrastTest`),
+  the card shape, bundled Inter and the Ride Hub type scale, the dark Material
+  theme, and the glass card, glow backdrop, gradient button and glass icon
+  button. Screens take every colour from it. The Ride Hub's `RideHubTheme`
+  and the `ScreenHeader` every screen opens with sit in `hub`'s
+  `ScreenHeader.kt`; checks by hand on the Pixel: `docs/ride-hub-checks.md`.
 - `shared` holds the messages and both ends of the link (`link/`: the Ktor
   server the TV Companion runs and the client the Ride Hub connects with), so
   either app's tests run the other end for real.

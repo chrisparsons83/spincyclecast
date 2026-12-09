@@ -5,9 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.lerp
+import com.spincyclecast.design.intensityColor
 import com.spincyclecast.hub.workout.WattBand
 import com.spincyclecast.hub.workout.WorkoutStep
 
@@ -47,26 +46,5 @@ fun DrawScope.drawStepBlocks(
         )
     }
 }
-
-/** Blue below about 65% of Steady Watts through to red from about 140%. */
-fun intensityColor(fractionOfSteadyWatts: Double): Color {
-    val stops = INTENSITY_STOPS
-    if (fractionOfSteadyWatts <= stops.first().first) return stops.first().second
-    for ((lower, upper) in stops.zipWithNext()) {
-        if (fractionOfSteadyWatts <= upper.first) {
-            val t = ((fractionOfSteadyWatts - lower.first) / (upper.first - lower.first)).toFloat()
-            return lerp(lower.second, upper.second, t)
-        }
-    }
-    return stops.last().second
-}
-
-private val INTENSITY_STOPS = listOf(
-    0.65 to Color(0xFF3B7DD8),
-    0.85 to Color(0xFF35B6D4),
-    1.0 to Color(0xFFF2C14E),
-    1.2 to Color(0xFFF08A3C),
-    1.4 to Color(0xFFD9443A),
-)
 
 private val WattBand.middle: Double get() = (low + high) / 2.0

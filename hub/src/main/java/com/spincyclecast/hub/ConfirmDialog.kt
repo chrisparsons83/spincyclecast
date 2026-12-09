@@ -3,6 +3,7 @@ package com.spincyclecast.hub
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -28,6 +29,7 @@ fun ConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onSafe,
+        modifier = Modifier.safeDrawingPadding(),
         title = { Text(title, style = MaterialTheme.typography.headlineMedium) },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

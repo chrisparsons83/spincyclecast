@@ -2,11 +2,13 @@ package com.spincyclecast.hub
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -95,7 +97,8 @@ class RideQueueBuilderScreenTest {
         tap("Chess Club ·")
         assertEquals(true, listed("Lecture from last year"))
 
-        tap("Back")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Back"))
+        compose.onNodeWithContentDescription("Back").performClick()
         assertEquals(false, listed("Lecture from last year"))
         assertEquals(true, listed("Rook endgames"))
     }

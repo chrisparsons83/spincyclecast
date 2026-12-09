@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -21,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -82,19 +84,12 @@ fun SettingsScreen(
     val newSteadyWatts = parseSteadyWatts(steadyWattsText)
     val current = steadyWattsChanges.firstOrNull()?.newWatts
     val lengths = WORKOUT_LENGTHS_MINUTES
-    Surface(modifier.fillMaxSize()) {
+    Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.settings),
-                    style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
-            }
+            ScreenHeader(stringResource(R.string.settings), onBack = onBack)
 
             Text(stringResource(R.string.steady_watts), style = MaterialTheme.typography.titleLarge)
             Text(
@@ -311,7 +306,7 @@ private const val MAX_BPM = 200
 @Preview(widthDp = 360, heightDp = 900)
 @Composable
 private fun SettingsScreenPreview() {
-    MaterialTheme {
+    RideHubTheme {
         SettingsScreen(
             steadyWattsChanges = listOf(
                 SteadyWattsChange(2, Instant.parse("2026-12-10T18:00:00Z"), 140, 145, SteadyWattsChangeReason.ManualEdit),

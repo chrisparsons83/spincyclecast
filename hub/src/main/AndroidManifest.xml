@@ -22,7 +22,7 @@
         android:name=".RideHubApplication"
         android:allowBackup="false"
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.SpinCycle.Dark">
         <!-- Each screen sets its own orientation; turning the phone doesn't recreate the activity. -->
         <activity
             android:name=".MainActivity"
