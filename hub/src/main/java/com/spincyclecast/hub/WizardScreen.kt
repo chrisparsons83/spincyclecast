@@ -2,6 +2,7 @@ package com.spincyclecast.hub
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -12,10 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -33,8 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
@@ -46,6 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.spincyclecast.design.GlassCard
+import com.spincyclecast.design.GradientButton
+import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.queue.CoverageMeter
 import com.spincyclecast.hub.queue.FallbackNotice
 import com.spincyclecast.hub.queue.QueuedVideo
@@ -82,7 +91,7 @@ import java.time.format.TextStyle
  * goes straight to step 4. "Add or change videos" shows [queueBuilder] in
  * place of the wizard, which keeps its place until the builder is done.
  *
- * The 📈 icon and the Start Prompt on step 1 open History; a [pickedFamily]
+ * The History icon and the Start Prompt on step 1 open History; a [pickedFamily]
  * from History's Start button opens the wizard on the step after step 1 with
  * that family chosen.
  */
@@ -142,7 +151,7 @@ fun WizardScreen(
         queueBuilder(rideLengthSeconds) { buildingQueue = false }
         return
     }
-    Surface(modifier.fillMaxSize()) {
+    Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         when {
             step == WizardStep.Videos -> VideosStep(
                 title = if (chosen == null) stringResource(R.string.free_ride) else workoutName(chosen, shape),
@@ -241,20 +250,12 @@ private fun FamilyStep(
     onBikeSetupDone: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
+        verticalArrangement = Arrangement.spacedBy(CARD_GAP),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.choose_a_ride),
-                style = MaterialTheme.typography.headlineLarge,
-                modifier = Modifier.weight(1f),
-            )
-            val openHistory = stringResource(R.string.open_history)
-            TextButton(onClick = onOpenHistory, modifier = Modifier.semantics { contentDescription = openHistory }) {
-                Text(HISTORY_ICON, style = MaterialTheme.typography.titleLarge)
-            }
-            TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings)) }
+        ScreenHeader(stringResource(R.string.choose_a_ride)) {
+            HeaderIconButton(R.drawable.ic_history, stringResource(R.string.open_history), onOpenHistory)
+            HeaderIconButton(R.drawable.ic_settings, stringResource(R.string.settings), onOpenSettings)
         }
         if (bike != null && !bikeSetupDone) BikeSetupCard(onDone = onBikeSetupDone)
         BikeStatusCard(bike, onAllowBluetooth)
@@ -265,7 +266,7 @@ private fun FamilyStep(
             selected = selected == null,
             onClick = { onSelect(null) },
         ) {
-            FreeRideProfile(Modifier.fillMaxWidth().height(40.dp))
+            FreeRideProfile(Modifier.fillMaxWidth().height(PROFILE_HEIGHT))
         }
         for (family in WorkoutFamily.entries) {
             val length = defaultLengths.minutesFor(family)
@@ -280,21 +281,29 @@ private fun FamilyStep(
                 StepProfile(
                     generateWorkout(family, shape, length, steadyWatts, nudgeWatts = 0),
                     nudgedSteadyWatts = steadyWatts,
-                    modifier = Modifier.fillMaxWidth().height(40.dp),
+                    modifier = Modifier.fillMaxWidth().height(PROFILE_HEIGHT),
                 )
             }
         }
-        Button(onClick = onNext, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-            Text(stringResource(R.string.next), style = MaterialTheme.typography.titleLarge)
+        GradientButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(PRIMARY_BUTTON_HEIGHT)) {
+            Text(stringResource(R.string.next), style = MaterialTheme.typography.titleMedium)
         }
-        TextButton(onClick = onOpenDebugSettings, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text(stringResource(R.string.debug_settings))
+        TextButton(
+            onClick = onOpenDebugSettings,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            colors = ButtonDefaults.textButtonColors(contentColor = Palette.AccentText),
+        ) {
+            Text(stringResource(R.string.debug_settings), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
 
-/** History's icon on step 1. */
-private const val HISTORY_ICON = "📈"
+// Step 1's spacing on the tighter scale; the other steps move onto it with #87.
+private val PAGE_PADDING = 16.dp
+private val CARD_GAP = 12.dp
+private val CARD_PADDING = 14.dp
+private val PROFILE_HEIGHT = 32.dp
+private val PRIMARY_BUTTON_HEIGHT = 56.dp
 
 /**
  * The Start Prompt: the week's status, the rides done this week and one line
@@ -310,25 +319,21 @@ fun StartPromptCard(
 ) {
     val prompt = startPrompt(LocalContext.current, plan)
     val content: @Composable ColumnScope.() -> Unit = {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 stringResource(R.string.this_week),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelMedium,
+                color = Palette.AccentText,
             )
             Text(prompt.headline, style = MaterialTheme.typography.titleMedium)
             if (plan.ridesThisWeek.isNotEmpty()) {
                 Text(weekRidesText(plan.ridesThisWeek), style = MaterialTheme.typography.bodyMedium)
             }
-            Text(prompt.advice, style = MaterialTheme.typography.bodyMedium)
+            Text(prompt.advice, style = MaterialTheme.typography.bodyMedium, color = Palette.TextSecondary)
             action()
         }
     }
-    if (onClick == null) {
-        OutlinedCard(Modifier.fillMaxWidth(), content = content)
-    } else {
-        OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth(), content = content)
-    }
+    GlassCard(Modifier.fillMaxWidth(), onClick = onClick, content = content)
 }
 
 /** This week's rides as one line, such as "Mon Endurance · Wed Intervals". */
@@ -347,14 +352,20 @@ private fun weekRidesText(rides: List<WeekRide>): String {
 /** Free Ride's step profile: one flat, uncoloured bar, as it has no steps or targets. */
 @Composable
 private fun FreeRideProfile(modifier: Modifier = Modifier) {
-    val color = MaterialTheme.colorScheme.outlineVariant
     Canvas(modifier) {
         val height = size.height * FREE_RIDE_PROFILE_HEIGHT
-        drawRect(color = color, topLeft = Offset(0f, size.height - height), size = Size(size.width, height))
+        drawRoundRect(
+            color = Palette.TextSecondary,
+            alpha = FREE_RIDE_PROFILE_ALPHA,
+            topLeft = Offset(0f, size.height - height),
+            size = Size(size.width, height),
+            cornerRadius = CornerRadius(2.dp.toPx()),
+        )
     }
 }
 
 private const val FREE_RIDE_PROFILE_HEIGHT = 0.5f
+private const val FREE_RIDE_PROFILE_ALPHA = 0.35f
 
 private fun familyDescription(family: WorkoutFamily) = when (family) {
     WorkoutFamily.Endurance -> R.string.endurance_description
@@ -380,16 +391,10 @@ private fun ShapeStep(
     onNext: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(familyName(family), style = MaterialTheme.typography.headlineLarge)
-                Text(stringResource(R.string.choose_a_shape), style = MaterialTheme.typography.titleMedium)
-            }
-            TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
-        }
+        ScreenHeader(familyName(family), subtitle = stringResource(R.string.choose_a_shape), onBack = onBack)
         for (shape in WorkoutShape.of(family)) {
             val fits = shape.fitsIn(lengthMinutes)
             if (fits) {
@@ -441,21 +446,32 @@ private fun ChoiceCard(
     badge: String? = null,
     profile: @Composable () -> Unit = {},
 ) {
-    OutlinedCard(
+    GlassCard(
         onClick = onClick ?: {},
         enabled = onClick != null,
-        border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        selected = selected,
         modifier = Modifier.fillMaxWidth().alpha(if (onClick == null) DISABLED_ALPHA else 1f),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (badge != null) AssistChip(onClick = {}, label = { Text(badge) })
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (badge != null) Badge(badge)
             }
-            Text(description, style = MaterialTheme.typography.bodyMedium)
+            Text(description, style = MaterialTheme.typography.bodyMedium, color = Palette.TextSecondary)
             profile()
         }
     }
+}
+
+/** A small accent pill on a card, such as "Suggested this week". */
+@Composable
+private fun Badge(text: String) {
+    Text(
+        text,
+        Modifier.border(1.dp, Palette.Accent, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = Palette.AccentText,
+    )
 }
 
 private const val DISABLED_ALPHA = 0.38f
@@ -480,17 +496,10 @@ private fun LengthAndNudgeStep(
     val nudgedSteadyWatts = steadyWatts + nudgeWatts
     val steps = generateWorkout(family, shape, lengthMinutes, steadyWatts, nudgeWatts)
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                workoutName(family, shape),
-                style = MaterialTheme.typography.headlineLarge,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
-        }
+        ScreenHeader(workoutName(family, shape), onBack = onBack)
         StepProfile(steps, nudgedSteadyWatts = nudgedSteadyWatts, modifier = Modifier.fillMaxWidth().height(160.dp))
         for (step in steps) {
             Row(Modifier.fillMaxWidth()) {
@@ -576,16 +585,10 @@ private fun VideosStep(
     }
     val meter = CoverageMeter(queue, rideLengthSeconds, watchProgress)
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.headlineLarge)
-                Text(stringResource(R.string.videos), style = MaterialTheme.typography.titleMedium)
-            }
-            TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
-        }
+        ScreenHeader(title, subtitle = stringResource(R.string.videos), onBack = onBack)
         CoverageMeterView(meter)
         QueueNotices(meter, fallbackNotice)
         if (queue.isEmpty()) {
@@ -650,7 +653,7 @@ private fun overlaySideName(side: OverlaySide): String = stringResource(
 @Preview(widthDp = 360, heightDp = 720)
 @Composable
 private fun WizardScreenPreview() {
-    MaterialTheme {
+    RideHubTheme {
         WizardScreen(
             steadyWatts = 140,
             defaultLengths = DefaultLengths(),

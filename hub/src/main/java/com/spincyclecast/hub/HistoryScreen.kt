@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.history.Calories
 import com.spincyclecast.hub.history.Fitness
 import com.spincyclecast.hub.history.HISTORY_WEEKS
@@ -73,19 +75,12 @@ fun HistoryScreen(
     modifier: Modifier = Modifier,
 ) {
     ScreenOrientation(Orientation.Portrait)
-    Surface(modifier.fillMaxSize()) {
+    Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.history),
-                    style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
-            }
+            ScreenHeader(stringResource(R.string.history), onBack = onBack)
             StartPromptSection(history.weeklyPlan, onStartRide)
             ThisWeekSection(history.thisWeek, onOpenRide)
             RidesPerWeekSection(history.ridesPerWeek, history.weeksInARow)
@@ -150,7 +145,7 @@ private fun ThisWeekSection(week: HistoryWeek, onOpenRide: (Long) -> Unit) {
 /** Weekly bars against a dashed line at four: green when hit, a red stub for none, nothing before the first ride. */
 @Composable
 private fun RidesPerWeekSection(weeks: List<WeekCount>, weeksInARow: Int) {
-    val hit = HIT_GREEN
+    val hit = Palette.BandIn
     val none = MaterialTheme.colorScheme.error
     val some = MaterialTheme.colorScheme.primary
     val goal = MaterialTheme.colorScheme.onSurfaceVariant
@@ -325,4 +320,3 @@ private val CHART_HEIGHT = 120.dp
 private val EMPTY_BAR_HEIGHT = 3.dp
 private const val BAR_GAP = 0.25f
 private const val FITNESS_MARGIN_WATTS = 5.0
-private val HIT_GREEN = Color(0xFF3FA34D)

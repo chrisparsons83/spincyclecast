@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -50,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -99,14 +101,9 @@ fun RideQueueBuilderScreen(
     BackHandler(enabled = sources.canGoBack) { actions.back() }
     val queuedIds = queue.map { it.videoId }.toSet()
     val videoRows = VideoRows(queuedIds, watchProgress, actions)
-    Surface(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 24.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.ride_queue),
-                    style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.weight(1f),
-                )
+    Surface(modifier.fillMaxSize(), color = Color.Transparent) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(ScreenBodyInsets).padding(horizontal = 16.dp, vertical = 24.dp)) {
+            ScreenHeader(stringResource(R.string.ride_queue)) {
                 Button(onClick = onDone) { Text(stringResource(R.string.done)) }
             }
             Spacer(Modifier.height(12.dp))
@@ -193,8 +190,8 @@ private fun sourceLabel(tab: SourceTab) = when (tab) {
 /** A channel's or playlist's title, with Back to the page it opened from. */
 @Composable
 private fun OpenedPageHeader(title: String, onBack: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        HeaderIconButton(R.drawable.ic_back, stringResource(R.string.back), onBack)
         Text(
             title,
             style = MaterialTheme.typography.titleMedium,
@@ -688,7 +685,7 @@ private fun RideQueueBuilderScreenPreview() {
         Video("b", "World Cup sprint, full race", "biathlon", "Biathlon World", 72 * 60, live = false),
         Video("c", "Opening traps", "chess", "Chess Club", 12 * 60, live = false),
     )
-    MaterialTheme {
+    RideHubTheme {
         RideQueueBuilderScreen(
             sources = BuilderSources(feed = Feed(videos, LoadStatus.Loaded)),
             queue = listOf(QueuedVideo("a", "Rook endgames you must know", "Chess Club", 25 * 60, live = false, fallbackChannel = false)),

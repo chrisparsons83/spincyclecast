@@ -169,7 +169,7 @@ class WizardScreenTest {
         compose.waitForIdle()
         assertEquals(1, checksRunning, "back on step 4")
 
-        tap("Back")
+        compose.onNodeWithContentDescription("Back").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(0, checksRunning, "back on step 1")
         tap("Next")

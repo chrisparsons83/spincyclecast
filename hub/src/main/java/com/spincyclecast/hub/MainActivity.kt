@@ -4,14 +4,14 @@ import android.Manifest
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +37,12 @@ import java.time.Clock
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Edge to edge on purpose: the backdrop runs behind both bars, whose
+        // icons stay light over it, and each screen pads itself clear of them.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         val environment = (application as RideHubApplication).environment
         val youTubeAccount = (application as RideHubApplication).youTubeAccount
         setContent {
@@ -143,7 +149,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val ride = openedRide
-            MaterialTheme {
+            RideHubTheme {
                 if (showDebugSettings) {
                     LaunchedEffect(Unit) { debugViewModel.refreshReplayRides() }
                     DebugScreen(
@@ -261,9 +267,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        is RideHubState.ResumeOffer -> Box {
-                            // The dialog has no way past it, so the screen behind is blank.
-                            Surface(Modifier.fillMaxSize()) {}
+                        // The dialog has no way past it, so the screen behind is the bare backdrop.
+                        is RideHubState.ResumeOffer -> Box(Modifier.fillMaxSize()) {
                             ResumeDialog(
                                 ride = current.ride,
                                 onResume = { viewModel.resumeRide(current.ride.rideId) },

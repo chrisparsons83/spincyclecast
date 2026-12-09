@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -35,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.history.AverageWattsAndMaxHrChange
 import com.spincyclecast.hub.history.RideComparison
 import com.spincyclecast.hub.history.RideDetail
@@ -62,25 +64,16 @@ fun RideDetailScreen(
     ScreenOrientation(Orientation.Portrait)
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     val dateFormat = DateTimeFormatter.ofPattern("EEE d MMM", LocalLocale.current.platformLocale)
-    Surface(modifier.fillMaxSize()) {
+    Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        detail.family?.let { workoutName(it, detail.shape) } ?: stringResource(R.string.free_ride),
-                        style = MaterialTheme.typography.headlineLarge,
-                    )
-                    Text(
-                        detail.date.format(dateFormat),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
-            }
+            ScreenHeader(
+                detail.family?.let { workoutName(it, detail.shape) } ?: stringResource(R.string.free_ride),
+                subtitle = detail.date.format(dateFormat),
+                onBack = onBack,
+            )
             detail.steadyWattsOffer?.let { SteadyWattsOfferCard(it, onAnswer = {}) }
             RideChart(detail)
             SignalLostNotes(detail)
@@ -122,7 +115,7 @@ fun RideDetailScreen(
 private fun RideChart(detail: RideDetail) {
     val wattsColor = MaterialTheme.colorScheme.onSurface
     val gapColor = MaterialTheme.colorScheme.error
-    val heartColor = HEART_RATE_TRACE
+    val heartColor = Palette.HeartRate
     val steps = detail.steps
     val nudged = detail.nudgedSteadyWatts
     val showSteps = steps.isNotEmpty() && nudged != null
@@ -291,7 +284,6 @@ private fun ComparisonLine(comparison: RideComparison, family: WorkoutFamily?, d
 private fun Double?.rounded(): String = this?.roundToInt()?.toString() ?: NO_VALUE
 
 private val CHART_HEIGHT = 200.dp
-private val HEART_RATE_TRACE = Color(0xFF0F8B6D)
 private const val STEP_BLOCK_ALPHA = 0.5f
 private const val GAP_SHADE_ALPHA = 0.15f
 

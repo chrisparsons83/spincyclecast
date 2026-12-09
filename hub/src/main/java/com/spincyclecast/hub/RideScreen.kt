@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -134,33 +135,33 @@ fun RideScreen(
     ScreenOrientation(Orientation.Landscape)
     KeepScreenOn()
     var confirmingEnd by rememberSaveable { mutableStateOf(false) }
-    Surface(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
+    Surface(modifier.fillMaxSize(), color = Color.Transparent) {
+        // Turned either way, the cutout and bars can fall on any side.
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             SignalBanner(signal)
             Column(
                 Modifier.weight(1f).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // The chips have a row of their own, so the step readout gets the full width.
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                ) {
-                    ConnectionChip(
-                        numbers.bike,
-                        signal.bikeLost,
-                        R.string.bike_connected,
-                        R.string.bike_not_connected,
-                        R.string.signal_lost_bike,
-                    )
-                    ConnectionChip(
-                        numbers.hrStrap,
-                        signal.hrStrapLost,
-                        R.string.strap_connected,
-                        R.string.strap_not_connected,
-                        R.string.signal_lost_hr,
-                    )
-                    TvChip(tvStatus, tvPlaylistStatus)
+                // The chips have the header's row to themselves, so the step readout gets the full width.
+                ScreenHeader(title = null, modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ConnectionChip(
+                            numbers.bike,
+                            signal.bikeLost,
+                            R.string.bike_connected,
+                            R.string.bike_not_connected,
+                            R.string.signal_lost_bike,
+                        )
+                        ConnectionChip(
+                            numbers.hrStrap,
+                            signal.hrStrapLost,
+                            R.string.strap_connected,
+                            R.string.strap_not_connected,
+                            R.string.signal_lost_hr,
+                        )
+                        TvChip(tvStatus, tvPlaylistStatus)
+                    }
                 }
                 if (steps.isNotEmpty()) StepReadoutLine(cue)
                 RideQueueNotice(playlist)
@@ -450,7 +451,7 @@ private fun Readout(label: String, value: String?, lost: Boolean = false) {
 @Preview(widthDp = 800, heightDp = 360)
 @Composable
 private fun RideScreenPreview() {
-    MaterialTheme {
+    RideHubTheme {
         RideScreen(
             LiveNumbers(
                 watts = 135, cadenceRpm = 88.5, resistance = 30, heartRateBpm = null,

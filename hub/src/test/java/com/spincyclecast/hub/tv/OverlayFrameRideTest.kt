@@ -1,8 +1,10 @@
 package com.spincyclecast.hub.tv
 
 import android.content.Context
+import androidx.compose.ui.graphics.toArgb
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.RideHub
 import com.spincyclecast.hub.RideHubState
 import com.spincyclecast.hub.ride.RideInProgress
@@ -175,7 +177,9 @@ class OverlayFrameRideTest {
         )
         assertEquals(WattRange(171, 189), steps[3].watts)
         // The block sits at exactly Steady Watts, the yellow of the step profiles.
-        assertEquals(OverlayStep(360, 1500, WattRange(171, 189), colorArgb = 0xFFF2C14E.toInt()), steps[3])
+        // The main block is ridden at Steady Watts, so it takes the scale's colour for exactly 1.0.
+        val atSteadyWatts = Palette.IntensityStops.single { (fraction, _) -> fraction == 1.0 }.second
+        assertEquals(OverlayStep(360, 1500, WattRange(171, 189), colorArgb = atSteadyWatts.toArgb()), steps[3])
         ride.end()
     }
 

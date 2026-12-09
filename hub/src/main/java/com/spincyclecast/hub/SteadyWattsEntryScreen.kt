@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -29,9 +31,9 @@ fun SteadyWattsEntryScreen(onSave: (Int) -> Unit, modifier: Modifier = Modifier)
     ScreenOrientation(Orientation.Portrait)
     var text by rememberSaveable { mutableStateOf("") }
     val watts = parseSteadyWatts(text)
-    Surface(modifier.fillMaxSize()) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(stringResource(R.string.steady_watts_question), style = MaterialTheme.typography.headlineLarge)
+    Surface(modifier.fillMaxSize(), color = Color.Transparent) {
+        Column(Modifier.windowInsetsPadding(ScreenBodyInsets).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            ScreenHeader(stringResource(R.string.steady_watts_question))
             Text(stringResource(R.string.steady_watts_explanation), style = MaterialTheme.typography.bodyLarge)
             SteadyWattsField(text, onChange = { text = it })
             Button(
@@ -72,5 +74,5 @@ private const val MAX_STEADY_WATTS = 500
 @Preview(widthDp = 360, heightDp = 720)
 @Composable
 private fun SteadyWattsEntryScreenPreview() {
-    MaterialTheme { SteadyWattsEntryScreen(onSave = {}) }
+    RideHubTheme { SteadyWattsEntryScreen(onSave = {}) }
 }
