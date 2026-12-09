@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.history.Calories
 import com.spincyclecast.hub.history.Fitness
 import com.spincyclecast.hub.history.HISTORY_WEEKS
@@ -144,7 +145,7 @@ private fun ThisWeekSection(week: HistoryWeek, onOpenRide: (Long) -> Unit) {
 /** Weekly bars against a dashed line at four: green when hit, a red stub for none, nothing before the first ride. */
 @Composable
 private fun RidesPerWeekSection(weeks: List<WeekCount>, weeksInARow: Int) {
-    val hit = HIT_GREEN
+    val hit = Palette.BandIn
     val none = MaterialTheme.colorScheme.error
     val some = MaterialTheme.colorScheme.primary
     val goal = MaterialTheme.colorScheme.onSurfaceVariant
@@ -319,4 +320,3 @@ private val CHART_HEIGHT = 120.dp
 private val EMPTY_BAR_HEIGHT = 3.dp
 private const val BAR_GAP = 0.25f
 private const val FITNESS_MARGIN_WATTS = 5.0
-private val HIT_GREEN = Color(0xFF3FA34D)

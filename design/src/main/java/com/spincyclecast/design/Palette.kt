@@ -63,6 +63,9 @@ object Palette {
     /** The last 10 seconds of a step. */
     val Highlight = Color(0xFFFFD43B)
 
+    /** The heart-rate trace on the ride detail chart. */
+    val HeartRate = Color(0xFF2FD0A5)
+
     /** Signal Lost, and errors. */
     val Lost = Color(0xFFFF3B30)
 

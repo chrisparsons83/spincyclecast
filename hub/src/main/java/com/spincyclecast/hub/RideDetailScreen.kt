@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.history.AverageWattsAndMaxHrChange
 import com.spincyclecast.hub.history.RideComparison
 import com.spincyclecast.hub.history.RideDetail
@@ -114,7 +115,7 @@ fun RideDetailScreen(
 private fun RideChart(detail: RideDetail) {
     val wattsColor = MaterialTheme.colorScheme.onSurface
     val gapColor = MaterialTheme.colorScheme.error
-    val heartColor = HEART_RATE_TRACE
+    val heartColor = Palette.HeartRate
     val steps = detail.steps
     val nudged = detail.nudgedSteadyWatts
     val showSteps = steps.isNotEmpty() && nudged != null
@@ -283,7 +284,6 @@ private fun ComparisonLine(comparison: RideComparison, family: WorkoutFamily?, d
 private fun Double?.rounded(): String = this?.roundToInt()?.toString() ?: NO_VALUE
 
 private val CHART_HEIGHT = 200.dp
-private val HEART_RATE_TRACE = Color(0xFF0F8B6D)
 private const val STEP_BLOCK_ALPHA = 0.5f
 private const val GAP_SHADE_ALPHA = 0.15f
 
