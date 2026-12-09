@@ -1,5 +1,6 @@
 package com.spincyclecast.hub
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,7 +69,7 @@ fun ScreenHeader(
 
 /** One of the header's round icon buttons; [label] is the word it stands for, which TalkBack reads and tests find. */
 @Composable
-fun HeaderIconButton(icon: Int, label: String, onClick: () -> Unit, enabled: Boolean = true) {
+fun HeaderIconButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, enabled: Boolean = true) {
     GlassIconButton(painterResource(icon), label, onClick, enabled = enabled)
 }
 
