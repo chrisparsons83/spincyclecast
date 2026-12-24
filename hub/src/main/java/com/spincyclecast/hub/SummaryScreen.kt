@@ -184,18 +184,19 @@ fun SummaryScreen(
 internal fun SteadyWattsOfferCard(offer: SteadyWattsOffer, onAnswer: (SteadyWattsOfferAnswer) -> Unit) {
     val raise = offer.toWatts > offer.fromWatts
     when (offer.answer) {
-        SteadyWattsOfferAnswer.Accepted -> Text(
-            stringResource(
-                if (raise) R.string.steady_watts_raised else R.string.steady_watts_lowered,
-                offer.fromWatts,
-                offer.toWatts,
-            ),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        SteadyWattsOfferAnswer.NotNow -> Text(
-            stringResource(R.string.steady_watts_kept, offer.fromWatts),
-            style = MaterialTheme.typography.titleMedium,
-        )
+        SteadyWattsOfferAnswer.Accepted -> SectionCard {
+            Text(
+                stringResource(
+                    if (raise) R.string.steady_watts_raised else R.string.steady_watts_lowered,
+                    offer.fromWatts,
+                    offer.toWatts,
+                ),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        SteadyWattsOfferAnswer.NotNow -> SectionCard {
+            Text(stringResource(R.string.steady_watts_kept, offer.fromWatts), style = MaterialTheme.typography.titleMedium)
+        }
         null -> SectionCard {
             Text(
                 stringResource(
