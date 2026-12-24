@@ -45,11 +45,14 @@ internal fun ScrollingPage(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-/** A full-width [GlassCard] with its content padded and stacked. */
+/** A full-width [GlassCard] with its content padded and stacked, opening with its [title] if it has one. */
 @Composable
-internal fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun SectionCard(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        Column(Modifier.fillMaxWidth().padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (title != null) Text(title, style = MaterialTheme.typography.titleMedium)
+            content()
+        }
     }
 }
 

@@ -87,14 +87,19 @@ fun BikeStatusCard(bike: BikeStatus?, onAllowBluetooth: () -> Unit, modifier: Mo
  */
 @Composable
 fun StrapStatusChip(strap: StrapStatus) {
-    val label = when (strap) {
-        is StrapStatus.Connected ->
-            strap.batteryPercent
-                ?.let { stringResource(R.string.strap_connected_battery, it) }
-                ?: stringResource(R.string.strap_connected)
-        StrapStatus.Searching, StrapStatus.Idle -> stringResource(R.string.strap_searching)
-        is StrapStatus.Connecting -> stringResource(R.string.strap_connecting)
-        StrapStatus.PermissionNeeded, StrapStatus.BluetoothOff -> stringResource(R.string.strap_unavailable)
+    val (label, state) = when (strap) {
+        is StrapStatus.Connected -> {
+            val battery = strap.batteryPercent
+            val label = if (battery == null) {
+                stringResource(R.string.strap_connected)
+            } else {
+                stringResource(R.string.strap_connected_battery, battery)
+            }
+            label to ChipState.Connected
+        }
+        StrapStatus.Searching, StrapStatus.Idle -> stringResource(R.string.strap_searching) to ChipState.Connecting
+        is StrapStatus.Connecting -> stringResource(R.string.strap_connecting) to ChipState.Connecting
+        StrapStatus.PermissionNeeded, StrapStatus.BluetoothOff -> stringResource(R.string.strap_unavailable) to ChipState.Alert
     }
-    StatusChip(label)
+    StatusChip(label, state)
 }

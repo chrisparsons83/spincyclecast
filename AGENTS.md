@@ -32,8 +32,8 @@ Navigation for agents working in this repo.
 - `design` (Android library, Compose; ADR 0006) holds the look both apps
   share: the palette tokens (`Palette`, guarded by `PaletteContrastTest`),
   the card shape, bundled Inter and the Ride Hub type scale, the dark Material
-  theme, and the glass card, glow backdrop, gradient button, glass button and
-  glass icon button. Screens take every colour from it. The Ride Hub's
+  theme, and the glass card, glow backdrop and buttons (gradient, glass and
+  glass icon). Screens take every colour from it. The Ride Hub's
   `RideHubTheme` and the `ScreenHeader` every screen opens with sit in `hub`'s
   `ScreenHeader.kt`, its spacing, scrolling page, section card, primary and
   link buttons in `ScreenPieces.kt`; checks by hand on the Pixel:

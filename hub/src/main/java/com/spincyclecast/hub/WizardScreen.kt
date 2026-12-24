@@ -603,7 +603,7 @@ private fun VideosStep(
         ) {
             TvChip(tvStatus, permissionMissing = tvPermissionMissing)
             if (bike is BikeStatus.Connected) {
-                StatusChip(stringResource(R.string.bike_connected))
+                StatusChip(stringResource(R.string.bike_connected), ChipState.Connected)
             }
             if (strap != null) StrapStatusChip(strap)
             StatusChip(stringResource(R.string.overlay_starts_on, overlaySideName(overlaySide)))

@@ -10,20 +10,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.GlassButton
+import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.debug.ReplayRide
 import com.spincyclecast.hub.debug.TelemetrySourceChoice
 import com.spincyclecast.hub.storage.RideMode
@@ -48,73 +47,77 @@ fun DebugScreen(
 ) {
     ScreenOrientation(Orientation.Portrait)
     val busy = state.debug.busy
+    val selectedReplay = state.debug.choice as? TelemetrySourceChoice.Replay
+    val replayTarget = selectedReplay?.rideId ?: state.debug.replayRides.firstOrNull()?.rideId
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
+            verticalArrangement = Arrangement.spacedBy(CARD_GAP),
         ) {
             ScreenHeader(stringResource(R.string.debug_settings), onBack = onBack, backEnabled = !busy)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
 
-            Text(stringResource(R.string.telemetry_source), style = MaterialTheme.typography.titleMedium)
-            SourceOption(
-                selected = state.debug.choice == TelemetrySourceChoice.Real,
-                label = stringResource(R.string.telemetry_source_real),
-                enabled = !busy,
-                onClick = { onChoose(TelemetrySourceChoice.Real) },
-            )
-            SourceOption(
-                selected = state.debug.choice == TelemetrySourceChoice.Simulated,
-                label = stringResource(R.string.telemetry_source_simulated),
-                enabled = !busy,
-                onClick = { onChoose(TelemetrySourceChoice.Simulated) },
-            )
-            val selectedReplay = state.debug.choice as? TelemetrySourceChoice.Replay
-            val replayTarget = selectedReplay?.rideId ?: state.debug.replayRides.firstOrNull()?.rideId
-            SourceOption(
-                selected = selectedReplay != null,
-                label = stringResource(R.string.telemetry_source_replay),
-                enabled = !busy && replayTarget != null,
-                onClick = { replayTarget?.let { onChoose(TelemetrySourceChoice.Replay(it)) } },
-            )
-            Text(
-                stringResource(R.string.telemetry_source_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                stringResource(
-                    if (state.debug.choice.usesSandbox) R.string.using_sandbox else R.string.using_real_database,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-
-            Text(stringResource(R.string.replay_ride), style = MaterialTheme.typography.titleMedium)
-            if (state.debug.replayRides.isEmpty()) {
-                Text(
-                    stringResource(R.string.no_recorded_rides),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SectionCard(title = stringResource(R.string.telemetry_source)) {
+                SourceOption(
+                    selected = state.debug.choice == TelemetrySourceChoice.Real,
+                    label = stringResource(R.string.telemetry_source_real),
+                    enabled = !busy,
+                    onClick = { onChoose(TelemetrySourceChoice.Real) },
                 )
-            } else {
-                state.debug.replayRides.forEach { ride ->
-                    ReplayRideOption(
-                        ride = ride,
-                        selected = selectedReplay?.rideId == ride.rideId,
-                        enabled = !busy,
-                        onClick = { onChoose(TelemetrySourceChoice.Replay(ride.rideId)) },
+                SourceOption(
+                    selected = state.debug.choice == TelemetrySourceChoice.Simulated,
+                    label = stringResource(R.string.telemetry_source_simulated),
+                    enabled = !busy,
+                    onClick = { onChoose(TelemetrySourceChoice.Simulated) },
+                )
+                SourceOption(
+                    selected = selectedReplay != null,
+                    label = stringResource(R.string.telemetry_source_replay),
+                    enabled = !busy && replayTarget != null,
+                    onClick = { replayTarget?.let { onChoose(TelemetrySourceChoice.Replay(it)) } },
+                )
+                Text(
+                    stringResource(R.string.telemetry_source_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Palette.TextSecondary,
+                )
+                Text(
+                    stringResource(
+                        if (state.debug.choice.usesSandbox) R.string.using_sandbox else R.string.using_real_database,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+
+            SectionCard(title = stringResource(R.string.replay_ride)) {
+                if (state.debug.replayRides.isEmpty()) {
+                    Text(
+                        stringResource(R.string.no_recorded_rides),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Palette.TextSecondary,
                     )
+                } else {
+                    state.debug.replayRides.forEach { ride ->
+                        ReplayRideOption(
+                            ride = ride,
+                            selected = selectedReplay?.rideId == ride.rideId,
+                            enabled = !busy,
+                            onClick = { onChoose(TelemetrySourceChoice.Replay(ride.rideId)) },
+                        )
+                    }
                 }
             }
 
-            OutlinedButton(onClick = onResetSandbox, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.reset_sandbox))
-            }
-            Button(onClick = onRecomputeAllSummaries, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.recompute_all_summaries))
-            }
-            state.message?.let { message ->
-                Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionCard {
+                GlassButton(onClick = onResetSandbox, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.reset_sandbox))
+                }
+                GlassButton(onClick = onRecomputeAllSummaries, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.recompute_all_summaries))
+                }
+                state.message?.let { message ->
+                    Text(message, style = MaterialTheme.typography.bodyMedium, color = Palette.TextSecondary)
+                }
             }
         }
     }
@@ -127,7 +130,7 @@ private fun SourceOption(selected: Boolean, label: String, enabled: Boolean, onC
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = onClick, enabled = enabled)
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -139,12 +142,12 @@ private fun ReplayRideOption(ride: ReplayRide, selected: Boolean, enabled: Boole
     ) {
         RadioButton(selected = selected, onClick = onClick, enabled = enabled)
         Column {
-            Text(ride.startedAt.rideTime(), style = MaterialTheme.typography.bodyLarge)
+            Text(ride.startedAt.rideTime(), style = MaterialTheme.typography.bodyMedium)
             Text(
                 "${formatDuration(ride.secondsRidden)} · " +
                     stringResource(if (ride.mode == RideMode.FreeRide) R.string.free_ride else R.string.workout),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Palette.TextSecondary,
             )
         }
     }

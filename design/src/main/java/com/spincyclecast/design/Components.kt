@@ -92,6 +92,9 @@ fun Modifier.tvGlass(): Modifier =
 private val GLASS_BORDER_WIDTH = 1.dp
 private val SELECTED_BORDER = 2.dp
 
+/** Glass over an opaque [Palette.Base], for a dialog, where the screen behind must not show through its words. */
+fun Modifier.solidGlass(shape: Shape): Modifier = background(Palette.Base, shape).glass(shape)
+
 /** The light border on glass: it catches the light along the top edge and fades along the bottom. */
 private val GLASS_EDGE = Brush.verticalGradient(listOf(Palette.GlassHighlight, Palette.GlassBorder))
 

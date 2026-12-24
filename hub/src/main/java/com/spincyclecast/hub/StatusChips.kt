@@ -1,17 +1,38 @@
 package com.spincyclecast.hub
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.CardShape
+import com.spincyclecast.design.Palette
+import com.spincyclecast.design.glass
 import com.spincyclecast.hub.tv.TvStatus
 import com.spincyclecast.shared.PlaylistStatus
+
+/** How a status chip's device or link stands, and the colours that say so. */
+internal enum class ChipState(val color: Color, val tint: Color) {
+    Connected(Palette.Connected, Palette.ConnectedTint),
+
+    /** Being looked for or connected to. */
+    Connecting(Palette.Connecting, Palette.ConnectingTint),
+
+    /** What the rider should notice: Signal Lost, a problem to fix, or a paused ride. */
+    Alert(Palette.Lost, Palette.LostTint),
+}
 
 /**
  * How the TV Companion stands, on wizard step 4 and the Ride Screen; the ride
@@ -38,23 +59,30 @@ internal fun TvChip(status: TvStatus, playlist: PlaylistStatus? = null, permissi
                 TvStatus.UpdateNeeded -> R.string.tv_update_needed
             },
         ),
-        if (problem) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+        when {
+            problem -> ChipState.Alert
+            connected -> ChipState.Connected
+            // Not found yet: the Ride Hub is still looking.
+            else -> ChipState.Connecting
+        },
     )
 }
 
-/** One word on how things stand, in a coloured box; [color] is only for a state that must stand out. */
+/**
+ * One word on how things stand: a glass pill, with a dot, tint and border in
+ * its [state]'s colour. A chip with no [state] is only information.
+ */
 @Composable
-internal fun StatusChip(
-    text: String,
-    color: Color = MaterialTheme.colorScheme.secondaryContainer,
-    fontWeight: FontWeight? = null,
-) {
-    Surface(color = color, shape = MaterialTheme.shapes.small) {
-        Text(
-            text,
-            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = fontWeight,
-        )
+internal fun StatusChip(text: String, state: ChipState? = null, fontWeight: FontWeight? = null) {
+    Row(
+        Modifier
+            .glass(CardShape)
+            .then(if (state == null) Modifier else Modifier.background(state.tint, CardShape).border(1.dp, state.color, CardShape))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (state != null) Box(Modifier.size(8.dp).background(state.color, CircleShape))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Palette.TextPrimary, fontWeight = fontWeight)
     }
 }

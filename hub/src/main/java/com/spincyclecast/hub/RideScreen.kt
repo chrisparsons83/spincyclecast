@@ -368,12 +368,12 @@ private fun ConnectionChip(
     notConnectedLabel: Int,
     lostLabel: Int,
 ) {
-    val (label, color) = when {
-        lost -> lostLabel to MaterialTheme.colorScheme.errorContainer
-        state == ConnectionState.Connected -> connectedLabel to MaterialTheme.colorScheme.secondaryContainer
-        else -> notConnectedLabel to MaterialTheme.colorScheme.surfaceVariant
+    val (label, chipState) = when {
+        lost -> lostLabel to ChipState.Alert
+        state == ConnectionState.Connected -> connectedLabel to ChipState.Connected
+        else -> notConnectedLabel to ChipState.Connecting
     }
-    StatusChip(stringResource(label), color)
+    StatusChip(stringResource(label), chipState)
 }
 
 /**
@@ -438,7 +438,7 @@ private fun OverlayPad(
 
 @Composable
 private fun PausedChip() {
-    StatusChip(stringResource(R.string.paused), MaterialTheme.colorScheme.errorContainer, FontWeight.Bold)
+    StatusChip(stringResource(R.string.paused), ChipState.Alert, FontWeight.Bold)
 }
 
 @Composable

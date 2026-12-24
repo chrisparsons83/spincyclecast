@@ -76,10 +76,27 @@ object Palette {
     /** Error and warning text, and the words on a delete action: [Lost] lightened until small text reads on glass. */
     val LostText = Color(0xFFFF8A80)
 
+    /** A status chip for the bike, HR Strap or TV that is up... */
+    val Connected = BandIn
+
+    /** ...or still being looked for or connected to. One that is lost, or has a problem, is [Lost]. */
+    val Connecting = Highlight
+
+    /** A status chip's fill over its glass, faint enough that its word stays readable... */
+    val ConnectedTint = Connected.copy(alpha = 0.12f)
+
+    val ConnectingTint = Connecting.copy(alpha = 0.12f)
+
+    /** ...and stronger for an alert, so it catches the eye from the saddle. */
+    val LostTint = Lost.copy(alpha = 0.4f)
+
     val Endurance = Color(0xFF4DA3FF)
     val Intervals = Color(0xFFFF5A4E)
     val Hills = Color(0xFFFF9A3C)
     val Variance = Color(0xFFB5E655)
+
+    /** A Free Ride on History: a neutral, as it belongs to no Workout Family. */
+    val FreeRide = Color(0x73FFFFFF)
 
     /**
      * The step-profile intensity scale: fraction of Steady Watts to colour,
