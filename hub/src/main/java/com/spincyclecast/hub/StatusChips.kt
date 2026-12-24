@@ -48,8 +48,8 @@ internal fun StatusChip(text: String, color: Color, fontWeight: FontWeight? = nu
     Surface(color = color, shape = MaterialTheme.shapes.small) {
         Text(
             text,
-            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.titleMedium,
+            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = fontWeight,
         )
     }

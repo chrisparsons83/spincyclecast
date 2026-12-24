@@ -24,19 +24,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -63,6 +63,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.spincyclecast.design.CardShape
+import com.spincyclecast.design.GlassButton
+import com.spincyclecast.design.GlassCard
+import com.spincyclecast.design.GradientButton
+import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.queue.CoverageMeter
 import com.spincyclecast.hub.queue.FallbackNotice
 import com.spincyclecast.hub.queue.Feed
@@ -102,14 +107,16 @@ fun RideQueueBuilderScreen(
     val queuedIds = queue.map { it.videoId }.toSet()
     val videoRows = VideoRows(queuedIds, watchProgress, actions)
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(ScreenBodyInsets).padding(horizontal = 16.dp, vertical = 24.dp)) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING)) {
             ScreenHeader(stringResource(R.string.ride_queue)) {
-                Button(onClick = onDone) { Text(stringResource(R.string.done)) }
+                GradientButton(onClick = onDone) { Text(stringResource(R.string.done)) }
             }
             Spacer(Modifier.height(12.dp))
             val meter = CoverageMeter(queue, rideLengthSeconds, watchProgress)
-            CoverageMeterView(meter)
-            QueueNotices(meter, fallbackNotice)
+            SectionCard {
+                CoverageMeterView(meter)
+                QueueNotices(meter, fallbackNotice)
+            }
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item(key = "queue-header") {
@@ -120,7 +127,7 @@ fun RideQueueBuilderScreen(
                         Text(
                             stringResource(R.string.queue_empty),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Palette.TextSecondary,
                         )
                     }
                 }
@@ -142,7 +149,7 @@ fun RideQueueBuilderScreen(
                             Text(
                                 stringResource(R.string.search_hint),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Palette.TextSecondary,
                             )
                         }
                         if (page.listing != null) listingItems(sources.listing, videoRows, onSignIn, spendsSearches = true)
@@ -170,7 +177,7 @@ fun RideQueueBuilderScreen(
 private fun SourceTabs(tab: SourceTab, onOpenTab: (SourceTab) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (source in SourceTab.entries) {
-            FilterChip(
+            GlassFilterChip(
                 selected = source == tab,
                 onClick = { onOpenTab(source) },
                 label = { Text(stringResource(sourceLabel(source))) },
@@ -212,11 +219,12 @@ private fun SearchField(query: String, label: String, onSearch: (String) -> Unit
             onValueChange = { text = it },
             label = { Text(label) },
             singleLine = true,
+            colors = glassTextFieldColors(),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearch(text) }),
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = { onSearch(text) }) { Text(stringResource(R.string.search)) }
+        LinkButton(stringResource(R.string.search), onClick = { onSearch(text) })
     }
 }
 
@@ -313,7 +321,7 @@ private fun LazyListScope.listingItems(
     videoItems(shown, rows)
     item(key = "listing-end") {
         if (listing.status == LoadStatus.Loaded && listing.hasMore && spendsSearches) {
-            TextButton(onClick = rows.actions::loadMore) { Text(stringResource(R.string.more_results)) }
+            LinkButton(stringResource(R.string.more_results), onClick = rows.actions::loadMore)
         } else if (listing.status == LoadStatus.Loaded && listing.hasMore) {
             // Shown only while the end of the list is on screen, so a fresh one means the rider reached it.
             LaunchedEffect(Unit) { rows.actions.loadMore() }
@@ -333,10 +341,12 @@ private fun LazyListScope.listingItems(
 /** A channel or playlist to open. */
 @Composable
 private fun PickRow(title: String, onClick: () -> Unit, detail: String? = null) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (detail != null) {
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    GlassCard(Modifier.fillMaxWidth(), onClick = onClick) {
+        Column(Modifier.padding(CARD_PADDING)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail != null) {
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = Palette.TextSecondary)
+            }
         }
     }
 }
@@ -347,28 +357,23 @@ private fun PickRow(title: String, onClick: () -> Unit, detail: String? = null) 
  */
 @Composable
 fun CoverageMeterView(meter: CoverageMeter, modifier: Modifier = Modifier) {
-    val segment = MaterialTheme.colorScheme.primary
-    val alternate = MaterialTheme.colorScheme.tertiary
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    val rideEnd = MaterialTheme.colorScheme.onSurface
-    val hatch = MaterialTheme.colorScheme.onPrimary
     val gap = with(LocalDensity.current) { SEGMENT_GAP.toPx() }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Canvas(Modifier.fillMaxWidth().height(20.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(14.dp).clip(MaterialTheme.shapes.extraSmall)) {
             val total = maxOf(meter.rideLengthSeconds ?: 0, meter.queuedSeconds, 1).toFloat()
-            drawRect(track, size = size)
+            drawRect(Palette.Base, size = size)
             var x = 0f
             for ((index, meterSegment) in meter.segments.withIndex()) {
                 if (meterSegment.seconds == 0) continue
                 val width = size.width * meterSegment.seconds / total
                 val bar = Size((width - gap).coerceAtLeast(1f), size.height)
-                drawRect(if (index % 2 == 0) segment else alternate, topLeft = Offset(x, 0f), size = bar)
+                drawRect(if (index % 2 == 0) Palette.Accent else Palette.AccentText, topLeft = Offset(x, 0f), size = bar)
                 if (meterSegment.hatched) {
                     // The Fallback Channel's stretch: diagonal stripes across its segment.
                     clipRect(left = x, top = 0f, right = x + bar.width, bottom = size.height) {
                         var stripe = x - size.height
                         while (stripe < x + bar.width) {
-                            drawLine(hatch, Offset(stripe, size.height), Offset(stripe + size.height, 0f), strokeWidth = 2.dp.toPx())
+                            drawLine(Palette.Base, Offset(stripe, size.height), Offset(stripe + size.height, 0f), strokeWidth = 2.dp.toPx())
                             stripe += HATCH_SPACING.toPx()
                         }
                     }
@@ -377,7 +382,7 @@ fun CoverageMeterView(meter: CoverageMeter, modifier: Modifier = Modifier) {
             }
             meter.rideLengthSeconds?.let { ride ->
                 val end = size.width * ride / total
-                drawRect(rideEnd, topLeft = Offset(end - gap / 2, 0f), size = Size(gap, size.height))
+                drawRect(Palette.TextPrimary, topLeft = Offset((end - gap / 2).coerceAtMost(size.width - gap), 0f), size = Size(gap, size.height))
             }
         }
         val queued = formatDuration(meter.queuedSeconds)
@@ -401,19 +406,20 @@ private val HATCH_SPACING = 8.dp
  */
 @Composable
 fun QueueNotices(meter: CoverageMeter, fallbackNotice: FallbackNotice?, modifier: Modifier = Modifier) {
+    if (meter.shortBySeconds <= 0 && meter.videosAfterLive.isEmpty() && fallbackNotice == null) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (meter.shortBySeconds > 0) {
             Text(
                 stringResource(R.string.queue_short, formatDuration(meter.shortBySeconds)),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
+                color = Palette.LostText,
             )
         }
         if (meter.videosAfterLive.isNotEmpty()) {
             Text(
                 stringResource(R.string.queue_after_live, meter.videosAfterLive.joinToString(", ") { it.title }),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
+                color = Palette.LostText,
             )
         }
         when (fallbackNotice) {
@@ -428,6 +434,23 @@ fun QueueNotices(meter: CoverageMeter, fallbackNotice: FallbackNotice?, modifier
             null -> Unit
         }
     }
+}
+
+/** A chip that picks a source or a filter: glass, filled with the accent once [selected]. */
+@Composable
+private fun GlassFilterChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = Palette.GlassTint,
+            labelColor = Palette.TextPrimary,
+            selectedContainerColor = Palette.Accent,
+            selectedLabelColor = Palette.TextPrimary,
+        ),
+        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = Palette.GlassHighlight),
+    )
 }
 
 @Composable
@@ -458,18 +481,22 @@ private fun QueueRow(
         state = dismissState,
         onDismiss = { onRemove() },
         backgroundContent = {
-            Box(
-                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 16.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.onErrorContainer)
+            // Only once swiped: at rest the glass row would show the red through.
+            if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                Box(
+                    Modifier.fillMaxSize().background(Palette.Lost, CardShape).padding(horizontal = CARD_PADDING),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Text(stringResource(R.string.remove), color = Palette.Base)
+                }
             }
         },
         modifier = Modifier
             .zIndex(if (dragging) 1f else 0f)
             .graphicsLayer { translationY = if (dragging) dragOffset else 0f },
     ) {
-        Surface(tonalElevation = if (dragging) 6.dp else 1.dp) {
+        // Dragged over the other rows, it is outlined and opaque, so their text doesn't show through.
+        GlassCard(if (dragging) Modifier.background(Palette.Base, CardShape) else Modifier, selected = dragging) {
             Row(
                 Modifier.fillMaxWidth().height(QUEUE_ROW_HEIGHT).padding(end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -505,7 +532,7 @@ private fun QueueRow(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (!video.fallbackChannel) Text(DRAG_HANDLE, style = MaterialTheme.typography.titleLarge)
+                    if (!video.fallbackChannel) Text(DRAG_HANDLE, style = MaterialTheme.typography.titleMedium)
                 }
                 VideoText(
                     video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
@@ -516,7 +543,7 @@ private fun QueueRow(
     }
 }
 
-private val QUEUE_ROW_HEIGHT = 64.dp
+private val QUEUE_ROW_HEIGHT = 56.dp
 private const val DRAG_HANDLE = "≡"
 
 /**
@@ -540,7 +567,7 @@ fun VideoText(
     progress: WatchProgress? = null,
 ) {
     Column(modifier) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val length = if (live) stringResource(R.string.live) else formatDuration(durationSeconds)
         val mark = when {
             fallbackChannel -> stringResource(R.string.fallback_channel)
@@ -551,7 +578,7 @@ fun VideoText(
         Text(
             if (mark != null) "$channel · $length · $mark" else "$channel · $length",
             style = MaterialTheme.typography.bodySmall,
-            color = if (onChannelClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (onChannelClick != null) Palette.AccentText else Palette.TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = if (onChannelClick != null) Modifier.clickable(onClick = onChannelClick).padding(vertical = 4.dp) else Modifier,
@@ -566,7 +593,7 @@ private fun FeedFilters(feed: Feed, filter: FeedFilter, onFilterChange: (FeedFil
     val channelTitle = feed.channels.find { it.id == filter.channelId }?.title
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box {
-            FilterChip(
+            GlassFilterChip(
                 selected = filter.channelId != null,
                 onClick = { channelMenuOpen = true },
                 label = { Text(channelTitle ?: stringResource(R.string.all_channels)) },
@@ -599,7 +626,7 @@ private fun FeedFilters(feed: Feed, filter: FeedFilter, onFilterChange: (FeedFil
 private fun LengthFilterChips(length: LengthFilter?, onLengthChange: (LengthFilter?) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (option in LengthFilter.entries) {
-            FilterChip(
+            GlassFilterChip(
                 selected = length == option,
                 onClick = { onLengthChange(option.takeIf { it != length }) },
                 label = { Text(stringResource(lengthFilterLabel(option))) },
@@ -629,7 +656,7 @@ private fun LoadStatusRow(
     when {
         status == LoadStatus.NeedsSignIn -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.youtube_sign_in_needed), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onSignIn) { Text(stringResource(R.string.youtube_sign_in)) }
+            GradientButton(onClick = onSignIn) { Text(stringResource(R.string.youtube_sign_in)) }
         }
         status == LoadStatus.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -637,7 +664,7 @@ private fun LoadStatusRow(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+            LinkButton(stringResource(R.string.retry), onClick = onRetry)
         }
         status == LoadStatus.SearchLimitReached -> Text(
             stringResource(R.string.search_limit_reached),
@@ -647,7 +674,7 @@ private fun LoadStatusRow(
         emptyText != null -> Text(
             emptyText,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = Palette.TextSecondary,
         )
     }
 }
@@ -663,16 +690,19 @@ private fun LoadingRow(text: String) {
 /** A video from any source; tapping it queues it, or takes it back out once queued. */
 @Composable
 private fun VideoRow(video: Video, queued: Boolean, progress: WatchProgress?, onClick: () -> Unit, onOpenChannel: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        VideoText(
-            video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
-            onChannelClick = onOpenChannel, live = video.live, progress = progress,
-        )
-        Spacer(Modifier.width(8.dp))
-        if (queued) {
-            Button(onClick = onClick) { Text(stringResource(R.string.queued)) }
-        } else {
-            OutlinedButton(onClick = onClick) { Text(stringResource(R.string.add)) }
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(start = CARD_PADDING, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            VideoText(
+                video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
+                onChannelClick = onOpenChannel, live = video.live, progress = progress,
+            )
+            Spacer(Modifier.width(8.dp))
+            GlassButton(onClick = onClick, selected = queued) {
+                Text(stringResource(if (queued) R.string.queued else R.string.add))
+            }
         }
     }
 }

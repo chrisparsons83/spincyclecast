@@ -69,6 +69,9 @@ object Palette {
     /** Signal Lost, and errors. */
     val Lost = Color(0xFFFF3B30)
 
+    /** Error and warning text: [Lost] lightened until small text reads on glass. */
+    val LostText = Color(0xFFFF8A80)
+
     val Endurance = Color(0xFF4DA3FF)
     val Intervals = Color(0xFFFF5A4E)
     val Hills = Color(0xFFFF9A3C)

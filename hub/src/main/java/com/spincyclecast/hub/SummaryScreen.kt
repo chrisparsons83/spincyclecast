@@ -10,10 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,8 +22,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.GlassButton
+import com.spincyclecast.design.GradientButton
+import com.spincyclecast.design.Palette
+import com.spincyclecast.design.withTabularFigures
 import com.spincyclecast.hub.ride.RideSummary
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.workout.CadenceBand
@@ -90,62 +92,64 @@ fun SummaryScreen(
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
+            verticalArrangement = Arrangement.spacedBy(CARD_GAP),
         ) {
             ScreenHeader(stringResource(R.string.ride_summary))
             if (steadyWattsOffer != null) SteadyWattsOfferCard(steadyWattsOffer, onAnswerSteadyWattsOffer)
-            Text(
-                if (workoutFamily == null) stringResource(R.string.free_ride) else workoutName(workoutFamily, workoutShape),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Stat(stringResource(R.string.time), formatDuration(summary.secondsRidden))
-            Stat(
-                stringResource(R.string.work),
-                "${summary.kilojoules.roundToInt()} kJ · ${summary.kilocalories.roundToInt()} kcal",
-            )
-            if (summary.estimatedSeconds > 0) {
+            SectionCard {
                 Text(
-                    stringResource(R.string.includes_estimated, summary.estimatedSeconds),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (workoutFamily == null) stringResource(R.string.free_ride) else workoutName(workoutFamily, workoutShape),
+                    style = MaterialTheme.typography.titleMedium,
                 )
-            }
-            Stat(
-                stringResource(R.string.watts_avg_peak),
-                "${summary.averageWatts.rounded()} · ${summary.peakWatts ?: NO_VALUE} W",
-            )
-            Stat(
-                stringResource(R.string.heart_rate_avg_max),
-                "${summary.averageHeartRateBpm.rounded()} · ${summary.maxHeartRateBpm ?: NO_VALUE} bpm",
-            )
-            Stat(stringResource(R.string.cadence_avg), "${summary.averageCadenceRpm.rounded()} rpm")
-            if (workoutFamily == WorkoutFamily.Endurance) {
-                Stat(stringResource(R.string.watts_at_target_hr), "${summary.wattsAtTargetHr.rounded()} W")
-            }
-            if (notEvidence != null && steadyWattsOffer == null) {
-                Text(
-                    notEvidenceText(notEvidence, workoutFamily),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Stat(stringResource(R.string.time), formatDuration(summary.secondsRidden))
+                Stat(
+                    stringResource(R.string.work),
+                    "${summary.kilojoules.roundToInt()} kJ · ${summary.kilocalories.roundToInt()} kcal",
                 )
-            }
-            if (steps.isNotEmpty() && nudgedSteadyWatts != null) {
-                StepProfile(steps, nudgedSteadyWatts, Modifier.fillMaxWidth().height(96.dp))
-                Text(stringResource(R.string.time_in_band), style = MaterialTheme.typography.titleMedium)
-                steps.forEachIndexed { index, step ->
-                    val inBand = summary.stepSecondsInBand.getOrNull(index) ?: 0
-                    Stat(
-                        "${stepName(step.kind)} · ${formatWattBand(step.watts)}",
-                        stringResource(R.string.in_band_of, formatDuration(inBand), formatDuration(step.lengthSeconds)),
+                if (summary.estimatedSeconds > 0) {
+                    Text(
+                        stringResource(R.string.includes_estimated, summary.estimatedSeconds),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Palette.TextSecondary,
+                    )
+                }
+                Stat(
+                    stringResource(R.string.watts_avg_peak),
+                    "${summary.averageWatts.rounded()} · ${summary.peakWatts ?: NO_VALUE} W",
+                )
+                Stat(
+                    stringResource(R.string.heart_rate_avg_max),
+                    "${summary.averageHeartRateBpm.rounded()} · ${summary.maxHeartRateBpm ?: NO_VALUE} bpm",
+                )
+                Stat(stringResource(R.string.cadence_avg), "${summary.averageCadenceRpm.rounded()} rpm")
+                if (workoutFamily == WorkoutFamily.Endurance) {
+                    Stat(stringResource(R.string.watts_at_target_hr), "${summary.wattsAtTargetHr.rounded()} W")
+                }
+                if (notEvidence != null && steadyWattsOffer == null) {
+                    Text(
+                        notEvidenceText(notEvidence, workoutFamily),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Palette.TextSecondary,
                     )
                 }
             }
-            Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                Text(stringResource(R.string.done), style = MaterialTheme.typography.titleLarge)
+            if (steps.isNotEmpty() && nudgedSteadyWatts != null) {
+                SectionCard {
+                    StepProfile(steps, nudgedSteadyWatts, Modifier.fillMaxWidth().height(80.dp))
+                    Text(stringResource(R.string.time_in_band), style = MaterialTheme.typography.titleMedium)
+                    steps.forEachIndexed { index, step ->
+                        val inBand = summary.stepSecondsInBand.getOrNull(index) ?: 0
+                        Stat(
+                            "${stepName(step.kind)} · ${formatWattBand(step.watts)}",
+                            stringResource(R.string.in_band_of, formatDuration(inBand), formatDuration(step.lengthSeconds)),
+                        )
+                    }
+                }
             }
+            PrimaryButton(stringResource(R.string.done), onDone)
             TextButton(onClick = { confirmingDelete = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.delete_ride), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.delete_ride), color = Palette.LostText)
             }
         }
     }
@@ -192,24 +196,22 @@ internal fun SteadyWattsOfferCard(offer: SteadyWattsOffer, onAnswer: (SteadyWatt
             stringResource(R.string.steady_watts_kept, offer.fromWatts),
             style = MaterialTheme.typography.titleMedium,
         )
-        null -> Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    stringResource(
-                        if (raise) R.string.raise_steady_watts_question else R.string.lower_steady_watts_question,
-                        offer.fromWatts,
-                        offer.toWatts,
-                    ),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Text(offerEvidence(offer), style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = { onAnswer(SteadyWattsOfferAnswer.Accepted) }, modifier = Modifier.height(56.dp)) {
-                        Text(stringResource(R.string.accept))
-                    }
-                    OutlinedButton(onClick = { onAnswer(SteadyWattsOfferAnswer.NotNow) }, modifier = Modifier.height(56.dp)) {
-                        Text(stringResource(R.string.not_now))
-                    }
+        null -> SectionCard {
+            Text(
+                stringResource(
+                    if (raise) R.string.raise_steady_watts_question else R.string.lower_steady_watts_question,
+                    offer.fromWatts,
+                    offer.toWatts,
+                ),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(offerEvidence(offer), style = MaterialTheme.typography.bodyMedium, color = Palette.TextSecondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
+                GradientButton(onClick = { onAnswer(SteadyWattsOfferAnswer.Accepted) }, modifier = Modifier.height(48.dp)) {
+                    Text(stringResource(R.string.accept))
+                }
+                GlassButton(onClick = { onAnswer(SteadyWattsOfferAnswer.NotNow) }, modifier = Modifier.height(48.dp)) {
+                    Text(stringResource(R.string.not_now))
                 }
             }
         }
@@ -238,8 +240,8 @@ private fun notEvidenceText(notEvidence: NotEvidence, family: WorkoutFamily?): S
 @Composable
 private fun Stat(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.titleMedium)
-        Text(value, style = MaterialTheme.typography.titleLarge)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Palette.TextSecondary)
+        Text(value, style = MaterialTheme.typography.bodyMedium.withTabularFigures(), fontWeight = FontWeight.SemiBold)
     }
 }
 

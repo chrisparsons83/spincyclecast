@@ -1,11 +1,11 @@
 package com.spincyclecast.hub
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,15 +17,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,17 +38,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.spincyclecast.design.GlassButton
 import com.spincyclecast.design.GlassCard
-import com.spincyclecast.design.GradientButton
 import com.spincyclecast.design.Palette
+import com.spincyclecast.design.withTabularFigures
 import com.spincyclecast.hub.queue.CoverageMeter
 import com.spincyclecast.hub.queue.FallbackNotice
 import com.spincyclecast.hub.queue.QueuedVideo
@@ -285,25 +278,20 @@ private fun FamilyStep(
                 )
             }
         }
-        GradientButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(PRIMARY_BUTTON_HEIGHT)) {
-            Text(stringResource(R.string.next), style = MaterialTheme.typography.titleMedium)
-        }
-        TextButton(
+        PrimaryButton(stringResource(R.string.next), onNext)
+        LinkButton(
+            stringResource(R.string.debug_settings),
             onClick = onOpenDebugSettings,
             modifier = Modifier.align(Alignment.CenterHorizontally),
-            colors = ButtonDefaults.textButtonColors(contentColor = Palette.AccentText),
-        ) {
-            Text(stringResource(R.string.debug_settings), style = MaterialTheme.typography.bodyMedium)
-        }
+        )
     }
 }
 
-// Step 1's spacing on the tighter scale; the other steps move onto it with #87.
-private val PAGE_PADDING = 16.dp
-private val CARD_GAP = 12.dp
-private val CARD_PADDING = 14.dp
+/** A step profile on a choice card. */
 private val PROFILE_HEIGHT = 32.dp
-private val PRIMARY_BUTTON_HEIGHT = 56.dp
+
+/** The step profile on step 3, where it is the preview. */
+private val PREVIEW_HEIGHT = 112.dp
 
 /**
  * The Start Prompt: the week's status, the rides done this week and one line
@@ -391,8 +379,8 @@ private fun ShapeStep(
     onNext: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
+        verticalArrangement = Arrangement.spacedBy(CARD_GAP),
     ) {
         ScreenHeader(familyName(family), subtitle = stringResource(R.string.choose_a_shape), onBack = onBack)
         for (shape in WorkoutShape.of(family)) {
@@ -406,7 +394,7 @@ private fun ShapeStep(
                     onClick = { onSelect(shape) },
                     badge = if (shape == nextInRotation) stringResource(R.string.next_in_rotation) else null,
                 ) {
-                    StepProfile(steps, nudgedSteadyWatts = steadyWatts, modifier = Modifier.fillMaxWidth().height(56.dp))
+                    StepProfile(steps, nudgedSteadyWatts = steadyWatts, modifier = Modifier.fillMaxWidth().height(PROFILE_HEIGHT))
                 }
             } else {
                 ChoiceCard(
@@ -417,9 +405,7 @@ private fun ShapeStep(
                 )
             }
         }
-        Button(onClick = onNext, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-            Text(stringResource(R.string.next), style = MaterialTheme.typography.titleLarge)
-        }
+        PrimaryButton(stringResource(R.string.next), onNext)
     }
 }
 
@@ -496,60 +482,66 @@ private fun LengthAndNudgeStep(
     val nudgedSteadyWatts = steadyWatts + nudgeWatts
     val steps = generateWorkout(family, shape, lengthMinutes, steadyWatts, nudgeWatts)
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
+        verticalArrangement = Arrangement.spacedBy(CARD_GAP),
     ) {
         ScreenHeader(workoutName(family, shape), onBack = onBack)
-        StepProfile(steps, nudgedSteadyWatts = nudgedSteadyWatts, modifier = Modifier.fillMaxWidth().height(160.dp))
-        for (step in steps) {
-            Row(Modifier.fillMaxWidth()) {
-                Text(stepName(step.kind), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Text(formatDuration(step.lengthSeconds), style = MaterialTheme.typography.bodyLarge)
-                Spacer(Modifier.width(16.dp))
+        SectionCard {
+            StepProfile(steps, nudgedSteadyWatts = nudgedSteadyWatts, modifier = Modifier.fillMaxWidth().height(PREVIEW_HEIGHT))
+            for (step in steps) {
+                Row(Modifier.fillMaxWidth()) {
+                    Text(stepName(step.kind), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        formatDuration(step.lengthSeconds),
+                        style = MaterialTheme.typography.bodyMedium.withTabularFigures(),
+                        color = Palette.TextSecondary,
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        formatWattBand(step.watts),
+                        Modifier.width(96.dp),
+                        style = MaterialTheme.typography.bodyMedium.withTabularFigures(),
+                        textAlign = TextAlign.End,
+                    )
+                }
+            }
+        }
+        SectionCard {
+            Stepper(
+                label = stringResource(R.string.length),
+                value = stringResource(R.string.minutes, lengthMinutes),
+                onDecrease = { onLengthChange(lengthMinutes - WORKOUT_LENGTHS_MINUTES.step) },
+                onIncrease = { onLengthChange(lengthMinutes + WORKOUT_LENGTHS_MINUTES.step) },
+                canDecrease = lengthMinutes > shortest,
+                canIncrease = lengthMinutes < WORKOUT_LENGTHS_MINUTES.last,
+            )
+            Stepper(
+                label = stringResource(R.string.nudge),
+                value = if (nudgeWatts == 0) stringResource(R.string.nudge_none) else stringResource(R.string.nudge_watts, nudgeWatts),
+                onDecrease = { onNudgeChange(nudgeWatts - NUDGE_STEP_WATTS) },
+                onIncrease = { onNudgeChange(nudgeWatts + NUDGE_STEP_WATTS) },
+                canDecrease = nudgeWatts > -MAX_NUDGE_WATTS,
+                canIncrease = nudgeWatts < MAX_NUDGE_WATTS,
+                decreaseLabel = "−$NUDGE_STEP_WATTS W",
+                increaseLabel = "+$NUDGE_STEP_WATTS W",
+            )
+            Text(
+                if (nudgeWatts == 0) {
+                    stringResource(R.string.steady_watts_value, steadyWatts)
+                } else {
+                    stringResource(R.string.steady_watts_nudged, steadyWatts, nudgedSteadyWatts)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (nudgeWatts != 0) {
                 Text(
-                    formatWattBand(step.watts),
-                    Modifier.width(110.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.End,
+                    stringResource(R.string.nudge_this_ride_only),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Palette.TextSecondary,
                 )
             }
         }
-        Stepper(
-            label = stringResource(R.string.length),
-            value = stringResource(R.string.minutes, lengthMinutes),
-            onDecrease = { onLengthChange(lengthMinutes - WORKOUT_LENGTHS_MINUTES.step) },
-            onIncrease = { onLengthChange(lengthMinutes + WORKOUT_LENGTHS_MINUTES.step) },
-            canDecrease = lengthMinutes > shortest,
-            canIncrease = lengthMinutes < WORKOUT_LENGTHS_MINUTES.last,
-        )
-        Stepper(
-            label = stringResource(R.string.nudge),
-            value = if (nudgeWatts == 0) stringResource(R.string.nudge_none) else stringResource(R.string.nudge_watts, nudgeWatts),
-            onDecrease = { onNudgeChange(nudgeWatts - NUDGE_STEP_WATTS) },
-            onIncrease = { onNudgeChange(nudgeWatts + NUDGE_STEP_WATTS) },
-            canDecrease = nudgeWatts > -MAX_NUDGE_WATTS,
-            canIncrease = nudgeWatts < MAX_NUDGE_WATTS,
-            decreaseLabel = "−$NUDGE_STEP_WATTS W",
-            increaseLabel = "+$NUDGE_STEP_WATTS W",
-        )
-        Text(
-            if (nudgeWatts == 0) {
-                stringResource(R.string.steady_watts_value, steadyWatts)
-            } else {
-                stringResource(R.string.steady_watts_nudged, steadyWatts, nudgedSteadyWatts)
-            },
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        if (nudgeWatts != 0) {
-            Text(
-                stringResource(R.string.nudge_this_ride_only),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Button(onClick = onNext, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-            Text(stringResource(R.string.next), style = MaterialTheme.typography.titleLarge)
-        }
+        PrimaryButton(stringResource(R.string.next), onNext)
     }
 }
 
@@ -585,58 +577,72 @@ private fun VideosStep(
     }
     val meter = CoverageMeter(queue, rideLengthSeconds, watchProgress)
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
+        verticalArrangement = Arrangement.spacedBy(CARD_GAP),
     ) {
         ScreenHeader(title, subtitle = stringResource(R.string.videos), onBack = onBack)
-        CoverageMeterView(meter)
-        QueueNotices(meter, fallbackNotice)
-        if (queue.isEmpty()) {
-            Text(
-                stringResource(R.string.queue_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        SectionCard {
+            CoverageMeterView(meter)
+            QueueNotices(meter, fallbackNotice)
         }
-        for ((index, video) in queue.withIndex()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("${index + 1}", Modifier.width(32.dp), style = MaterialTheme.typography.bodyLarge)
-                VideoText(
-                    video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
-                    live = video.live, fallbackChannel = video.fallbackChannel, progress = watchProgress[video.videoId],
+        SectionCard {
+            if (queue.isEmpty()) {
+                Text(
+                    stringResource(R.string.queue_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Palette.TextSecondary,
                 )
             }
+            for ((index, video) in queue.withIndex()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${index + 1}",
+                        Modifier.width(24.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Palette.TextSecondary,
+                    )
+                    VideoText(
+                        video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
+                        live = video.live, fallbackChannel = video.fallbackChannel, progress = watchProgress[video.videoId],
+                    )
+                }
+            }
+            GlassButton(onClick = onChangeVideos, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                Text(stringResource(R.string.add_or_change_videos))
+            }
         }
-        OutlinedButton(onClick = onChangeVideos, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-            Text(stringResource(R.string.add_or_change_videos))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             TvChip(tvStatus, permissionMissing = tvPermissionMissing)
             if (bike is BikeStatus.Connected) {
-                AssistChip(onClick = {}, label = { Text(stringResource(R.string.bike_connected)) })
+                StatusChip(stringResource(R.string.bike_connected), MaterialTheme.colorScheme.secondaryContainer)
             }
             if (strap != null) StrapStatusChip(strap)
-            AssistChip(onClick = {}, label = { Text(stringResource(R.string.overlay_starts_on, overlaySideName(overlaySide))) })
+            StatusChip(
+                stringResource(R.string.overlay_starts_on, overlaySideName(overlaySide)),
+                MaterialTheme.colorScheme.secondaryContainer,
+            )
         }
         BikeStatusCard(bike, onAllowBluetooth)
         if (!bike.allowsStart()) {
             Text(
                 stringResource(R.string.bike_needed_to_start),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
+                color = Palette.LostText,
             )
         }
         // On the real source the bike is required to start a ride.
-        Button(
+        PrimaryButton(
+            stringResource(R.string.start_ride),
             onClick = {
                 starting = true
                 onStart()
             },
             enabled = bike.allowsStart(),
-            modifier = Modifier.fillMaxWidth().height(64.dp),
-        ) {
-            Text(stringResource(R.string.start_ride), style = MaterialTheme.typography.titleLarge)
-        }
+        )
     }
 }
 

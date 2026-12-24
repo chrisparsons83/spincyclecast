@@ -14,10 +14,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +36,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spincyclecast.design.GlassButton
+import com.spincyclecast.design.GlassCard
+import com.spincyclecast.design.GradientButton
+import com.spincyclecast.design.Palette
+import com.spincyclecast.design.RideHubType
+import com.spincyclecast.design.withTabularFigures
 import com.spincyclecast.hub.queue.RidePlaylist
 import com.spincyclecast.hub.ride.Change
 import com.spincyclecast.hub.ride.Direction
@@ -140,8 +143,8 @@ fun RideScreen(
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             SignalBanner(signal)
             Column(
-                Modifier.weight(1f).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.weight(1f).padding(PAGE_PADDING),
+                verticalArrangement = Arrangement.spacedBy(CARD_GAP),
             ) {
                 // The chips have the header's row to themselves, so the step readout gets the full width.
                 ScreenHeader(title = null, modifier = Modifier.fillMaxWidth()) {
@@ -163,56 +166,66 @@ fun RideScreen(
                         TvChip(tvStatus, tvPlaylistStatus)
                     }
                 }
-                if (steps.isNotEmpty()) StepReadoutLine(cue)
+                if (steps.isNotEmpty()) {
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        Box(Modifier.padding(horizontal = CARD_PADDING, vertical = 10.dp)) { StepReadoutLine(cue) }
+                    }
+                }
                 RideQueueNotice(playlist)
                 if (overlay.permissionMissing) {
                     Text(
                         stringResource(R.string.tv_overlay_permission_missing),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Palette.LostText,
                     )
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Readout(stringResource(R.string.watts), numbers.watts?.toString(), lost = signal.bikeLost)
-                    Readout(
-                        label = stringResource(if (signal.hrStrapLost) R.string.no_hr else R.string.heart_rate),
-                        value = numbers.heartRateBpm?.toString(),
-                        lost = signal.hrStrapLost,
-                    )
-                    Readout(
-                        stringResource(R.string.cadence),
-                        numbers.cadenceRpm?.let { String.format(Locale.US, "%.0f", it) },
-                        lost = signal.bikeLost,
-                    )
-                    Readout(stringResource(R.string.knob), numbers.resistance?.toString(), lost = signal.bikeLost)
-                    Readout(stringResource(R.string.elapsed), formatDuration(secondsRidden))
-                    Readout(
-                        stringResource(R.string.left),
-                        plannedLengthSeconds?.let { formatDuration((it - secondsRidden).coerceAtLeast(0)) },
-                    )
-                    if (paused) PausedChip()
+                GlassCard(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Readout(stringResource(R.string.watts), numbers.watts?.toString(), lost = signal.bikeLost)
+                        Readout(
+                            label = stringResource(if (signal.hrStrapLost) R.string.no_hr else R.string.heart_rate),
+                            value = numbers.heartRateBpm?.toString(),
+                            lost = signal.hrStrapLost,
+                        )
+                        Readout(
+                            stringResource(R.string.cadence),
+                            numbers.cadenceRpm?.let { String.format(Locale.US, "%.0f", it) },
+                            lost = signal.bikeLost,
+                        )
+                        Readout(stringResource(R.string.knob), numbers.resistance?.toString(), lost = signal.bikeLost)
+                        Readout(stringResource(R.string.elapsed), formatDuration(secondsRidden))
+                        Readout(
+                            stringResource(R.string.left),
+                            plannedLengthSeconds?.let { formatDuration((it - secondsRidden).coerceAtLeast(0)) },
+                        )
+                        if (paused) PausedChip()
+                    }
                 }
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     OverlayPad(overlay, onDockOverlay, onToggleOverlay, Modifier.fillMaxHeight().width(280.dp))
-                    Button(
+                    GradientButton(
                         onClick = if (paused) onResume else onPause,
                         modifier = Modifier.weight(2f).fillMaxHeight(),
                     ) {
                         Text(
                             stringResource(if (paused) R.string.resume else R.string.pause),
-                            style = MaterialTheme.typography.displayMedium,
+                            style = RideHubType.PauseLabel,
                         )
                     }
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        OutlinedButton(
+                        GlassButton(
                             onClick = onSkipVideo,
                             enabled = tvStatus == TvStatus.Connected && tvPlaylistStatus == PlaylistStatus.Opened,
                             modifier = Modifier.fillMaxWidth().weight(1f),
                         ) {
-                            Text(stringResource(R.string.skip_video), style = MaterialTheme.typography.headlineSmall)
+                            Text(stringResource(R.string.skip_video), style = RideHubType.BigButtonLabel)
                         }
-                        OutlinedButton(onClick = { confirmingEnd = true }, modifier = Modifier.fillMaxWidth().weight(1f)) {
-                            Text(stringResource(R.string.end_ride), style = MaterialTheme.typography.headlineMedium)
+                        GlassButton(onClick = { confirmingEnd = true }, modifier = Modifier.fillMaxWidth().weight(1f)) {
+                            Text(stringResource(R.string.end_ride), style = RideHubType.BigButtonLabel)
                         }
                     }
                 }
@@ -239,8 +252,8 @@ private fun SignalBanner(signal: SignalState) {
     val message = signalBannerText(signal, LocalContext.current.resources) ?: return
     val lost = signal.isLost
     Surface(
-        color = if (lost) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primaryContainer,
-        contentColor = if (lost) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimaryContainer,
+        color = if (lost) Palette.Lost else Palette.BandIn,
+        contentColor = Palette.Base,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
@@ -260,16 +273,12 @@ private fun SignalBanner(signal: SignalState) {
 @Composable
 private fun StepReadoutLine(cue: StepCue?) {
     if (cue == null) {
-        Text(
-            stringResource(R.string.workout_complete),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
+        Text(stringResource(R.string.workout_complete), style = MaterialTheme.typography.titleMedium)
         return
     }
     val readout = cue.readout
     val hint = cue.knobHint
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             if (hint == null) {
                 stringResource(
@@ -288,16 +297,16 @@ private fun StepReadoutLine(cue: StepCue?) {
                     formatDuration(readout.secondsLeft),
                 )
             },
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium.withTabularFigures(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
                 stringResource(R.string.cue_in_band, formatDuration(cue.secondsInBand)),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.bodyMedium.withTabularFigures(),
+                color = Palette.TextSecondary,
             )
             cue.change?.let { change ->
-                Text(changeText(change), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(changeText(change), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -342,7 +351,7 @@ private fun RideQueueNotice(playlist: RidePlaylist) {
     if (lines.isEmpty()) return
     Column {
         lines.forEach { line ->
-            Text(line, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+            Text(line, style = MaterialTheme.typography.bodyMedium, color = Palette.LostText)
         }
     }
 }
@@ -385,17 +394,16 @@ private fun OverlayPad(
             OverlaySide.Bottom -> "▼" to R.string.dock_overlay_bottom
         }
         val description = stringResource(descriptionRes)
-        val colors = if (selected) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
-        Button(
+        GlassButton(
             onClick = { onDock(side) },
-            colors = colors,
+            selected = selected,
             contentPadding = PaddingValues(0.dp),
             modifier = modifier.semantics {
                 contentDescription = description
                 this.selected = selected
             },
         ) {
-            Text(arrow, style = MaterialTheme.typography.headlineMedium)
+            Text(arrow, style = RideHubType.BigButtonLabel)
         }
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -405,7 +413,7 @@ private fun OverlayPad(
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Arrow(OverlaySide.Left, cell.width(64.dp))
-            OutlinedButton(
+            GlassButton(
                 onClick = onToggle,
                 enabled = !overlay.permissionMissing,
                 contentPadding = PaddingValues(horizontal = 4.dp),
@@ -413,7 +421,7 @@ private fun OverlayPad(
             ) {
                 Text(
                     stringResource(if (overlay.visible) R.string.hide_overlay else R.string.show_overlay),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                 )
             }
@@ -434,17 +442,17 @@ private fun PausedChip() {
 private fun Readout(label: String, value: String?, lost: Boolean = false) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(value ?: NO_VALUE, style = MaterialTheme.typography.displaySmall)
+            Text(value ?: NO_VALUE, style = RideHubType.LiveNumbers)
             if (lost) {
                 Box(
                     Modifier
                         .padding(start = 4.dp)
                         .size(8.dp)
-                        .background(MaterialTheme.colorScheme.error, CircleShape),
+                        .background(Palette.Lost, CircleShape),
                 )
             }
         }
-        Text(label, style = MaterialTheme.typography.labelLarge)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Palette.TextSecondary)
     }
 }
 
