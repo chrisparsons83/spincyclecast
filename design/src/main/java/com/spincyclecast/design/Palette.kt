@@ -62,7 +62,7 @@ object Palette {
     val BandIn = Color(0xFF5BD46A)
 
     /** Over the target band. */
-    val BandOver = Color(0xFFFF6B4A)
+    val BandOver = Color(0xFFFF8A6E)
 
     /** The last 10 seconds of a step. */
     val Highlight = Color(0xFFFFD43B)

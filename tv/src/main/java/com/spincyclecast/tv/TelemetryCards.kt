@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -53,8 +55,8 @@ import java.util.Locale
  * profile squashes into a thin bar. Each card is glass over the video, which
  * shows untouched between them. Sized to read from the couch. A source in
  * Signal Lost shows no value with a small red mark, and a paused ride says so.
- * While [TelemetryOverlay.Showing.disconnected], the cards dim behind a note
- * that the phone is disconnected.
+ * While [TelemetryOverlay.Showing.disconnected], what's on the cards dims
+ * behind a note that the phone is disconnected.
  */
 @Composable
 fun TelemetryCards(overlay: TelemetryOverlay.Showing, modifier: Modifier = Modifier) {
@@ -64,7 +66,7 @@ fun TelemetryCards(overlay: TelemetryOverlay.Showing, modifier: Modifier = Modif
     // A band is short: it gives up some of its top and bottom edge to fit the Step card's lines.
     val edge = if (strip) CARD_GAP else CARD_GAP / 4
     Box(modifier.fillMaxSize().padding(horizontal = CARD_GAP, vertical = edge)) {
-        Box(Modifier.fillMaxSize().alpha(if (overlay.disconnected) DIMMED else 1f)) {
+        CompositionLocalProvider(LocalContentAlpha provides if (overlay.disconnected) DIMMED else 1f) {
             if (strip) {
                 // The Step card takes the height the others leave.
                 Column(Modifier.fillMaxSize(), verticalArrangement = spacing) {
@@ -266,8 +268,9 @@ private fun MiniProfile(steps: List<OverlayStep>, elapsedSeconds: Int, modifier:
 @Composable
 private fun Card(strip: Boolean, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     // Every card is short of width, and a band's Step card of height.
+    // The alpha goes inside the glass: over bright video a faded card leaves its numbers unreadable.
     Column(
-        modifier.tvGlass().padding(horizontal = 8.dp, vertical = if (strip) 3.dp else 1.dp),
+        modifier.tvGlass().alpha(LocalContentAlpha.current).padding(horizontal = 8.dp, vertical = if (strip) 3.dp else 1.dp),
         verticalArrangement = Arrangement.Center,
         content = content,
     )
@@ -333,10 +336,13 @@ private const val NO_VALUE = "--"
 /** The time left in a step is highlighted for its last this-many seconds. */
 private const val LAST_SECONDS = 10
 
-/** How much of the cards shows through while the phone is disconnected. */
+/** How much of what's on the cards shows while the phone is disconnected. */
 private const val DIMMED = 0.35f
 
-private val CARD_GAP = 8.dp
+private val LocalContentAlpha = compositionLocalOf { 1f }
+
+/** The gap between the cards, and between them and the screen's edge. */
+internal val CARD_GAP = 8.dp
 
 /** The mini profile's height: as much of this as the Step card's lines leave. */
 private val PROFILE_MAX = 40.dp
@@ -345,7 +351,8 @@ private val PROFILE_MIN = 8.dp
 /** The test tag of the Step card's mini profile. */
 internal const val MINI_PROFILE = "mini-profile"
 
-private val previewSteps = listOf(
+/** The Workout the previews and the screenshots draw. */
+internal val previewSteps = listOf(
     previewStep(0, 480, WattRange(80, 95), ofSteadyWatts = 0.65),
     previewStep(480, 600, WattRange(160, 175), ofSteadyWatts = 1.25),
     previewStep(600, 720, WattRange(95, 110), ofSteadyWatts = 0.8),

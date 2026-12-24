@@ -10,18 +10,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.sp
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.spincyclecast.design.intensityColor
 import com.spincyclecast.shared.CurrentStep
 import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.NextStep
 import com.spincyclecast.shared.OverlaySide
-import com.spincyclecast.shared.OverlayStep
 import com.spincyclecast.shared.WattRange
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -53,7 +50,7 @@ class ScreenshotTest {
     @Test
     fun `Telemetry Overlay as a bottom band`() = capture("overlay-band") {
         TelemetryCards(
-            TelemetryOverlay.Showing(OverlaySide.Bottom, steps, frame),
+            TelemetryOverlay.Showing(OverlaySide.Bottom, previewSteps, frame),
             Modifier.align(Alignment.BottomCenter).overlayWindowSize(OverlaySide.Bottom),
         )
     }
@@ -71,7 +68,7 @@ class ScreenshotTest {
     @Composable
     private fun BoxScope.Strip(frame: HubMessage.OverlayFrame) {
         TelemetryCards(
-            TelemetryOverlay.Showing(OverlaySide.Right, steps, frame),
+            TelemetryOverlay.Showing(OverlaySide.Right, previewSteps, frame),
             Modifier.align(Alignment.CenterEnd).overlayWindowSize(OverlaySide.Right),
         )
     }
@@ -85,18 +82,6 @@ class ScreenshotTest {
         }
         compose.onRoot().captureRoboImage("$name.png")
     }
-
-    private val steps = listOf(
-        step(0, 480, WattRange(80, 95), ofSteadyWatts = 0.65),
-        step(480, 600, WattRange(160, 175), ofSteadyWatts = 1.25),
-        step(600, 720, WattRange(95, 110), ofSteadyWatts = 0.8),
-        step(720, 840, WattRange(160, 175), ofSteadyWatts = 1.25),
-        step(840, 1140, WattRange(80, 95), ofSteadyWatts = 0.65),
-    )
-
-    /** A step in the colour the Ride Hub sends for its intensity. */
-    private fun step(start: Int, end: Int, watts: WattRange, ofSteadyWatts: Double) =
-        OverlayStep(start, end, watts, intensityColor(ofSteadyWatts).toArgb())
 
     private val frame = HubMessage.OverlayFrame(
         watts = 168, wattsFit = Fit.In, averageWatts = 131,
