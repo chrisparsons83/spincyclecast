@@ -13,5 +13,5 @@ Both apps are always dark: a deep indigo-violet base with static glows of accent
 
 - Four modules: `hub`, `tv`, `shared` (messages and both ends of the link, plain JVM) and `design` (look, Android and Compose).
 - Every colour on either app comes from a `design` token; screens hold no hard-coded colours. A contrast test over the tokens guards retuning.
-- Orange and red are reserved for intensity and "over the band"; the accent is never orange or red.
+- Orange and red are reserved for intensity and "over the band", and red also for Signal Lost, errors and what removes or deletes something (`Lost`, `LostText`); the accent is never orange or red.
 - Inter is bundled in the APKs (a few hundred KB each).

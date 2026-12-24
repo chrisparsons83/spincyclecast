@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +30,7 @@ internal fun BikeStatus?.allowsStart(): Boolean = this?.readyToRide ?: true
 @Composable
 fun BikeSetupCard(onDone: () -> Unit, modifier: Modifier = Modifier) {
     GlassCard(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.bike_setup_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.bike_setup_auto_connect_hr), style = MaterialTheme.typography.bodyMedium, color = Palette.TextSecondary)
             GradientButton(onClick = onDone) { Text(stringResource(R.string.bike_setup_done)) }
@@ -50,7 +49,7 @@ fun BikeStatusCard(bike: BikeStatus?, onAllowBluetooth: () -> Unit, modifier: Mo
     if (bike.allowsStart()) return
     val problem = bike?.needsRider == true
     val content: @Composable ColumnScope.() -> Unit = {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (bike) {
                 BikeStatus.Searching ->
                     Text(stringResource(R.string.bike_searching), style = MaterialTheme.typography.bodyMedium)
@@ -87,7 +86,7 @@ fun BikeStatusCard(bike: BikeStatus?, onAllowBluetooth: () -> Unit, modifier: Mo
  * "—" and is recorded empty. Never gates the start of a ride.
  */
 @Composable
-fun StrapStatusChip(strap: StrapStatus, modifier: Modifier = Modifier) {
+fun StrapStatusChip(strap: StrapStatus) {
     val label = when (strap) {
         is StrapStatus.Connected ->
             strap.batteryPercent
@@ -97,5 +96,5 @@ fun StrapStatusChip(strap: StrapStatus, modifier: Modifier = Modifier) {
         is StrapStatus.Connecting -> stringResource(R.string.strap_connecting)
         StrapStatus.PermissionNeeded, StrapStatus.BluetoothOff -> stringResource(R.string.strap_unavailable)
     }
-    AssistChip(onClick = {}, label = { Text(label) }, modifier = modifier)
+    StatusChip(label)
 }

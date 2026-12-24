@@ -1,5 +1,6 @@
 package com.spincyclecast.design
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
 
@@ -73,11 +76,14 @@ fun Modifier.glass(shape: Shape, selected: Boolean = false): Modifier =
         .background(Brush.verticalGradient(listOf(Palette.GlassSheenTop, Palette.GlassSheenBottom)), shape)
         .border(
             if (selected) SELECTED_BORDER else 1.dp,
-            if (selected) SolidColor(Palette.Accent) else Brush.verticalGradient(listOf(Palette.GlassHighlight, Palette.GlassBorder)),
+            if (selected) SolidColor(Palette.Accent) else GLASS_EDGE,
             shape,
         )
 
 private val SELECTED_BORDER = 2.dp
+
+/** The light border on glass: it catches the light along the top edge and fades along the bottom. */
+private val GLASS_EDGE = Brush.verticalGradient(listOf(Palette.GlassHighlight, Palette.GlassBorder))
 
 /**
  * A faux-glass card: a translucent tinted fill, a thin light border and
@@ -132,6 +138,36 @@ fun GradientButton(
             disabledContainerColor = Color.Transparent,
             disabledContentColor = Palette.TextPrimary,
         ),
+        contentPadding = contentPadding,
+        content = content,
+    )
+}
+
+/**
+ * Any other action on a screen: a see-through glass button beside the
+ * [GradientButton]. A [selected] one, the choice in use, is filled with the accent.
+ */
+@Composable
+fun GlassButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val fill = if (selected) Palette.Accent else Palette.GlassSheenTop.compositeOver(Palette.GlassTint)
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.alpha(if (enabled) 1f else DISABLED_ALPHA),
+        enabled = enabled,
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = fill,
+            contentColor = Palette.TextPrimary,
+            disabledContainerColor = fill,
+            disabledContentColor = Palette.TextPrimary,
+        ),
+        border = BorderStroke(1.dp, GLASS_EDGE),
         contentPadding = contentPadding,
         content = content,
     )
