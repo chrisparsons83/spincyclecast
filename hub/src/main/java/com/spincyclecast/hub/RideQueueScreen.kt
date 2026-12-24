@@ -382,7 +382,10 @@ fun CoverageMeterView(meter: CoverageMeter, modifier: Modifier = Modifier) {
             }
             meter.rideLengthSeconds?.let { ride ->
                 val end = size.width * ride / total
-                drawRect(Palette.TextPrimary, topLeft = Offset((end - gap / 2).coerceAtMost(size.width - gap), 0f), size = Size(gap, size.height))
+                val mark = (end - gap / 2).coerceAtMost(size.width - gap)
+                // Edged in the base colour, so the white mark shows inside a light segment too.
+                drawRect(Palette.Base, topLeft = Offset(mark - gap, 0f), size = Size(gap * 3, size.height))
+                drawRect(Palette.TextPrimary, topLeft = Offset(mark, 0f), size = Size(gap, size.height))
             }
         }
         val queued = formatDuration(meter.queuedSeconds)

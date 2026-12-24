@@ -13,10 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -242,10 +239,7 @@ private fun FamilyStep(
     bikeSetupDone: Boolean,
     onBikeSetupDone: () -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
-        verticalArrangement = Arrangement.spacedBy(CARD_GAP),
-    ) {
+    ScrollingPage {
         ScreenHeader(stringResource(R.string.choose_a_ride)) {
             HeaderIconButton(R.drawable.ic_history, stringResource(R.string.open_history), onOpenHistory)
             HeaderIconButton(R.drawable.ic_settings, stringResource(R.string.settings), onOpenSettings)
@@ -378,10 +372,7 @@ private fun ShapeStep(
     onBack: () -> Unit,
     onNext: () -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
-        verticalArrangement = Arrangement.spacedBy(CARD_GAP),
-    ) {
+    ScrollingPage {
         ScreenHeader(familyName(family), subtitle = stringResource(R.string.choose_a_shape), onBack = onBack)
         for (shape in WorkoutShape.of(family)) {
             val fits = shape.fitsIn(lengthMinutes)
@@ -481,10 +472,7 @@ private fun LengthAndNudgeStep(
     val shortest = shape?.shortestLengthMinutes ?: WORKOUT_LENGTHS_MINUTES.first
     val nudgedSteadyWatts = steadyWatts + nudgeWatts
     val steps = generateWorkout(family, shape, lengthMinutes, steadyWatts, nudgeWatts)
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
-        verticalArrangement = Arrangement.spacedBy(CARD_GAP),
-    ) {
+    ScrollingPage {
         ScreenHeader(workoutName(family, shape), onBack = onBack)
         SectionCard {
             StepProfile(steps, nudgedSteadyWatts = nudgedSteadyWatts, modifier = Modifier.fillMaxWidth().height(PREVIEW_HEIGHT))
@@ -576,10 +564,7 @@ private fun VideosStep(
         LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { checkTv() } }
     }
     val meter = CoverageMeter(queue, rideLengthSeconds, watchProgress)
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
-        verticalArrangement = Arrangement.spacedBy(CARD_GAP),
-    ) {
+    ScrollingPage {
         ScreenHeader(title, subtitle = stringResource(R.string.videos), onBack = onBack)
         SectionCard {
             CoverageMeterView(meter)
@@ -607,7 +592,7 @@ private fun VideosStep(
                     )
                 }
             }
-            GlassButton(onClick = onChangeVideos, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            GlassButton(onClick = onChangeVideos, modifier = Modifier.fillMaxWidth().height(SECONDARY_BUTTON_HEIGHT)) {
                 Text(stringResource(R.string.add_or_change_videos))
             }
         }
@@ -618,13 +603,10 @@ private fun VideosStep(
         ) {
             TvChip(tvStatus, permissionMissing = tvPermissionMissing)
             if (bike is BikeStatus.Connected) {
-                StatusChip(stringResource(R.string.bike_connected), MaterialTheme.colorScheme.secondaryContainer)
+                StatusChip(stringResource(R.string.bike_connected))
             }
             if (strap != null) StrapStatusChip(strap)
-            StatusChip(
-                stringResource(R.string.overlay_starts_on, overlaySideName(overlaySide)),
-                MaterialTheme.colorScheme.secondaryContainer,
-            )
+            StatusChip(stringResource(R.string.overlay_starts_on, overlaySideName(overlaySide)))
         }
         BikeStatusCard(bike, onAllowBluetooth)
         if (!bike.allowsStart()) {

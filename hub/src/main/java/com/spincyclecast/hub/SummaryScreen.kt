@@ -1,15 +1,10 @@
 package com.spincyclecast.hub
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -91,10 +86,7 @@ fun SummaryScreen(
     var confirmingDiscard by rememberSaveable { mutableStateOf(offersDiscard) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
-            verticalArrangement = Arrangement.spacedBy(CARD_GAP),
-        ) {
+        ScrollingPage {
             ScreenHeader(stringResource(R.string.ride_summary))
             if (steadyWattsOffer != null) SteadyWattsOfferCard(steadyWattsOffer, onAnswerSteadyWattsOffer)
             SectionCard {
@@ -208,10 +200,10 @@ internal fun SteadyWattsOfferCard(offer: SteadyWattsOffer, onAnswer: (SteadyWatt
             )
             Text(offerEvidence(offer), style = MaterialTheme.typography.bodyMedium, color = Palette.TextSecondary)
             Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
-                GradientButton(onClick = { onAnswer(SteadyWattsOfferAnswer.Accepted) }, modifier = Modifier.height(48.dp)) {
+                GradientButton(onClick = { onAnswer(SteadyWattsOfferAnswer.Accepted) }, modifier = Modifier.height(SECONDARY_BUTTON_HEIGHT)) {
                     Text(stringResource(R.string.accept))
                 }
-                GlassButton(onClick = { onAnswer(SteadyWattsOfferAnswer.NotNow) }, modifier = Modifier.height(48.dp)) {
+                GlassButton(onClick = { onAnswer(SteadyWattsOfferAnswer.NotNow) }, modifier = Modifier.height(SECONDARY_BUTTON_HEIGHT)) {
                     Text(stringResource(R.string.not_now))
                 }
             }

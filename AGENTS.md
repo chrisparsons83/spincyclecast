@@ -35,8 +35,9 @@ Navigation for agents working in this repo.
   theme, and the glass card, glow backdrop, gradient button, glass button and
   glass icon button. Screens take every colour from it. The Ride Hub's
   `RideHubTheme` and the `ScreenHeader` every screen opens with sit in `hub`'s
-  `ScreenHeader.kt`, its spacing, section card, primary and link buttons in
-  `ScreenPieces.kt`; checks by hand on the Pixel: `docs/ride-hub-checks.md`.
+  `ScreenHeader.kt`, its spacing, scrolling page, section card, primary and
+  link buttons in `ScreenPieces.kt`; checks by hand on the Pixel:
+  `docs/ride-hub-checks.md`.
 - `shared` holds the messages and both ends of the link (`link/`: the Ktor
   server the TV Companion runs and the client the Ride Hub connects with), so
   either app's tests run the other end for real.

@@ -3,9 +3,13 @@ package com.spincyclecast.hub
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -14,7 +18,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.spincyclecast.design.GlassCard
 import com.spincyclecast.design.GradientButton
@@ -29,11 +32,24 @@ internal val CARD_GAP = 12.dp
 /** The space between a card's edge and its content. */
 internal val CARD_PADDING = 14.dp
 
-/** A full-width [GlassCard] with its content padded and stacked [gap] apart. */
+/** The height of a button beside or below the [PrimaryButton], such as "Not now". */
+internal val SECONDARY_BUTTON_HEIGHT = 48.dp
+
+/** A portrait screen's body: cards [CARD_GAP] apart, scrolling, padded clear of the bars and the screen's edge. */
 @Composable
-internal fun SectionCard(modifier: Modifier = Modifier, gap: Dp = 8.dp, content: @Composable ColumnScope.() -> Unit) {
-    GlassCard(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+internal fun ScrollingPage(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
+        verticalArrangement = Arrangement.spacedBy(CARD_GAP),
+        content = content,
+    )
+}
+
+/** A full-width [GlassCard] with its content padded and stacked. */
+@Composable
+internal fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
+    GlassCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 

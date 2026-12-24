@@ -42,9 +42,13 @@ internal fun TvChip(status: TvStatus, playlist: PlaylistStatus? = null, permissi
     )
 }
 
-/** One word on how things stand, in a coloured box. */
+/** One word on how things stand, in a coloured box; [color] is only for a state that must stand out. */
 @Composable
-internal fun StatusChip(text: String, color: Color, fontWeight: FontWeight? = null) {
+internal fun StatusChip(
+    text: String,
+    color: Color = MaterialTheme.colorScheme.secondaryContainer,
+    fontWeight: FontWeight? = null,
+) {
     Surface(color = color, shape = MaterialTheme.shapes.small) {
         Text(
             text,

@@ -168,7 +168,7 @@ fun RideScreen(
                 }
                 if (steps.isNotEmpty()) {
                     GlassCard(Modifier.fillMaxWidth()) {
-                        Box(Modifier.padding(horizontal = CARD_PADDING, vertical = 10.dp)) { StepReadoutLine(cue) }
+                        Box(Modifier.padding(horizontal = CARD_PADDING, vertical = STRIP_PADDING)) { StepReadoutLine(cue) }
                     }
                 }
                 RideQueueNotice(playlist)
@@ -181,7 +181,7 @@ fun RideScreen(
                 }
                 GlassCard(Modifier.fillMaxWidth()) {
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        Modifier.fillMaxWidth().padding(vertical = STRIP_PADDING),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -355,6 +355,9 @@ private fun RideQueueNotice(playlist: RidePlaylist) {
         }
     }
 }
+
+/** Above and below the text on the Ride Screen's cards: tighter than [CARD_PADDING], to leave the height to the buttons. */
+private val STRIP_PADDING = 10.dp
 
 /** Whether the bike or the HR Strap is up; one in Signal Lost isn't, even while still connected. */
 @Composable
