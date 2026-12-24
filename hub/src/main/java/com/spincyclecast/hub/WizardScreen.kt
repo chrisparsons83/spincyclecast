@@ -613,7 +613,7 @@ private fun VideosStep(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TvChip(tvStatus, permissionMissing = tvPermissionMissing)
             if (bike is BikeStatus.Connected) {
-                AssistChip(onClick = {}, label = { Text(stringResource(R.string.bike_connected)) })
+                StatusChip(stringResource(R.string.bike_connected), ChipState.Connected)
             }
             if (strap != null) StrapStatusChip(strap)
             AssistChip(onClick = {}, label = { Text(stringResource(R.string.overlay_starts_on, overlaySideName(overlaySide))) })
