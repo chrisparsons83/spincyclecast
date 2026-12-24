@@ -9,8 +9,9 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * Every pair #84 lists stays readable, by the WCAG contrast ratio, however the
- * palette is retuned. Translucent colours are composited over what they sit on.
+ * Every pair #84 lists, and the Telemetry Overlay's banner and step-profile
+ * pairs, stay readable by the WCAG contrast ratio however the palette is
+ * retuned. Translucent colours are composited over what they sit on.
  */
 class PaletteContrastTest {
     /**
@@ -65,7 +66,28 @@ class PaletteContrastTest {
             val card = Palette.TvCardFill.compositeOver(video)
             assertContrast("text primary over $video", Palette.TextPrimary, card, TEXT)
             assertContrast("text secondary over $video", Palette.TextSecondary, card, TEXT)
+            assertContrast("under the band over $video", Palette.BandUnder, card, TEXT)
+            assertContrast("in the band over $video", Palette.BandIn, card, TEXT)
+            assertContrast("over the band over $video", Palette.BandOver, card, TEXT)
+            assertContrast("highlight over $video", Palette.Highlight, card, TEXT)
         }
+    }
+
+    @Test
+    fun `the lost mark and step-profile colours stand out on the TV card over white and black video`() {
+        for (video in listOf(Color.White, Color.Black)) {
+            val card = Palette.TvCardFill.compositeOver(video)
+            assertContrast("lost mark over $video", Palette.Lost, card, GRAPHIC)
+            for ((fraction, colour) in Palette.IntensityStops) {
+                assertContrast("intensity at $fraction of Steady Watts over $video", colour, card, GRAPHIC)
+            }
+        }
+    }
+
+    @Test
+    fun `banner text reads on the lost and in-band colours`() {
+        assertContrast("Signal Lost banner", Palette.Base, Palette.Lost, TEXT)
+        assertContrast("back banner", Palette.Base, Palette.BandIn, TEXT)
     }
 
     @Test

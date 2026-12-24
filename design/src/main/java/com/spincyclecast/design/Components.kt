@@ -75,11 +75,21 @@ fun Modifier.glass(shape: Shape, selected: Boolean = false): Modifier =
     background(Palette.GlassTint, shape)
         .background(Brush.verticalGradient(listOf(Palette.GlassSheenTop, Palette.GlassSheenBottom)), shape)
         .border(
-            if (selected) SELECTED_BORDER else 1.dp,
+            if (selected) SELECTED_BORDER else GLASS_BORDER_WIDTH,
             if (selected) SolidColor(Palette.Accent) else GLASS_EDGE,
             shape,
         )
 
+/**
+ * The Telemetry Overlay's glass, in [CardShape] with the same border as
+ * [glass]: a [Palette.TvCardFill] the video shows faintly through, with no
+ * sheen to lighten it.
+ */
+fun Modifier.tvGlass(): Modifier =
+    background(Palette.TvCardFill, CardShape)
+        .border(GLASS_BORDER_WIDTH, GLASS_EDGE, CardShape)
+
+private val GLASS_BORDER_WIDTH = 1.dp
 private val SELECTED_BORDER = 2.dp
 
 /** The light border on glass: it catches the light along the top edge and fades along the bottom. */

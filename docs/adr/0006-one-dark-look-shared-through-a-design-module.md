@@ -1,6 +1,6 @@
 # One dark look for both apps, shared through a `design` module, with faux glass
 
-Both apps are always dark: a deep indigo-violet base with static glows of accent colour, faux-glass cards (a translucent tinted fill, a thin light border, rounded corners) and Inter with tabular figures. The palette, card shape, type scale and the Compose pieces that draw them live in one Android library module, `design`, which `hub` and `tv` both depend on. The Ride Hub has no light theme and ignores the system setting; the Telemetry Overlay keeps its TV sizes but uses the same palette and card, so a colour means the same thing on the phone and the TV.
+Both apps are always dark: a deep indigo-violet base with static glows of accent colour, faux-glass cards (a translucent tinted fill, a thin light border, rounded corners) and Inter with tabular figures. The palette, card shape, type scale and the Compose pieces that draw them live in one Android library module, `design`, which `hub` and `tv` both depend on. The Ride Hub has no light theme and ignores the system setting; the Telemetry Overlay keeps its TV sizes but uses the same palette and card, so a colour means the same thing on the phone and the TV. To fit its cards, the overlay draws Inter in its large-text cut, tracked a little tighter, and leaves step names without tabular figures.
 
 ## Considered Options
 

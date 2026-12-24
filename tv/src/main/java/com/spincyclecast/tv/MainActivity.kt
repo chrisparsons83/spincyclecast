@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.GlowBackdrop
+import com.spincyclecast.design.SpinCycleTheme
 import com.spincyclecast.shared.LinkProtocol
 
 /**
@@ -34,19 +37,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         CompanionService.start(this)
         setContent {
-            MaterialTheme {
-                Column(Modifier.fillMaxSize().padding(48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(stringResource(R.string.setup_title, LinkProtocol.VERSION), style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        stringResource(if (overlayAllowed) R.string.overlay_permission_granted else R.string.overlay_permission_missing),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    Text(
-                        stringResource(if (listenerAllowed) R.string.listener_allowed else R.string.listener_missing),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                }
-            }
+            SetupScreen(overlayAllowed, listenerAllowed)
         }
     }
 
@@ -55,5 +46,25 @@ class MainActivity : ComponentActivity() {
         overlayAllowed = Settings.canDrawOverlays(this)
         listenerAllowed = getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(this, MediaSessionListener::class.java))
+    }
+}
+
+/** What opening the TV Companion shows: whether each thing it needs is allowed, and how to allow it. */
+@Composable
+internal fun SetupScreen(overlayAllowed: Boolean, listenerAllowed: Boolean) {
+    SpinCycleTheme {
+        GlowBackdrop(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(stringResource(R.string.setup_title, LinkProtocol.VERSION), style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    stringResource(if (overlayAllowed) R.string.overlay_permission_granted else R.string.overlay_permission_missing),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    stringResource(if (listenerAllowed) R.string.listener_allowed else R.string.listener_missing),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            }
+        }
     }
 }
