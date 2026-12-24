@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,7 +35,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.CardShape
+import com.spincyclecast.design.GlassCard
 import com.spincyclecast.design.Palette
+import com.spincyclecast.design.glass
 import com.spincyclecast.hub.history.AverageWattsAndMaxHrChange
 import com.spincyclecast.hub.history.RideComparison
 import com.spincyclecast.hub.history.RideDetail
@@ -66,28 +68,39 @@ fun RideDetailScreen(
     val dateFormat = DateTimeFormatter.ofPattern("EEE d MMM", LocalLocale.current.platformLocale)
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PagePadding),
+            verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             ScreenHeader(
                 detail.family?.let { workoutName(it, detail.shape) } ?: stringResource(R.string.free_ride),
                 subtitle = detail.date.format(dateFormat),
                 onBack = onBack,
             )
-            detail.steadyWattsOffer?.let { SteadyWattsOfferCard(it, onAnswer = {}) }
-            RideChart(detail)
-            SignalLostNotes(detail)
-            StatsGrid(detail)
-            if (detail.summary.estimatedSeconds > 0) {
-                Text(
-                    stringResource(R.string.includes_estimated, detail.summary.estimatedSeconds),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            // Only an answered offer is kept on a ride's detail, so this is one line saying what was decided.
+            detail.steadyWattsOffer?.let { offer -> SectionCard { SteadyWattsOfferCard(offer, onAnswer = {}) } }
+            SectionCard {
+                RideChart(detail)
+                SignalLostNotes(detail)
             }
-            detail.comparison?.let { ComparisonLine(it, detail.family, dateFormat) }
-            TextButton(onClick = { confirmingDelete = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.delete_ride), color = MaterialTheme.colorScheme.error)
+            StatsGrid(detail)
+            val estimatedSeconds = detail.summary.estimatedSeconds
+            val family = detail.family
+            val comparison = detail.comparison
+            if (estimatedSeconds > 0 || (family != null && comparison != null)) {
+                SectionCard {
+                    if (estimatedSeconds > 0) {
+                        Text(
+                            stringResource(R.string.includes_estimated, estimatedSeconds),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Palette.TextSecondary,
+                        )
+                    }
+                    if (family != null && comparison != null) ComparisonLine(comparison, family, dateFormat)
+                }
+            }
+            // On glass, so the red reads over the backdrop's glows.
+            TextButton(onClick = { confirmingDelete = true }, modifier = Modifier.fillMaxWidth().glass(CardShape)) {
+                Text(stringResource(R.string.delete_ride), color = Palette.Lost)
             }
         }
     }
@@ -113,8 +126,8 @@ fun RideDetailScreen(
  */
 @Composable
 private fun RideChart(detail: RideDetail) {
-    val wattsColor = MaterialTheme.colorScheme.onSurface
-    val gapColor = MaterialTheme.colorScheme.error
+    val wattsColor = Palette.TextPrimary
+    val gapColor = Palette.Lost
     val heartColor = Palette.HeartRate
     val steps = detail.steps
     val nudged = detail.nudgedSteadyWatts
@@ -154,10 +167,10 @@ private fun RideChart(detail: RideDetail) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             peakWatts?.let {
-                Text(stringResource(R.string.chart_watts, it), style = MaterialTheme.typography.labelLarge, color = wattsColor)
+                Text(stringResource(R.string.chart_watts, it), style = MaterialTheme.typography.labelMedium, color = wattsColor)
             }
             maxHeartRate?.let {
-                Text(stringResource(R.string.chart_heart_rate, it), style = MaterialTheme.typography.labelLarge, color = heartColor)
+                Text(stringResource(R.string.chart_heart_rate, it), style = MaterialTheme.typography.labelMedium, color = heartColor)
             }
         }
     }
@@ -208,8 +221,8 @@ private fun SignalLostNotes(detail: RideDetail) {
                 gaps.size,
                 formatDuration(gaps.sumOf { it.seconds }),
             ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+            color = Palette.TextSecondary,
         )
     }
 }
@@ -237,9 +250,9 @@ private fun StatsGrid(detail: RideDetail) {
         }
         add(stringResource(R.string.videos) to detail.videos.toString())
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(CardGap)) {
         for (row in stats.chunked(2)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(CardGap)) {
                 for ((label, value) in row) {
                     StatCard(label, value, Modifier.weight(1f))
                 }
@@ -251,18 +264,17 @@ private fun StatsGrid(detail: RideDetail) {
 
 @Composable
 private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleLarge)
+    GlassCard(modifier) {
+        Column(Modifier.fillMaxWidth().padding(CardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = Palette.TextSecondary)
+            Text(value, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
 
 /** The one line against the previous ride of the family: what changed in Watts at Target HR, or in average watts and max HR. */
 @Composable
-private fun ComparisonLine(comparison: RideComparison, family: WorkoutFamily?, dateFormat: DateTimeFormatter) {
-    if (family == null) return
+private fun ComparisonLine(comparison: RideComparison, family: WorkoutFamily, dateFormat: DateTimeFormatter) {
     val changes = when (comparison) {
         is WattsAtTargetHrChange -> listOf(stringResource(R.string.compare_watts_at_target_hr, formatChange(comparison.watts)))
         is AverageWattsAndMaxHrChange -> listOfNotNull(
@@ -277,7 +289,7 @@ private fun ComparisonLine(comparison: RideComparison, family: WorkoutFamily?, d
             familyName(family),
             comparison.previousDate.format(dateFormat),
         ),
-        style = MaterialTheme.typography.bodyLarge,
+        style = MaterialTheme.typography.bodyMedium,
     )
 }
 

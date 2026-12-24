@@ -9,12 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +25,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.GradientButton
+import com.spincyclecast.design.LinkButton
+import com.spincyclecast.design.Palette
+import com.spincyclecast.design.SecondaryButton
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.settings.FallbackChannel
 import com.spincyclecast.hub.settings.HrBand
@@ -86,118 +87,125 @@ fun SettingsScreen(
     val lengths = WORKOUT_LENGTHS_MINUTES
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PagePadding),
+            verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             ScreenHeader(stringResource(R.string.settings), onBack = onBack)
 
-            Text(stringResource(R.string.steady_watts), style = MaterialTheme.typography.titleLarge)
-            Text(
-                current?.let { stringResource(R.string.steady_watts_value, it) } ?: NO_VALUE,
-                style = MaterialTheme.typography.headlineMedium,
-            )
-            SteadyWattsField(steadyWattsText, onChange = { steadyWattsText = it })
-            Button(
-                onClick = {
-                    newSteadyWatts?.let(onEditSteadyWatts)
-                    steadyWattsText = ""
-                },
-                enabled = newSteadyWatts != null && newSteadyWatts != current,
-            ) {
-                Text(stringResource(R.string.change_steady_watts))
-            }
-            Text(stringResource(R.string.steady_watts_changes), style = MaterialTheme.typography.titleMedium)
-            for (change in steadyWattsChanges) SteadyWattsChangeRow(change)
-
-            HorizontalDivider()
-            Text(stringResource(R.string.endurance_hr_band), style = MaterialTheme.typography.titleLarge)
-            Stepper(
-                label = stringResource(R.string.hr_band_low),
-                value = "${hrBand.lowBpm}",
-                onDecrease = { onHrBandChange(hrBand.copy(lowBpm = hrBand.lowBpm - 1)) },
-                onIncrease = { onHrBandChange(hrBand.copy(lowBpm = hrBand.lowBpm + 1)) },
-                canDecrease = hrBand.lowBpm > MIN_BPM,
-                canIncrease = hrBand.lowBpm < hrBand.highBpm - 1,
-            )
-            Stepper(
-                label = stringResource(R.string.hr_band_high),
-                value = "${hrBand.highBpm}",
-                onDecrease = { onHrBandChange(hrBand.copy(highBpm = hrBand.highBpm - 1)) },
-                onIncrease = { onHrBandChange(hrBand.copy(highBpm = hrBand.highBpm + 1)) },
-                canDecrease = hrBand.highBpm > hrBand.lowBpm + 1,
-                canIncrease = hrBand.highBpm < MAX_BPM,
-            )
-
-            HorizontalDivider()
-            Text(stringResource(R.string.default_ride_lengths), style = MaterialTheme.typography.titleLarge)
-            Stepper(
-                label = stringResource(R.string.family_endurance),
-                value = stringResource(R.string.minutes, defaultLengths.enduranceMinutes),
-                onDecrease = { onDefaultLengthsChange(defaultLengths.copy(enduranceMinutes = defaultLengths.enduranceMinutes - lengths.step)) },
-                onIncrease = { onDefaultLengthsChange(defaultLengths.copy(enduranceMinutes = defaultLengths.enduranceMinutes + lengths.step)) },
-                canDecrease = defaultLengths.enduranceMinutes > lengths.first,
-                canIncrease = defaultLengths.enduranceMinutes < lengths.last,
-            )
-            Stepper(
-                label = stringResource(R.string.other_families),
-                value = stringResource(R.string.minutes, defaultLengths.otherMinutes),
-                onDecrease = { onDefaultLengthsChange(defaultLengths.copy(otherMinutes = defaultLengths.otherMinutes - lengths.step)) },
-                onIncrease = { onDefaultLengthsChange(defaultLengths.copy(otherMinutes = defaultLengths.otherMinutes + lengths.step)) },
-                canDecrease = defaultLengths.otherMinutes > lengths.first,
-                canIncrease = defaultLengths.otherMinutes < lengths.last,
-            )
-
-            HorizontalDivider()
-            FallbackChannelSetting(fallbackChannel, subscriptions, onFallbackChannelChange)
-
-            HorizontalDivider()
-            Text(stringResource(R.string.devices), style = MaterialTheme.typography.titleLarge)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionCard(title = stringResource(R.string.steady_watts)) {
                 Text(
-                    rememberedBike?.let { stringResource(R.string.bike_remembered, it.name, it.address) }
-                        ?: stringResource(R.string.no_bike_remembered),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
+                    current?.let { stringResource(R.string.steady_watts_value, it) } ?: NO_VALUE,
+                    style = MaterialTheme.typography.headlineSmall,
                 )
-                if (rememberedBike != null) {
-                    val forgetBike = stringResource(R.string.forget_bike_description)
-                    TextButton(onClick = onForgetBike, modifier = Modifier.semantics { contentDescription = forgetBike }) {
-                        Text(stringResource(R.string.forget_device))
-                    }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    rememberedStrap?.let { stringResource(R.string.strap_remembered, it.name, it.address) }
-                        ?: stringResource(R.string.no_strap_remembered),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                if (rememberedStrap != null) {
-                    val forgetStrap = stringResource(R.string.forget_strap_description)
-                    TextButton(onClick = onForgetStrap, modifier = Modifier.semantics { contentDescription = forgetStrap }) {
-                        Text(stringResource(R.string.forget_device))
-                    }
-                }
-            }
-
-            HorizontalDivider()
-            BackupSetting(onExportBackup, onRestoreBackup, backupMessage, backupWorking)
-
-            HorizontalDivider()
-            Text(stringResource(R.string.youtube), style = MaterialTheme.typography.titleLarge)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    when (youTubeSignedIn) {
-                        true -> stringResource(R.string.youtube_signed_in)
-                        false -> stringResource(R.string.youtube_signed_out)
-                        null -> NO_VALUE
+                SteadyWattsField(steadyWattsText, onChange = { steadyWattsText = it })
+                GradientButton(
+                    onClick = {
+                        newSteadyWatts?.let(onEditSteadyWatts)
+                        steadyWattsText = ""
                     },
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
+                    enabled = newSteadyWatts != null && newSteadyWatts != current,
+                ) {
+                    Text(stringResource(R.string.change_steady_watts))
+                }
+                Text(
+                    stringResource(R.string.steady_watts_changes),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Palette.TextSecondary,
                 )
-                if (youTubeSignedIn == false) {
-                    Button(onClick = onSignInToYouTube) { Text(stringResource(R.string.youtube_sign_in)) }
+                for (change in steadyWattsChanges) SteadyWattsChangeRow(change)
+            }
+
+            SectionCard(title = stringResource(R.string.endurance_hr_band)) {
+                Stepper(
+                    label = stringResource(R.string.hr_band_low),
+                    value = "${hrBand.lowBpm}",
+                    onDecrease = { onHrBandChange(hrBand.copy(lowBpm = hrBand.lowBpm - 1)) },
+                    onIncrease = { onHrBandChange(hrBand.copy(lowBpm = hrBand.lowBpm + 1)) },
+                    canDecrease = hrBand.lowBpm > MIN_BPM,
+                    canIncrease = hrBand.lowBpm < hrBand.highBpm - 1,
+                )
+                Stepper(
+                    label = stringResource(R.string.hr_band_high),
+                    value = "${hrBand.highBpm}",
+                    onDecrease = { onHrBandChange(hrBand.copy(highBpm = hrBand.highBpm - 1)) },
+                    onIncrease = { onHrBandChange(hrBand.copy(highBpm = hrBand.highBpm + 1)) },
+                    canDecrease = hrBand.highBpm > hrBand.lowBpm + 1,
+                    canIncrease = hrBand.highBpm < MAX_BPM,
+                )
+            }
+
+            SectionCard(title = stringResource(R.string.default_ride_lengths)) {
+                Stepper(
+                    label = stringResource(R.string.family_endurance),
+                    value = stringResource(R.string.minutes, defaultLengths.enduranceMinutes),
+                    onDecrease = { onDefaultLengthsChange(defaultLengths.copy(enduranceMinutes = defaultLengths.enduranceMinutes - lengths.step)) },
+                    onIncrease = { onDefaultLengthsChange(defaultLengths.copy(enduranceMinutes = defaultLengths.enduranceMinutes + lengths.step)) },
+                    canDecrease = defaultLengths.enduranceMinutes > lengths.first,
+                    canIncrease = defaultLengths.enduranceMinutes < lengths.last,
+                )
+                Stepper(
+                    label = stringResource(R.string.other_families),
+                    value = stringResource(R.string.minutes, defaultLengths.otherMinutes),
+                    onDecrease = { onDefaultLengthsChange(defaultLengths.copy(otherMinutes = defaultLengths.otherMinutes - lengths.step)) },
+                    onIncrease = { onDefaultLengthsChange(defaultLengths.copy(otherMinutes = defaultLengths.otherMinutes + lengths.step)) },
+                    canDecrease = defaultLengths.otherMinutes > lengths.first,
+                    canIncrease = defaultLengths.otherMinutes < lengths.last,
+                )
+            }
+
+            SectionCard(title = stringResource(R.string.fallback_channel)) {
+                FallbackChannelSetting(fallbackChannel, subscriptions, onFallbackChannelChange)
+            }
+
+            SectionCard(title = stringResource(R.string.devices)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        rememberedBike?.let { stringResource(R.string.bike_remembered, it.name, it.address) }
+                            ?: stringResource(R.string.no_bike_remembered),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (rememberedBike != null) {
+                        val forgetBike = stringResource(R.string.forget_bike_description)
+                        LinkButton(onClick = onForgetBike, modifier = Modifier.semantics { contentDescription = forgetBike }) {
+                            Text(stringResource(R.string.forget_device))
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        rememberedStrap?.let { stringResource(R.string.strap_remembered, it.name, it.address) }
+                            ?: stringResource(R.string.no_strap_remembered),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (rememberedStrap != null) {
+                        val forgetStrap = stringResource(R.string.forget_strap_description)
+                        LinkButton(onClick = onForgetStrap, modifier = Modifier.semantics { contentDescription = forgetStrap }) {
+                            Text(stringResource(R.string.forget_device))
+                        }
+                    }
+                }
+            }
+
+            SectionCard(title = stringResource(R.string.backup)) {
+                BackupSetting(onExportBackup, onRestoreBackup, backupMessage, backupWorking)
+            }
+
+            SectionCard(title = stringResource(R.string.youtube)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        when (youTubeSignedIn) {
+                            true -> stringResource(R.string.youtube_signed_in)
+                            false -> stringResource(R.string.youtube_signed_out)
+                            null -> NO_VALUE
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (youTubeSignedIn == false) {
+                        GradientButton(onClick = onSignInToYouTube) { Text(stringResource(R.string.youtube_sign_in)) }
+                    }
                 }
             }
         }
@@ -213,11 +221,12 @@ private fun BackupSetting(
     working: Boolean,
 ) {
     var confirmingRestore by rememberSaveable { mutableStateOf(false) }
-    Text(stringResource(R.string.backup), style = MaterialTheme.typography.titleLarge)
-    Text(stringResource(R.string.backup_explained), style = MaterialTheme.typography.bodyMedium)
+    Text(stringResource(R.string.backup_explained), style = MaterialTheme.typography.bodySmall, color = Palette.TextSecondary)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(onClick = onExport, enabled = !working) { Text(stringResource(R.string.backup_export)) }
-        Button(onClick = { confirmingRestore = true }, enabled = !working) { Text(stringResource(R.string.backup_restore)) }
+        SecondaryButton(onClick = onExport, enabled = !working) { Text(stringResource(R.string.backup_export)) }
+        SecondaryButton(onClick = { confirmingRestore = true }, enabled = !working) {
+            Text(stringResource(R.string.backup_restore))
+        }
     }
     if (working) Text(stringResource(R.string.backup_working), style = MaterialTheme.typography.bodyMedium)
     message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
@@ -246,18 +255,21 @@ private fun FallbackChannelSetting(
     onChange: (FallbackChannel?) -> Unit,
 ) {
     var choosing by rememberSaveable { mutableStateOf(false) }
-    Text(stringResource(R.string.fallback_channel), style = MaterialTheme.typography.titleLarge)
-    Text(stringResource(R.string.fallback_channel_explained), style = MaterialTheme.typography.bodyMedium)
+    Text(
+        stringResource(R.string.fallback_channel_explained),
+        style = MaterialTheme.typography.bodySmall,
+        color = Palette.TextSecondary,
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             chosen?.title ?: stringResource(R.string.no_fallback_channel),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
         if (chosen != null) {
-            TextButton(onClick = { onChange(null) }) { Text(stringResource(R.string.clear)) }
+            LinkButton(onClick = { onChange(null) }) { Text(stringResource(R.string.clear)) }
         }
-        TextButton(onClick = { choosing = !choosing }) {
+        LinkButton(onClick = { choosing = !choosing }) {
             Text(stringResource(if (choosing) R.string.done else R.string.choose))
         }
     }
@@ -266,7 +278,7 @@ private fun FallbackChannelSetting(
             Text(stringResource(R.string.fallback_channel_needs_subscriptions), style = MaterialTheme.typography.bodyMedium)
         }
         for (channel in subscriptions) {
-            TextButton(
+            LinkButton(
                 onClick = {
                     onChange(FallbackChannel(channel.id, channel.title))
                     choosing = false

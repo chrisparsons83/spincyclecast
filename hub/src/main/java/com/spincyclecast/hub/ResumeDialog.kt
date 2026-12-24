@@ -5,17 +5,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.GradientButton
+import com.spincyclecast.design.Palette
+import com.spincyclecast.design.SecondaryButton
 import com.spincyclecast.hub.ride.ResumableRide
 import com.spincyclecast.hub.storage.RideMode
 import java.time.ZoneId
@@ -34,25 +33,24 @@ fun ResumeDialog(
     onEndAndSave: () -> Unit,
     onDiscard: () -> Unit,
 ) {
-    AlertDialog(
+    GlassDialog(
+        title = stringResource(R.string.resume_your_ride),
         onDismissRequest = {},
-        modifier = Modifier.safeDrawingPadding(),
-        title = { Text(stringResource(R.string.resume_your_ride), style = MaterialTheme.typography.headlineMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(rideName(ride), style = MaterialTheme.typography.titleLarge)
+                Text(rideName(ride), style = MaterialTheme.typography.titleMedium)
                 Text(
                     stringResource(R.string.ride_stopped_at, formatDuration(ride.secondsRidden), stoppedWhen(ride)),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         },
-        confirmButton = {
+        buttons = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onResume, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                    Text(stringResource(R.string.resume), style = MaterialTheme.typography.titleLarge)
+                GradientButton(onClick = onResume, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+                    Text(stringResource(R.string.resume), style = MaterialTheme.typography.titleMedium)
                 }
-                OutlinedButton(onClick = onEndAndSave, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                SecondaryButton(onClick = onEndAndSave, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                     Text(stringResource(R.string.end_and_save), style = MaterialTheme.typography.titleMedium)
                 }
                 TextButton(onClick = onDiscard, modifier = Modifier.fillMaxWidth()) {
@@ -60,7 +58,7 @@ fun ResumeDialog(
                         stringResource(R.string.discard),
                         Modifier.padding(vertical = 4.dp),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        color = Palette.Lost,
                     )
                 }
             }

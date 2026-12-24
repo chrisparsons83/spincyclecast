@@ -50,6 +50,19 @@ class PaletteContrastTest {
     }
 
     @Test
+    fun `status, heart-rate and Free Ride colours stand out on a glass card`() {
+        val colours = mapOf(
+            "connected" to Palette.Connected,
+            "connecting" to Palette.Connecting,
+            "heart rate" to Palette.HeartRate,
+            "Free Ride" to Palette.FreeRide,
+        )
+        for (glassCard in glassCards) {
+            for ((name, colour) in colours) assertContrast(name, colour, glassCard, GRAPHIC)
+        }
+    }
+
+    @Test
     fun `every step-profile colour stands out on a glass card`() {
         for (glassCard in glassCards) {
             for ((fraction, colour) in Palette.IntensityStops) {

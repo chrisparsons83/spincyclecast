@@ -11,8 +11,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.CardShape
+import com.spincyclecast.design.GradientButton
+import com.spincyclecast.design.Palette
+import com.spincyclecast.design.solidGlass
 
 /**
  * A question with two large buttons: the safe choice on the left, which
@@ -27,23 +32,45 @@ fun ConfirmDialog(
     onDestructive: () -> Unit,
     buttonHeight: Dp = 64.dp,
 ) {
-    AlertDialog(
+    GlassDialog(
+        title = title,
         onDismissRequest = onSafe,
-        modifier = Modifier.safeDrawingPadding(),
-        title = { Text(title, style = MaterialTheme.typography.headlineMedium) },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Button(onClick = onSafe, modifier = Modifier.weight(1f).height(buttonHeight)) {
-                    Text(safeLabel, style = MaterialTheme.typography.titleLarge)
+        buttons = {
+            Row(horizontalArrangement = Arrangement.spacedBy(CardGap)) {
+                GradientButton(onClick = onSafe, modifier = Modifier.weight(1f).height(buttonHeight)) {
+                    Text(safeLabel, style = MaterialTheme.typography.titleMedium)
                 }
                 Button(
                     onClick = onDestructive,
                     modifier = Modifier.weight(1f).height(buttonHeight),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(containerColor = Palette.Lost, contentColor = Palette.Base),
                 ) {
-                    Text(destructiveLabel, style = MaterialTheme.typography.titleLarge)
+                    Text(destructiveLabel, style = MaterialTheme.typography.titleMedium)
                 }
             }
         },
+    )
+}
+
+/**
+ * A dialog on a glass card, padded clear of the bars: its [title], any [text]
+ * and then the [buttons].
+ */
+@Composable
+internal fun GlassDialog(
+    title: String,
+    onDismissRequest: () -> Unit,
+    buttons: @Composable () -> Unit,
+    text: (@Composable () -> Unit)? = null,
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        modifier = Modifier.safeDrawingPadding().solidGlass(CardShape),
+        shape = CardShape,
+        // The glass is the modifier's: the dialog's own surface would paint over it.
+        containerColor = Color.Transparent,
+        title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
+        text = text,
+        confirmButton = buttons,
     )
 }

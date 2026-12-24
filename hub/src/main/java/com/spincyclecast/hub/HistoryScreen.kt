@@ -17,11 +17,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +40,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.GradientButton
+import com.spincyclecast.design.LinkButton
 import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.history.Calories
 import com.spincyclecast.hub.history.Fitness
@@ -77,8 +77,8 @@ fun HistoryScreen(
     ScreenOrientation(Orientation.Portrait)
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PagePadding),
+            verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             ScreenHeader(stringResource(R.string.history), onBack = onBack)
             StartPromptSection(history.weeklyPlan, onStartRide)
@@ -94,13 +94,13 @@ fun HistoryScreen(
 @Composable
 private fun StartPromptSection(plan: WeeklyPlan, onStartRide: (WorkoutFamily) -> Unit) {
     StartPromptCard(plan) {
-        Button(
+        GradientButton(
             onClick = { onStartRide(plan.suggestedFamily) },
-            modifier = Modifier.fillMaxWidth().height(64.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(56.dp),
         ) {
             Text(
                 stringResource(R.string.start_family_ride, familyName(plan.suggestedFamily)),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
             )
         }
     }
@@ -110,7 +110,7 @@ private fun StartPromptSection(plan: WeeklyPlan, onStartRide: (WorkoutFamily) ->
 @Composable
 private fun ThisWeekSection(week: HistoryWeek, onOpenRide: (Long) -> Unit) {
     val locale = LocalLocale.current.platformLocale
-    Section(stringResource(R.string.this_week)) {
+    SectionCard(title = stringResource(R.string.this_week)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (day in week.days) {
                 val dayName = day.date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
@@ -119,7 +119,7 @@ private fun ThisWeekSection(week: HistoryWeek, onOpenRide: (Long) -> Unit) {
                     val shape = RoundedCornerShape(6.dp)
                     Column(
                         Modifier.fillMaxWidth().height(TILE_HEIGHT).clip(shape)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+                            .border(1.dp, Palette.GlassHighlight, shape),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         for (ride in day.rides) {
@@ -137,7 +137,7 @@ private fun ThisWeekSection(week: HistoryWeek, onOpenRide: (Long) -> Unit) {
         }
         Text(
             stringResource(R.string.history_week_totals, formatCount(week.kilocalories), week.minutes),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
@@ -146,10 +146,10 @@ private fun ThisWeekSection(week: HistoryWeek, onOpenRide: (Long) -> Unit) {
 @Composable
 private fun RidesPerWeekSection(weeks: List<WeekCount>, weeksInARow: Int) {
     val hit = Palette.BandIn
-    val none = MaterialTheme.colorScheme.error
-    val some = MaterialTheme.colorScheme.primary
-    val goal = MaterialTheme.colorScheme.onSurfaceVariant
-    Section(stringResource(R.string.rides_per_week)) {
+    val none = Palette.Lost
+    val some = Palette.Accent
+    val goal = Palette.TextSecondary
+    SectionCard(title = stringResource(R.string.rides_per_week)) {
         Canvas(Modifier.fillMaxWidth().height(CHART_HEIGHT)) {
             val top = maxOf(weeks.maxOf { it.rides }, RIDES_PER_WEEK + 1).toFloat()
             drawBars(weeks) { week ->
@@ -168,7 +168,7 @@ private fun RidesPerWeekSection(weeks: List<WeekCount>, weeksInARow: Int) {
         }
         Text(
             pluralStringResource(R.plurals.weeks_in_a_row, weeksInARow, weeksInARow),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
@@ -180,10 +180,10 @@ private fun RidesPerWeekSection(weeks: List<WeekCount>, weeksInARow: Int) {
 @Composable
 private fun FitnessSection(fitness: Fitness, start: LocalDate) {
     val rideColor = familyColor(WorkoutFamily.Endurance)
-    val steadyColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val steadyColor = Palette.TextSecondary
     val end = start.plusWeeks(HISTORY_WEEKS.toLong())
     val totalDays = ChronoUnit.DAYS.between(start, end).toFloat()
-    Section(stringResource(R.string.fitness)) {
+    SectionCard(title = stringResource(R.string.fitness)) {
         val values = fitness.wattsAtTargetHr.map { it.watts } + fitness.steadyWatts.map { it.watts.toDouble() }
         if (values.isNotEmpty()) {
             Canvas(Modifier.fillMaxWidth().height(CHART_HEIGHT)) {
@@ -209,13 +209,13 @@ private fun FitnessSection(fitness: Fitness, start: LocalDate) {
         Text(
             fitness.change?.let { stringResource(R.string.fitness_change, it, HISTORY_WEEKS) }
                 ?: stringResource(R.string.fitness_not_enough),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
         )
         fitness.steadyWatts.lastOrNull()?.let {
             Text(
                 stringResource(R.string.steady_watts_value, it.watts),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.TextSecondary,
             )
         }
     }
@@ -224,9 +224,9 @@ private fun FitnessSection(fitness: Fitness, start: LocalDate) {
 /** Weekly kcal bars, the completed-week average and this month's total. */
 @Composable
 private fun CaloriesSection(calories: Calories) {
-    val barColor = MaterialTheme.colorScheme.tertiary
+    val barColor = Palette.Accent
     val month = calories.month.month.getDisplayName(TextStyle.FULL_STANDALONE, LocalLocale.current.platformLocale)
-    Section(stringResource(R.string.calories)) {
+    SectionCard(title = stringResource(R.string.calories)) {
         Canvas(Modifier.fillMaxWidth().height(CHART_HEIGHT)) {
             val weeks = calories.weeklyKilocalories
             val top = maxOf(weeks.maxOf { it.kilocalories }, 1).toFloat()
@@ -237,7 +237,7 @@ private fun CaloriesSection(calories: Calories) {
             calories.completedWeekAverage
                 ?.let { stringResource(R.string.calories_average_and_month, formatCount(it), monthTotal, month) }
                 ?: stringResource(R.string.calories_month, monthTotal, month),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
@@ -247,7 +247,7 @@ private fun CaloriesSection(calories: Calories) {
 private fun RidesSection(rides: List<HistoryRide>, onOpenRide: (Long) -> Unit) {
     var showAll by rememberSaveable { mutableStateOf(false) }
     val formatter = DateTimeFormatter.ofPattern("EEE d MMM", LocalLocale.current.platformLocale)
-    Section(stringResource(R.string.rides)) {
+    SectionCard(title = stringResource(R.string.rides)) {
         if (rides.isEmpty()) {
             Text(stringResource(R.string.no_rides_yet), style = MaterialTheme.typography.bodyMedium)
         }
@@ -261,7 +261,7 @@ private fun RidesSection(rides: List<HistoryRide>, onOpenRide: (Long) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.history_ride_title, ride.date.format(formatter), name),
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
                         stringResource(
@@ -269,14 +269,14 @@ private fun RidesSection(rides: List<HistoryRide>, onOpenRide: (Long) -> Unit) {
                             formatDuration(ride.seconds),
                             formatCount(ride.kilocalories.roundToInt()),
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Palette.TextSecondary,
                     )
                 }
             }
         }
         if (!showAll && rides.size > RECENT_RIDES) {
-            TextButton(onClick = { showAll = true }, modifier = Modifier.fillMaxWidth()) {
+            LinkButton(onClick = { showAll = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.show_all), textAlign = TextAlign.Center)
             }
         }
@@ -296,14 +296,6 @@ private fun <T> DrawScope.drawBars(items: List<T>, bar: (T) -> Pair<Color, Float
             topLeft = Offset(index * slot + slot * BAR_GAP / 2, size.height - height),
             size = Size(slot * (1 - BAR_GAP), height),
         )
-    }
-}
-
-@Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        content()
     }
 }
 

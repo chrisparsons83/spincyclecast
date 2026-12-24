@@ -1,5 +1,6 @@
 package com.spincyclecast.design
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -16,7 +17,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -79,6 +82,9 @@ fun Modifier.glass(shape: Shape, selected: Boolean = false): Modifier =
 
 private val SELECTED_BORDER = 2.dp
 
+/** Glass over an opaque [Palette.Base], for a dialog, where the screen behind must not show through its words. */
+fun Modifier.solidGlass(shape: Shape): Modifier = background(Palette.Base, shape).glass(shape)
+
 /**
  * A faux-glass card: a translucent tinted fill, a thin light border and
  * [CardShape]. A [selected] card is outlined in the accent; with [onClick]
@@ -138,6 +144,42 @@ fun GradientButton(
 }
 
 private const val DISABLED_ALPHA = 0.38f
+
+/** Any action that isn't the primary one: a glass outline with accent-coloured words. */
+@Composable
+fun SecondaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = Palette.AccentText,
+            disabledContentColor = Palette.AccentText.copy(alpha = DISABLED_ALPHA),
+        ),
+        border = BorderStroke(1.dp, if (enabled) Palette.GlassHighlight else Palette.GlassBorder),
+        content = content,
+    )
+}
+
+/** A text-only action, in the accent that small words read in. */
+@Composable
+fun LinkButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = modifier,
+        colors = ButtonDefaults.textButtonColors(contentColor = Palette.AccentText),
+        content = content,
+    )
+}
 
 /**
  * A round glass icon button, at least 48 dp. [label] is what TalkBack reads
