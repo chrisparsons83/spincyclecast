@@ -1,5 +1,6 @@
 package com.spincyclecast.tv
 
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
@@ -17,8 +18,11 @@ import com.spincyclecast.design.withTabularFigures
 internal val OverlayText = TextStyle(fontFamily = InterDisplay, letterSpacing = (-0.025).em).withTabularFigures()
 
 /**
- * [OverlayText] for the lines naming a step, which don't tick and have width to
- * spare: no tighter tracking, and no tabular figures, which widen the hyphen
- * too and space out "Cool-down".
+ * [OverlayText] for the lines naming a step, which have width to spare: no
+ * tighter tracking, and no tabular figures, which widen the hyphen too and
+ * space out "Cool-down". Numbers on such a line take [TabularFigures].
  */
 internal val OverlayWords = OverlayText.copy(letterSpacing = TextUnit.Unspecified, fontFeatureSettings = null)
+
+/** [OverlayText]'s tabular figures, for the numbers on an [OverlayWords] line. */
+internal val TabularFigures = SpanStyle(fontFeatureSettings = OverlayText.fontFeatureSettings)

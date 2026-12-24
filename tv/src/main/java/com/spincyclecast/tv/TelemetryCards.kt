@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -161,14 +162,20 @@ private fun StepCard(frame: HubMessage.OverlayFrame, steps: List<OverlayStep>, s
 @Composable
 private fun Paused() = Line(stringResource(R.string.paused), 24.sp, Palette.Highlight, bold = true)
 
-/** Two small lines in a strip, which is too narrow for them on one; joined by a dot in a band. */
+/**
+ * A step's name and its numbers: two small lines in a strip, which is too
+ * narrow for them on one; joined by a dot in a band. The numbers keep their
+ * tabular figures either way.
+ */
 @Composable
-private fun SplitInStrip(first: String, second: String, strip: Boolean, bold: Boolean = false) {
+private fun SplitInStrip(name: String, numbers: String, strip: Boolean, bold: Boolean = false) {
     if (strip) {
-        Small(first, bold, OverlayWords)
-        Small(second, bold, OverlayWords)
+        Small(name, bold, OverlayWords)
+        Small(numbers, bold)
     } else {
-        Small(stringResource(R.string.dot_joined, first, second), bold, OverlayWords)
+        val joined = stringResource(R.string.dot_joined, name, numbers)
+        val tabular = AnnotatedString.Range(TabularFigures, joined.length - numbers.length, joined.length)
+        Small(AnnotatedString(joined, listOf(tabular)), bold, OverlayWords)
     }
 }
 
@@ -280,10 +287,18 @@ private fun Medium(text: String, color: Color = Palette.TextPrimary) = Line(text
 
 @Composable
 private fun Small(text: String, bold: Boolean = false, style: TextStyle = OverlayText) =
+    Small(AnnotatedString(text), bold, style)
+
+@Composable
+private fun Small(text: AnnotatedString, bold: Boolean, style: TextStyle) =
     Line(text, 17.sp, Palette.TextSecondary, bold, style)
 
 @Composable
-private fun Line(text: String, size: TextUnit, color: Color, bold: Boolean, style: TextStyle = OverlayText) {
+private fun Line(text: String, size: TextUnit, color: Color, bold: Boolean) =
+    Line(AnnotatedString(text), size, color, bold, OverlayText)
+
+@Composable
+private fun Line(text: AnnotatedString, size: TextUnit, color: Color, bold: Boolean, style: TextStyle) {
     Text(
         text,
         color = color,
