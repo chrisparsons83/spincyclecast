@@ -63,6 +63,32 @@ class PaletteContrastTest {
     }
 
     @Test
+    fun `error words read on the base and on a glass card`() {
+        for (background in listOf(Palette.Base) + glassCards) {
+            assertContrast("lost text", Palette.LostText, background, TEXT)
+        }
+    }
+
+    @Test
+    fun `a status chip's word reads on its tint over glass`() {
+        val tints = mapOf(
+            "connected" to Palette.ConnectedTint,
+            "connecting" to Palette.ConnectingTint,
+            "lost" to Palette.LostTint,
+        )
+        for (glassCard in glassCards) {
+            for ((name, tint) in tints) {
+                assertContrast("text on the $name tint", Palette.TextPrimary, tint.compositeOver(glassCard), TEXT)
+            }
+        }
+    }
+
+    @Test
+    fun `the destructive button's words read on it`() {
+        assertContrast("base on lost", Palette.Base, Palette.Lost, TEXT)
+    }
+
+    @Test
     fun `every step-profile colour stands out on a glass card`() {
         for (glassCard in glassCards) {
             for ((fraction, colour) in Palette.IntensityStops) {

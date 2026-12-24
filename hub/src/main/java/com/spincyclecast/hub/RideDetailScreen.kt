@@ -100,7 +100,7 @@ fun RideDetailScreen(
             }
             // On glass, so the red reads over the backdrop's glows.
             TextButton(onClick = { confirmingDelete = true }, modifier = Modifier.fillMaxWidth().glass(CardShape)) {
-                Text(stringResource(R.string.delete_ride), color = Palette.Lost)
+                Text(stringResource(R.string.delete_ride), color = Palette.LostText)
             }
         }
     }

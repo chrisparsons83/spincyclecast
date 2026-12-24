@@ -99,7 +99,7 @@ fun StrapStatusChip(strap: StrapStatus) {
         }
         StrapStatus.Searching, StrapStatus.Idle -> stringResource(R.string.strap_searching) to ChipState.Connecting
         is StrapStatus.Connecting -> stringResource(R.string.strap_connecting) to ChipState.Connecting
-        StrapStatus.PermissionNeeded, StrapStatus.BluetoothOff -> stringResource(R.string.strap_unavailable) to ChipState.Off
+        StrapStatus.PermissionNeeded, StrapStatus.BluetoothOff -> stringResource(R.string.strap_unavailable) to ChipState.Alert
     }
     StatusChip(label, state)
 }

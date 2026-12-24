@@ -158,34 +158,18 @@ fun SettingsScreen(
             }
 
             SectionCard(title = stringResource(R.string.devices)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        rememberedBike?.let { stringResource(R.string.bike_remembered, it.name, it.address) }
-                            ?: stringResource(R.string.no_bike_remembered),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (rememberedBike != null) {
-                        val forgetBike = stringResource(R.string.forget_bike_description)
-                        LinkButton(onClick = onForgetBike, modifier = Modifier.semantics { contentDescription = forgetBike }) {
-                            Text(stringResource(R.string.forget_device))
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        rememberedStrap?.let { stringResource(R.string.strap_remembered, it.name, it.address) }
-                            ?: stringResource(R.string.no_strap_remembered),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (rememberedStrap != null) {
-                        val forgetStrap = stringResource(R.string.forget_strap_description)
-                        LinkButton(onClick = onForgetStrap, modifier = Modifier.semantics { contentDescription = forgetStrap }) {
-                            Text(stringResource(R.string.forget_device))
-                        }
-                    }
-                }
+                RememberedDeviceRow(
+                    device = rememberedBike?.let { stringResource(R.string.bike_remembered, it.name, it.address) },
+                    none = stringResource(R.string.no_bike_remembered),
+                    forgetDescription = stringResource(R.string.forget_bike_description),
+                    onForget = onForgetBike,
+                )
+                RememberedDeviceRow(
+                    device = rememberedStrap?.let { stringResource(R.string.strap_remembered, it.name, it.address) },
+                    none = stringResource(R.string.no_strap_remembered),
+                    forgetDescription = stringResource(R.string.forget_strap_description),
+                    onForget = onForgetStrap,
+                )
             }
 
             SectionCard(title = stringResource(R.string.backup)) {
@@ -207,6 +191,23 @@ fun SettingsScreen(
                         GradientButton(onClick = onSignInToYouTube) { Text(stringResource(R.string.youtube_sign_in)) }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The remembered bike or HR Strap, as [device] says it, with Forget; or [none]
+ * when there isn't one. TalkBack and tests tell the two Forgets apart by
+ * [forgetDescription].
+ */
+@Composable
+private fun RememberedDeviceRow(device: String?, none: String, forgetDescription: String, onForget: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(device ?: none, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (device != null) {
+            LinkButton(onClick = onForget, modifier = Modifier.semantics { contentDescription = forgetDescription }) {
+                Text(stringResource(R.string.forget_device))
             }
         }
     }

@@ -23,18 +23,15 @@ import com.spincyclecast.design.glass
 import com.spincyclecast.hub.tv.TvStatus
 import com.spincyclecast.shared.PlaylistStatus
 
-/** How a status chip's device or link stands, and the colour that says so. */
-internal enum class ChipState(val color: Color) {
-    Connected(Palette.Connected),
+/** How a status chip's device or link stands, and the colours that say so. */
+internal enum class ChipState(val color: Color, val tint: Color) {
+    Connected(Palette.Connected, Palette.ConnectedTint),
 
     /** Being looked for or connected to. */
-    Connecting(Palette.Connecting),
+    Connecting(Palette.Connecting, Palette.ConnectingTint),
 
-    /** Signal Lost, or a problem the rider should see. */
-    Lost(Palette.Lost),
-
-    /** Not available, and not being waited for. */
-    Off(Palette.TextSecondary),
+    /** What the rider should notice: Signal Lost, a problem to fix, or a paused ride. */
+    Alert(Palette.Lost, Palette.LostTint),
 }
 
 /**
@@ -63,7 +60,7 @@ internal fun TvChip(status: TvStatus, playlist: PlaylistStatus? = null, permissi
             },
         ),
         when {
-            problem -> ChipState.Lost
+            problem -> ChipState.Alert
             connected -> ChipState.Connected
             // Not found yet: the Ride Hub is still looking.
             else -> ChipState.Connecting
@@ -77,7 +74,7 @@ internal fun StatusChip(text: String, state: ChipState, fontWeight: FontWeight? 
     Row(
         Modifier
             .glass(CardShape)
-            .background(state.color.copy(alpha = if (state == ChipState.Lost) LOST_TINT_ALPHA else TINT_ALPHA), CardShape)
+            .background(state.tint, CardShape)
             .border(1.dp, state.color, CardShape)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -87,8 +84,3 @@ internal fun StatusChip(text: String, state: ChipState, fontWeight: FontWeight? 
         Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.TextPrimary, fontWeight = fontWeight)
     }
 }
-
-private const val TINT_ALPHA = 0.12f
-
-/** Lost is filled more strongly, so it catches the eye from the saddle. */
-private const val LOST_TINT_ALPHA = 0.4f

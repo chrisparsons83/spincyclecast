@@ -357,7 +357,7 @@ private fun ConnectionChip(
     lostLabel: Int,
 ) {
     val (label, chipState) = when {
-        lost -> lostLabel to ChipState.Lost
+        lost -> lostLabel to ChipState.Alert
         state == ConnectionState.Connected -> connectedLabel to ChipState.Connected
         else -> notConnectedLabel to ChipState.Connecting
     }
@@ -427,7 +427,7 @@ private fun OverlayPad(
 
 @Composable
 private fun PausedChip() {
-    StatusChip(stringResource(R.string.paused), ChipState.Lost, FontWeight.Bold)
+    StatusChip(stringResource(R.string.paused), ChipState.Alert, FontWeight.Bold)
 }
 
 @Composable

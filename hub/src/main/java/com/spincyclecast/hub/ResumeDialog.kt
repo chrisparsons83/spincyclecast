@@ -58,7 +58,7 @@ fun ResumeDialog(
                         stringResource(R.string.discard),
                         Modifier.padding(vertical = 4.dp),
                         style = MaterialTheme.typography.titleMedium,
-                        color = Palette.Lost,
+                        color = Palette.LostText,
                     )
                 }
             }
