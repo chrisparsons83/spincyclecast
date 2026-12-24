@@ -10,10 +10,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.sp
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.spincyclecast.design.intensityColor
 import com.spincyclecast.shared.CurrentStep
 import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
@@ -85,12 +87,16 @@ class ScreenshotTest {
     }
 
     private val steps = listOf(
-        OverlayStep(0, 480, WattRange(80, 95), 0xFF3B7DD8.toInt()),
-        OverlayStep(480, 600, WattRange(160, 175), 0xFFD9443A.toInt()),
-        OverlayStep(600, 720, WattRange(95, 110), 0xFF35B6D4.toInt()),
-        OverlayStep(720, 840, WattRange(160, 175), 0xFFD9443A.toInt()),
-        OverlayStep(840, 1140, WattRange(80, 95), 0xFF3B7DD8.toInt()),
+        step(0, 480, WattRange(80, 95), ofSteadyWatts = 0.65),
+        step(480, 600, WattRange(160, 175), ofSteadyWatts = 1.25),
+        step(600, 720, WattRange(95, 110), ofSteadyWatts = 0.8),
+        step(720, 840, WattRange(160, 175), ofSteadyWatts = 1.25),
+        step(840, 1140, WattRange(80, 95), ofSteadyWatts = 0.65),
     )
+
+    /** A step in the colour the Ride Hub sends for its intensity. */
+    private fun step(start: Int, end: Int, watts: WattRange, ofSteadyWatts: Double) =
+        OverlayStep(start, end, watts, intensityColor(ofSteadyWatts).toArgb())
 
     private val frame = HubMessage.OverlayFrame(
         watts = 168, wattsFit = Fit.In, averageWatts = 131,

@@ -68,6 +68,28 @@ class PaletteContrastTest {
     }
 
     @Test
+    fun `the overlay's status and step-profile colours stand out on the TV card over white and black video`() {
+        val colours = mapOf(
+            "under the band" to Palette.BandUnder,
+            "in the band" to Palette.BandIn,
+            "over the band" to Palette.BandOver,
+            "highlight" to Palette.Highlight,
+            "lost" to Palette.Lost,
+        ) + Palette.IntensityStops.associate { (fraction, colour) -> "intensity at $fraction of Steady Watts" to colour }
+        for (video in listOf(Color.White, Color.Black)) {
+            val card = Palette.TvCardFill.compositeOver(video)
+            // The overlay's coloured numbers are all TV-sized, so large text by WCAG, like the marks and bars.
+            for ((name, colour) in colours) assertContrast("$name over $video", colour, card, GRAPHIC)
+        }
+    }
+
+    @Test
+    fun `banner text reads on the lost and in-band colours`() {
+        assertContrast("Signal Lost banner", Palette.Base, Palette.Lost, TEXT)
+        assertContrast("back banner", Palette.Base, Palette.BandIn, TEXT)
+    }
+
+    @Test
     fun `the accent stands out on the base`() {
         assertContrast("accent", Palette.Accent, Palette.Base, GRAPHIC)
     }
