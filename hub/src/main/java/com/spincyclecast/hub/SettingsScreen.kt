@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,10 +27,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.GlassButton
 import com.spincyclecast.design.GradientButton
-import com.spincyclecast.design.LinkButton
 import com.spincyclecast.design.Palette
-import com.spincyclecast.design.SecondaryButton
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.settings.FallbackChannel
 import com.spincyclecast.hub.settings.HrBand
@@ -87,8 +88,8 @@ fun SettingsScreen(
     val lengths = WORKOUT_LENGTHS_MINUTES
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PagePadding),
-            verticalArrangement = Arrangement.spacedBy(CardGap),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
+            verticalArrangement = Arrangement.spacedBy(CARD_GAP),
         ) {
             ScreenHeader(stringResource(R.string.settings), onBack = onBack)
 
@@ -206,9 +207,11 @@ private fun RememberedDeviceRow(device: String?, none: String, forgetDescription
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(device ?: none, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         if (device != null) {
-            LinkButton(onClick = onForget, modifier = Modifier.semantics { contentDescription = forgetDescription }) {
-                Text(stringResource(R.string.forget_device))
-            }
+            LinkButton(
+                stringResource(R.string.forget_device),
+                onClick = onForget,
+                modifier = Modifier.semantics { contentDescription = forgetDescription },
+            )
         }
     }
 }
@@ -224,8 +227,8 @@ private fun BackupSetting(
     var confirmingRestore by rememberSaveable { mutableStateOf(false) }
     Text(stringResource(R.string.backup_explained), style = MaterialTheme.typography.bodySmall, color = Palette.TextSecondary)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SecondaryButton(onClick = onExport, enabled = !working) { Text(stringResource(R.string.backup_export)) }
-        SecondaryButton(onClick = { confirmingRestore = true }, enabled = !working) {
+        GlassButton(onClick = onExport, enabled = !working) { Text(stringResource(R.string.backup_export)) }
+        GlassButton(onClick = { confirmingRestore = true }, enabled = !working) {
             Text(stringResource(R.string.backup_restore))
         }
     }
@@ -268,23 +271,22 @@ private fun FallbackChannelSetting(
             modifier = Modifier.weight(1f),
         )
         if (chosen != null) {
-            LinkButton(onClick = { onChange(null) }) { Text(stringResource(R.string.clear)) }
+            LinkButton(stringResource(R.string.clear), onClick = { onChange(null) })
         }
-        LinkButton(onClick = { choosing = !choosing }) {
-            Text(stringResource(if (choosing) R.string.done else R.string.choose))
-        }
+        LinkButton(stringResource(if (choosing) R.string.done else R.string.choose), onClick = { choosing = !choosing })
     }
     if (choosing) {
         if (subscriptions.isEmpty()) {
             Text(stringResource(R.string.fallback_channel_needs_subscriptions), style = MaterialTheme.typography.bodyMedium)
         }
         for (channel in subscriptions) {
-            LinkButton(
+            TextButton(
                 onClick = {
                     onChange(FallbackChannel(channel.id, channel.title))
                     choosing = false
                 },
                 modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.textButtonColors(contentColor = Palette.AccentText),
             ) {
                 Text(channel.title, Modifier.weight(1f))
                 if (channel.id == chosen?.id) Text(stringResource(R.string.chosen))

@@ -31,7 +31,7 @@ fun ConfirmDialog(
         title = title,
         onDismissRequest = onSafe,
         buttons = {
-            Row(horizontalArrangement = Arrangement.spacedBy(CardGap)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
                 GradientButton(onClick = onSafe, modifier = Modifier.weight(1f).height(buttonHeight)) {
                     Text(safeLabel, style = MaterialTheme.typography.titleMedium)
                 }

@@ -21,8 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.GlassButton
 import com.spincyclecast.design.Palette
-import com.spincyclecast.design.SecondaryButton
 import com.spincyclecast.hub.debug.ReplayRide
 import com.spincyclecast.hub.debug.TelemetrySourceChoice
 import com.spincyclecast.hub.storage.RideMode
@@ -51,8 +51,8 @@ fun DebugScreen(
     val replayTarget = selectedReplay?.rideId ?: state.debug.replayRides.firstOrNull()?.rideId
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PagePadding),
-            verticalArrangement = Arrangement.spacedBy(CardGap),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
+            verticalArrangement = Arrangement.spacedBy(CARD_GAP),
         ) {
             ScreenHeader(stringResource(R.string.debug_settings), onBack = onBack, backEnabled = !busy)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -109,10 +109,10 @@ fun DebugScreen(
             }
 
             SectionCard {
-                SecondaryButton(onClick = onResetSandbox, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                GlassButton(onClick = onResetSandbox, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.reset_sandbox))
                 }
-                SecondaryButton(onClick = onRecomputeAllSummaries, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                GlassButton(onClick = onRecomputeAllSummaries, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.recompute_all_summaries))
                 }
                 state.message?.let { message ->

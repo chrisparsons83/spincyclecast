@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,17 +14,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,6 +36,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.spincyclecast.design.Palette
+import com.spincyclecast.design.intensityColor
+import com.spincyclecast.design.tvGlass
 import com.spincyclecast.shared.CurrentStep
 import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
@@ -46,10 +52,11 @@ import java.util.Locale
  * The Telemetry Overlay's Step, Watts, Bike and Body cards, drawn from
  * exactly what [overlay]'s frame carries: stacked in a strip on the left or
  * right, side by side in a band on the top or bottom, where the Step card's
- * profile squashes into a thin bar. Sized to read from the couch. A source in
+ * profile squashes into a thin bar. Each card is glass over the video, which
+ * shows untouched between them. Sized to read from the couch. A source in
  * Signal Lost shows no value with a small red mark, and a paused ride says so.
- * While [TelemetryOverlay.Showing.disconnected], the cards dim behind a note
- * that the phone is disconnected.
+ * While [TelemetryOverlay.Showing.disconnected], what's on the cards dims
+ * behind a note that the phone is disconnected.
  */
 @Composable
 fun TelemetryCards(overlay: TelemetryOverlay.Showing, modifier: Modifier = Modifier) {
@@ -58,8 +65,8 @@ fun TelemetryCards(overlay: TelemetryOverlay.Showing, modifier: Modifier = Modif
     val spacing = Arrangement.spacedBy(CARD_GAP)
     // A band is short: it gives up some of its top and bottom edge to fit the Step card's lines.
     val edge = if (strip) CARD_GAP else CARD_GAP / 4
-    Box(modifier.fillMaxSize().background(BACKDROP).padding(horizontal = CARD_GAP, vertical = edge)) {
-        Box(Modifier.fillMaxSize().alpha(if (overlay.disconnected) DIMMED else 1f)) {
+    Box(modifier.fillMaxSize().padding(horizontal = CARD_GAP, vertical = edge)) {
+        CompositionLocalProvider(LocalContentAlpha provides if (overlay.disconnected) DIMMED else 1f) {
             if (strip) {
                 // The Step card takes the height the others leave.
                 Column(Modifier.fillMaxSize(), verticalArrangement = spacing) {
@@ -83,8 +90,9 @@ fun TelemetryCards(overlay: TelemetryOverlay.Showing, modifier: Modifier = Modif
         if (overlay.disconnected) {
             Text(
                 stringResource(R.string.phone_disconnected),
-                Modifier.align(Alignment.Center).background(CARD, RoundedCornerShape(12.dp)).padding(12.dp),
-                color = Color.White,
+                Modifier.align(Alignment.Center).tvGlass().padding(12.dp),
+                color = Palette.TextPrimary,
+                style = OverlayText,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -108,7 +116,7 @@ private fun StepCard(frame: HubMessage.OverlayFrame, steps: List<OverlayStep>, s
     Card(strip, modifier) {
         val big: @Composable () -> Unit = {
             if (step != null) {
-                Big(formatClock(step.secondsLeft), color = if (step.secondsLeft <= LAST_SECONDS) HIGHLIGHT else Color.White)
+                Big(formatClock(step.secondsLeft), color = if (step.secondsLeft <= LAST_SECONDS) Palette.Highlight else Palette.TextPrimary)
             } else {
                 Big(formatClock(frame.elapsedSeconds))
             }
@@ -154,16 +162,22 @@ private fun StepCard(frame: HubMessage.OverlayFrame, steps: List<OverlayStep>, s
 }
 
 @Composable
-private fun Paused() = Line(stringResource(R.string.paused), 24.sp, HIGHLIGHT, bold = true)
+private fun Paused() = Line(stringResource(R.string.paused), 24.sp, Palette.Highlight, bold = true)
 
-/** Two small lines in a strip, which is too narrow for them on one; joined by a dot in a band. */
+/**
+ * A step's name and its numbers: two small lines in a strip, which is too
+ * narrow for them on one; joined by a dot in a band. The numbers keep their
+ * tabular figures either way.
+ */
 @Composable
-private fun SplitInStrip(first: String, second: String, strip: Boolean, bold: Boolean = false) {
+private fun SplitInStrip(name: String, numbers: String, strip: Boolean, bold: Boolean = false) {
     if (strip) {
-        Small(first, bold)
-        Small(second, bold)
+        Small(name, bold, OverlayWords)
+        Small(numbers, bold)
     } else {
-        Small(stringResource(R.string.dot_joined, first, second), bold)
+        val joined = stringResource(R.string.dot_joined, name, numbers)
+        val tabular = AnnotatedString.Range(TabularFigures, joined.length - numbers.length, joined.length)
+        Small(AnnotatedString(joined, listOf(tabular)), bold, OverlayWords)
     }
 }
 
@@ -208,7 +222,7 @@ private fun BikeCard(frame: HubMessage.OverlayFrame, strip: Boolean, modifier: M
 
 @Composable
 private fun BikeValue(value: String, color: Color, lost: Boolean, hint: String?, strip: Boolean) {
-    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Medium(value, color)
         if (lost) LostMark()
         if (!strip) hint?.let { Small(it) }
@@ -247,16 +261,16 @@ private fun MiniProfile(steps: List<OverlayStep>, elapsedSeconds: Int, modifier:
         }
         val marker = size.width * elapsedSeconds.coerceAtMost(total) / total
         val markerWidth = 3.dp.toPx()
-        drawRect(Color.White, topLeft = Offset(marker - markerWidth / 2, 0f), size = Size(markerWidth, size.height))
+        drawRect(Palette.TextPrimary, topLeft = Offset(marker - markerWidth / 2, 0f), size = Size(markerWidth, size.height))
     }
 }
 
 @Composable
 private fun Card(strip: Boolean, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    // A strip's cards are short of width, and the Step card in either is short of height.
-    val padding = if (strip) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else PaddingValues(horizontal = 12.dp, vertical = 2.dp)
+    // Every card is short of width, and a band's Step card of height.
+    // The alpha goes inside the glass: over bright video a faded card leaves its numbers unreadable.
     Column(
-        modifier.background(CARD, RoundedCornerShape(12.dp)).padding(padding),
+        modifier.tvGlass().alpha(LocalContentAlpha.current).padding(horizontal = 8.dp, vertical = if (strip) 3.dp else 1.dp),
         verticalArrangement = Arrangement.Center,
         content = content,
     )
@@ -265,23 +279,33 @@ private fun Card(strip: Boolean, modifier: Modifier, content: @Composable Column
 /** The small red mark beside a number whose source is in Signal Lost. */
 @Composable
 private fun LostMark() {
-    Box(Modifier.padding(horizontal = 6.dp, vertical = 10.dp).size(10.dp).background(LOST, CircleShape))
+    Box(Modifier.padding(horizontal = 6.dp, vertical = 10.dp).size(10.dp).background(Palette.Lost, CircleShape))
 }
 
 @Composable
-private fun Big(text: String, color: Color = Color.White) = Line(text, 44.sp, color, bold = true)
+private fun Big(text: String, color: Color = Palette.TextPrimary) = Line(text, 44.sp, color, bold = true)
 
 @Composable
-private fun Medium(text: String, color: Color = Color.White) = Line(text, 30.sp, color, bold = true)
+private fun Medium(text: String, color: Color = Palette.TextPrimary) = Line(text, 30.sp, color, bold = true)
 
 @Composable
-private fun Small(text: String, bold: Boolean = false) = Line(text, 17.sp, SECONDARY, bold)
+private fun Small(text: String, bold: Boolean = false, style: TextStyle = OverlayText) =
+    Small(AnnotatedString(text), bold, style)
 
 @Composable
-private fun Line(text: String, size: TextUnit, color: Color, bold: Boolean) {
+private fun Small(text: AnnotatedString, bold: Boolean, style: TextStyle) =
+    Line(text, 17.sp, Palette.TextSecondary, bold, style)
+
+@Composable
+private fun Line(text: String, size: TextUnit, color: Color, bold: Boolean) =
+    Line(AnnotatedString(text), size, color, bold, OverlayText)
+
+@Composable
+private fun Line(text: AnnotatedString, size: TextUnit, color: Color, bold: Boolean, style: TextStyle) {
     Text(
         text,
         color = color,
+        style = style,
         fontSize = size,
         lineHeight = size * 1.1f,
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
@@ -291,10 +315,10 @@ private fun Line(text: String, size: TextUnit, color: Color, bold: Boolean) {
 }
 
 private fun fitColor(fit: Fit?): Color = when (fit) {
-    Fit.Under -> UNDER
-    Fit.In -> IN
-    Fit.Over -> OVER
-    null -> Color.White
+    Fit.Under -> Palette.BandUnder
+    Fit.In -> Palette.BandIn
+    Fit.Over -> Palette.BandOver
+    null -> Palette.TextPrimary
 }
 
 private fun formatBand(band: WattRange): String = "${band.low}–${band.high} W"
@@ -312,10 +336,13 @@ private const val NO_VALUE = "--"
 /** The time left in a step is highlighted for its last this-many seconds. */
 private const val LAST_SECONDS = 10
 
-/** How much of the cards shows through while the phone is disconnected. */
+/** How much of what's on the cards shows while the phone is disconnected. */
 private const val DIMMED = 0.35f
 
-private val CARD_GAP = 8.dp
+private val LocalContentAlpha = compositionLocalOf { 1f }
+
+/** The gap between the cards, and between them and the screen's edge. */
+internal val CARD_GAP = 8.dp
 
 /** The mini profile's height: as much of this as the Step card's lines leave. */
 private val PROFILE_MAX = 40.dp
@@ -324,22 +351,17 @@ private val PROFILE_MIN = 8.dp
 /** The test tag of the Step card's mini profile. */
 internal const val MINI_PROFILE = "mini-profile"
 
-private val BACKDROP = Color(0x99000000)
-private val CARD = Color(0xCC1B1F24)
-private val SECONDARY = Color(0xFFD5DAE0)
-private val HIGHLIGHT = Color(0xFFFFD43B)
-private val LOST = Color(0xFFFF3B30)
-private val UNDER = Color(0xFF5AB0FF)
-private val IN = Color(0xFF5BD46A)
-private val OVER = Color(0xFFFF6B4A)
-
-private val previewSteps = listOf(
-    OverlayStep(0, 480, WattRange(80, 95), 0xFF3B7DD8.toInt()),
-    OverlayStep(480, 600, WattRange(160, 175), 0xFFD9443A.toInt()),
-    OverlayStep(600, 720, WattRange(95, 110), 0xFF35B6D4.toInt()),
-    OverlayStep(720, 840, WattRange(160, 175), 0xFFD9443A.toInt()),
-    OverlayStep(840, 1140, WattRange(80, 95), 0xFF3B7DD8.toInt()),
+/** The Workout the previews and the screenshots draw. */
+internal val previewSteps = listOf(
+    previewStep(0, 480, WattRange(80, 95), ofSteadyWatts = 0.65),
+    previewStep(480, 600, WattRange(160, 175), ofSteadyWatts = 1.25),
+    previewStep(600, 720, WattRange(95, 110), ofSteadyWatts = 0.8),
+    previewStep(720, 840, WattRange(160, 175), ofSteadyWatts = 1.25),
+    previewStep(840, 1140, WattRange(80, 95), ofSteadyWatts = 0.65),
 )
+
+private fun previewStep(start: Int, end: Int, watts: WattRange, ofSteadyWatts: Double) =
+    OverlayStep(start, end, watts, intensityColor(ofSteadyWatts).toArgb())
 
 private val previewFrame = HubMessage.OverlayFrame(
     watts = 168, wattsFit = Fit.In, averageWatts = 131,

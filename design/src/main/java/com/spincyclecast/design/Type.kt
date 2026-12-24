@@ -9,12 +9,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /** Inter, bundled (SIL Open Font License, `design/INTER-LICENSE.txt`): one variable file drawn at each weight the apps use. */
-val Inter = FontFamily(
+val Inter = inter()
+
+/** [Inter] in its large-text cut (the top of its `opsz` axis), which sets letters tighter. */
+val InterDisplay = inter(FontVariation.opticalSizing(32.sp))
+
+private fun inter(vararg cut: FontVariation.Setting) = FontFamily(
     listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { weight ->
         Font(
             R.font.inter_variable,
             weight = weight,
-            variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
+            variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight), *cut),
         )
     },
 )

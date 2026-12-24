@@ -48,8 +48,12 @@ object Palette {
     /** ...fading to this along its bottom edge. */
     val GlassBorder = Color(0x14FFFFFF)
 
-    /** The Telemetry Overlay's card: [Base], see-through enough to show the video and opaque enough to read over it. */
-    val TvCardFill = Base.copy(alpha = 0.8f)
+    /**
+     * The Telemetry Overlay's card: [Base], see-through enough to show the video
+     * faintly and opaque enough that every overlay colour reads over it with
+     * nothing else between, whatever the video.
+     */
+    val TvCardFill = Base.copy(alpha = 0.86f)
 
     /** Below the target band. */
     val BandUnder = Color(0xFF5AB0FF)
@@ -58,7 +62,7 @@ object Palette {
     val BandIn = Color(0xFF5BD46A)
 
     /** Over the target band. */
-    val BandOver = Color(0xFFFF6B4A)
+    val BandOver = Color(0xFFFF8A6E)
 
     /** The last 10 seconds of a step. */
     val Highlight = Color(0xFFFFD43B)
@@ -66,10 +70,10 @@ object Palette {
     /** The heart-rate trace on the ride detail chart. */
     val HeartRate = Color(0xFF2FD0A5)
 
-    /** Signal Lost, and errors. */
+    /** Signal Lost, errors, and what removes or deletes something. */
     val Lost = Color(0xFFFF3B30)
 
-    /** Error and delete words: [Lost] lightened until small text reads on glass. */
+    /** Error and warning text, and the words on a delete action: [Lost] lightened until small text reads on glass. */
     val LostText = Color(0xFFFF8A80)
 
     /** A status chip for the bike, HR Strap or TV that is up... */

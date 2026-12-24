@@ -19,7 +19,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -30,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
 
@@ -75,15 +75,28 @@ fun Modifier.glass(shape: Shape, selected: Boolean = false): Modifier =
     background(Palette.GlassTint, shape)
         .background(Brush.verticalGradient(listOf(Palette.GlassSheenTop, Palette.GlassSheenBottom)), shape)
         .border(
-            if (selected) SELECTED_BORDER else 1.dp,
-            if (selected) SolidColor(Palette.Accent) else Brush.verticalGradient(listOf(Palette.GlassHighlight, Palette.GlassBorder)),
+            if (selected) SELECTED_BORDER else GLASS_BORDER_WIDTH,
+            if (selected) SolidColor(Palette.Accent) else GLASS_EDGE,
             shape,
         )
 
+/**
+ * The Telemetry Overlay's glass, in [CardShape] with the same border as
+ * [glass]: a [Palette.TvCardFill] the video shows faintly through, with no
+ * sheen to lighten it.
+ */
+fun Modifier.tvGlass(): Modifier =
+    background(Palette.TvCardFill, CardShape)
+        .border(GLASS_BORDER_WIDTH, GLASS_EDGE, CardShape)
+
+private val GLASS_BORDER_WIDTH = 1.dp
 private val SELECTED_BORDER = 2.dp
 
 /** Glass over an opaque [Palette.Base], for a dialog, where the screen behind must not show through its words. */
 fun Modifier.solidGlass(shape: Shape): Modifier = background(Palette.Base, shape).glass(shape)
+
+/** The light border on glass: it catches the light along the top edge and fades along the bottom. */
+private val GLASS_EDGE = Brush.verticalGradient(listOf(Palette.GlassHighlight, Palette.GlassBorder))
 
 /**
  * A faux-glass card: a translucent tinted fill, a thin light border and
@@ -143,43 +156,37 @@ fun GradientButton(
     )
 }
 
-private const val DISABLED_ALPHA = 0.38f
-
-/** Any action that isn't the primary one: a glass outline with accent-coloured words. */
+/**
+ * Any other action on a screen: a see-through glass button beside the
+ * [GradientButton]. A [selected] one, the choice in use, is filled with the accent.
+ */
 @Composable
-fun SecondaryButton(
+fun GlassButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    selected: Boolean = false,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val fill = if (selected) Palette.Accent else Palette.GlassSheenTop.compositeOver(Palette.GlassTint)
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.alpha(if (enabled) 1f else DISABLED_ALPHA),
         enabled = enabled,
         colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = Palette.AccentText,
-            disabledContentColor = Palette.AccentText.copy(alpha = DISABLED_ALPHA),
+            containerColor = fill,
+            contentColor = Palette.TextPrimary,
+            disabledContainerColor = fill,
+            disabledContentColor = Palette.TextPrimary,
         ),
-        border = BorderStroke(1.dp, if (enabled) Palette.GlassHighlight else Palette.GlassBorder),
+        border = BorderStroke(1.dp, GLASS_EDGE),
+        contentPadding = contentPadding,
         content = content,
     )
 }
 
-/** A text-only action, in the accent that small words read in. */
-@Composable
-fun LinkButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
-) {
-    TextButton(
-        onClick = onClick,
-        modifier = modifier,
-        colors = ButtonDefaults.textButtonColors(contentColor = Palette.AccentText),
-        content = content,
-    )
-}
+private const val DISABLED_ALPHA = 0.38f
 
 /**
  * A round glass icon button, at least 48 dp. [label] is what TalkBack reads

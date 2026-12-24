@@ -68,8 +68,8 @@ fun RideDetailScreen(
     val dateFormat = DateTimeFormatter.ofPattern("EEE d MMM", LocalLocale.current.platformLocale)
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PagePadding),
-            verticalArrangement = Arrangement.spacedBy(CardGap),
+            Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
+            verticalArrangement = Arrangement.spacedBy(CARD_GAP),
         ) {
             ScreenHeader(
                 detail.family?.let { workoutName(it, detail.shape) } ?: stringResource(R.string.free_ride),
@@ -77,7 +77,7 @@ fun RideDetailScreen(
                 onBack = onBack,
             )
             // Only an answered offer is kept on a ride's detail, so this is one line saying what was decided.
-            detail.steadyWattsOffer?.let { offer -> SectionCard { SteadyWattsOfferCard(offer, onAnswer = {}) } }
+            detail.steadyWattsOffer?.let { offer -> SteadyWattsOfferCard(offer, onAnswer = {}) }
             SectionCard {
                 RideChart(detail)
                 SignalLostNotes(detail)
@@ -250,9 +250,9 @@ private fun StatsGrid(detail: RideDetail) {
         }
         add(stringResource(R.string.videos) to detail.videos.toString())
     }
-    Column(verticalArrangement = Arrangement.spacedBy(CardGap)) {
+    Column(verticalArrangement = Arrangement.spacedBy(CARD_GAP)) {
         for (row in stats.chunked(2)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(CardGap)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
                 for ((label, value) in row) {
                     StatCard(label, value, Modifier.weight(1f))
                 }
@@ -265,7 +265,7 @@ private fun StatsGrid(detail: RideDetail) {
 @Composable
 private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
     GlassCard(modifier) {
-        Column(Modifier.fillMaxWidth().padding(CardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = Palette.TextSecondary)
             Text(value, style = MaterialTheme.typography.titleMedium)
         }

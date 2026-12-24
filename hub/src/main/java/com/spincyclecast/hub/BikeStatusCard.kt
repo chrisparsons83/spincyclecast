@@ -30,7 +30,7 @@ internal fun BikeStatus?.allowsStart(): Boolean = this?.readyToRide ?: true
 @Composable
 fun BikeSetupCard(onDone: () -> Unit, modifier: Modifier = Modifier) {
     GlassCard(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(CardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.bike_setup_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.bike_setup_auto_connect_hr), style = MaterialTheme.typography.bodyMedium, color = Palette.TextSecondary)
             GradientButton(onClick = onDone) { Text(stringResource(R.string.bike_setup_done)) }
@@ -49,7 +49,7 @@ fun BikeStatusCard(bike: BikeStatus?, onAllowBluetooth: () -> Unit, modifier: Mo
     if (bike.allowsStart()) return
     val problem = bike?.needsRider == true
     val content: @Composable ColumnScope.() -> Unit = {
-        Column(Modifier.padding(CardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (bike) {
                 BikeStatus.Searching ->
                     Text(stringResource(R.string.bike_searching), style = MaterialTheme.typography.bodyMedium)

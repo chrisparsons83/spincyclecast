@@ -12,9 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.spincyclecast.design.GlassButton
 import com.spincyclecast.design.GradientButton
 import com.spincyclecast.design.Palette
-import com.spincyclecast.design.SecondaryButton
 import com.spincyclecast.hub.ride.ResumableRide
 import com.spincyclecast.hub.storage.RideMode
 import java.time.ZoneId
@@ -50,7 +50,7 @@ fun ResumeDialog(
                 GradientButton(onClick = onResume, modifier = Modifier.fillMaxWidth().height(64.dp)) {
                     Text(stringResource(R.string.resume), style = MaterialTheme.typography.titleMedium)
                 }
-                SecondaryButton(onClick = onEndAndSave, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                GlassButton(onClick = onEndAndSave, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                     Text(stringResource(R.string.end_and_save), style = MaterialTheme.typography.titleMedium)
                 }
                 TextButton(onClick = onDiscard, modifier = Modifier.fillMaxWidth()) {

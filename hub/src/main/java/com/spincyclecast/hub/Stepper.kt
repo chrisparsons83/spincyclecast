@@ -10,7 +10,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.spincyclecast.design.SecondaryButton
+import com.spincyclecast.design.GlassButton
+import com.spincyclecast.design.withTabularFigures
 
 /** A value with large − and + buttons either side, each disabled at its limit. */
 @Composable
@@ -26,13 +27,13 @@ fun Stepper(
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        SecondaryButton(onClick = onDecrease, enabled = canDecrease) { Text(decreaseLabel) }
+        GlassButton(onClick = onDecrease, enabled = canDecrease) { Text(decreaseLabel) }
         Text(
             value,
-            Modifier.width(96.dp),
-            style = MaterialTheme.typography.titleMedium,
+            Modifier.width(80.dp),
+            style = MaterialTheme.typography.titleMedium.withTabularFigures(),
             textAlign = TextAlign.Center,
         )
-        SecondaryButton(onClick = onIncrease, enabled = canIncrease) { Text(increaseLabel) }
+        GlassButton(onClick = onIncrease, enabled = canIncrease) { Text(increaseLabel) }
     }
 }

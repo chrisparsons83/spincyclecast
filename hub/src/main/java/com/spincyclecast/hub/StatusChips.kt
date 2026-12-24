@@ -68,19 +68,21 @@ internal fun TvChip(status: TvStatus, playlist: PlaylistStatus? = null, permissi
     )
 }
 
-/** One word on how things stand: a glass pill with a dot, tint and border in its [state]'s colour. */
+/**
+ * One word on how things stand: a glass pill, with a dot, tint and border in
+ * its [state]'s colour. A chip with no [state] is only information.
+ */
 @Composable
-internal fun StatusChip(text: String, state: ChipState, fontWeight: FontWeight? = null) {
+internal fun StatusChip(text: String, state: ChipState? = null, fontWeight: FontWeight? = null) {
     Row(
         Modifier
             .glass(CardShape)
-            .background(state.tint, CardShape)
-            .border(1.dp, state.color, CardShape)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .then(if (state == null) Modifier else Modifier.background(state.tint, CardShape).border(1.dp, state.color, CardShape))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).background(state.color, CircleShape))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.TextPrimary, fontWeight = fontWeight)
+        if (state != null) Box(Modifier.size(8.dp).background(state.color, CircleShape))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Palette.TextPrimary, fontWeight = fontWeight)
     }
 }

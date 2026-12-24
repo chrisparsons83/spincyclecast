@@ -38,10 +38,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.spincyclecast.design.GradientButton
-import com.spincyclecast.design.LinkButton
 import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.history.Calories
 import com.spincyclecast.hub.history.Fitness
@@ -77,8 +75,8 @@ fun HistoryScreen(
     ScreenOrientation(Orientation.Portrait)
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PagePadding),
-            verticalArrangement = Arrangement.spacedBy(CardGap),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING),
+            verticalArrangement = Arrangement.spacedBy(CARD_GAP),
         ) {
             ScreenHeader(stringResource(R.string.history), onBack = onBack)
             StartPromptSection(history.weeklyPlan, onStartRide)
@@ -276,9 +274,7 @@ private fun RidesSection(rides: List<HistoryRide>, onOpenRide: (Long) -> Unit) {
             }
         }
         if (!showAll && rides.size > RECENT_RIDES) {
-            LinkButton(onClick = { showAll = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.show_all), textAlign = TextAlign.Center)
-            }
+            LinkButton(stringResource(R.string.show_all), onClick = { showAll = true }, modifier = Modifier.fillMaxWidth())
         }
     }
 }

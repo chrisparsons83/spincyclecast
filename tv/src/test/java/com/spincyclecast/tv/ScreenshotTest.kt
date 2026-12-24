@@ -19,7 +19,6 @@ import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.NextStep
 import com.spincyclecast.shared.OverlaySide
-import com.spincyclecast.shared.OverlayStep
 import com.spincyclecast.shared.WattRange
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -51,7 +50,7 @@ class ScreenshotTest {
     @Test
     fun `Telemetry Overlay as a bottom band`() = capture("overlay-band") {
         TelemetryCards(
-            TelemetryOverlay.Showing(OverlaySide.Bottom, steps, frame),
+            TelemetryOverlay.Showing(OverlaySide.Bottom, previewSteps, frame),
             Modifier.align(Alignment.BottomCenter).overlayWindowSize(OverlaySide.Bottom),
         )
     }
@@ -69,7 +68,7 @@ class ScreenshotTest {
     @Composable
     private fun BoxScope.Strip(frame: HubMessage.OverlayFrame) {
         TelemetryCards(
-            TelemetryOverlay.Showing(OverlaySide.Right, steps, frame),
+            TelemetryOverlay.Showing(OverlaySide.Right, previewSteps, frame),
             Modifier.align(Alignment.CenterEnd).overlayWindowSize(OverlaySide.Right),
         )
     }
@@ -83,14 +82,6 @@ class ScreenshotTest {
         }
         compose.onRoot().captureRoboImage("$name.png")
     }
-
-    private val steps = listOf(
-        OverlayStep(0, 480, WattRange(80, 95), 0xFF3B7DD8.toInt()),
-        OverlayStep(480, 600, WattRange(160, 175), 0xFFD9443A.toInt()),
-        OverlayStep(600, 720, WattRange(95, 110), 0xFF35B6D4.toInt()),
-        OverlayStep(720, 840, WattRange(160, 175), 0xFFD9443A.toInt()),
-        OverlayStep(840, 1140, WattRange(80, 95), 0xFF3B7DD8.toInt()),
-    )
 
     private val frame = HubMessage.OverlayFrame(
         watts = 168, wattsFit = Fit.In, averageWatts = 131,
