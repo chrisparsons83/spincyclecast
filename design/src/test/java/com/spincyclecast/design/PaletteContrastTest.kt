@@ -29,6 +29,7 @@ class PaletteContrastTest {
             assertContrast("text primary", Palette.TextPrimary, background, TEXT)
             assertContrast("text secondary", Palette.TextSecondary, background, TEXT)
             assertContrast("accent text", Palette.AccentText, background, TEXT)
+            assertContrast("lost text", Palette.LostText, background, TEXT)
         }
     }
 

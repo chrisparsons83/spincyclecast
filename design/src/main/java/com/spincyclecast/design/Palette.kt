@@ -70,8 +70,11 @@ object Palette {
     /** The heart-rate trace on the ride detail chart. */
     val HeartRate = Color(0xFF2FD0A5)
 
-    /** Signal Lost, and errors. */
+    /** Signal Lost, errors, and what removes or deletes something. */
     val Lost = Color(0xFFFF3B30)
+
+    /** Error and warning text, and the words on a delete action: [Lost] lightened until small text reads on glass. */
+    val LostText = Color(0xFFFF8A80)
 
     val Endurance = Color(0xFF4DA3FF)
     val Intervals = Color(0xFFFF5A4E)

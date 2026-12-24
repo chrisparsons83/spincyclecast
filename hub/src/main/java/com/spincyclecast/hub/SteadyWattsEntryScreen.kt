@@ -4,11 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -23,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 
 /** First use (portrait): Workouts scale from Steady Watts, so the rider enters it before anything else. */
 @Composable
@@ -32,17 +29,13 @@ fun SteadyWattsEntryScreen(onSave: (Int) -> Unit, modifier: Modifier = Modifier)
     var text by rememberSaveable { mutableStateOf("") }
     val watts = parseSteadyWatts(text)
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
-        Column(Modifier.windowInsetsPadding(ScreenBodyInsets).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.windowInsetsPadding(ScreenBodyInsets).padding(PAGE_PADDING), verticalArrangement = Arrangement.spacedBy(CARD_GAP)) {
             ScreenHeader(stringResource(R.string.steady_watts_question))
-            Text(stringResource(R.string.steady_watts_explanation), style = MaterialTheme.typography.bodyLarge)
-            SteadyWattsField(text, onChange = { text = it })
-            Button(
-                onClick = { watts?.let(onSave) },
-                enabled = watts != null,
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-            ) {
-                Text(stringResource(R.string.save), style = MaterialTheme.typography.titleLarge)
+            SectionCard {
+                Text(stringResource(R.string.steady_watts_explanation), style = MaterialTheme.typography.bodyMedium)
+                SteadyWattsField(text, onChange = { text = it })
             }
+            PrimaryButton(stringResource(R.string.save), onClick = { watts?.let(onSave) }, enabled = watts != null)
         }
     }
 }
@@ -60,6 +53,7 @@ fun SteadyWattsField(text: String, onChange: (String) -> Unit, modifier: Modifie
         },
         isError = text.isNotEmpty() && parseSteadyWatts(text) == null,
         singleLine = true,
+        colors = glassTextFieldColors(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier.fillMaxWidth(),
     )
