@@ -4,5 +4,5 @@
     <size
         android:width="320dp"
         android:height="180dp" />
-    <solid android:color="#FF1B5E20" />
+    <solid android:color="@color/design_base" />
 </shape>
