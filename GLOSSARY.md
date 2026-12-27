@@ -87,8 +87,12 @@ A ride with no targets: telemetry is recorded and shown, and it counts toward th
 _Avoid_: just ride, open ride, manual mode
 
 **Workout**:
-A generated ride made of timed steps, each with an intensity target the rider tries to hold.
+A generated ride made of timed steps, each with an intensity target the rider tries to hold; it ends itself at its Planned Length.
 _Avoid_: program, session, class
+
+**Planned Length**:
+How long a Workout is set to last, chosen before it starts and counted in time ridden, so Pauses don't use it up; the Workout ends itself when it is reached. A Free Ride has none.
+_Avoid_: time limit, duration, target time
 
 **Workout Family**:
 The kind of Workout: Endurance, Intervals, Hills or Variance.

@@ -15,6 +15,7 @@ import com.spincyclecast.hub.ride.RideAlerter
 import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.ride.RideSummary
+import com.spincyclecast.hub.ride.reachedPlannedLength
 import com.spincyclecast.hub.ride.resumableRide
 import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.storage.Ride
@@ -95,9 +96,11 @@ private const val KNOB_HINT_SAMPLE_LIMIT = 10_000
 /**
  * Runs one ride at a time for the whole app, so the ride outlives the screens.
  * The ride service starts the ride and keeps it recording; ending it saves the
- * summary in [scope], so leaving the app mid-save loses nothing. A ride left
+ * summary in [scope], so leaving the app mid-save loses nothing. A Workout ends
+ * itself the same way once its Planned Length has been ridden. A ride left
  * Incomplete when the app launches was cut short by the app dying, so it is
- * kept and offered back rather than thrown away.
+ * kept and offered back rather than thrown away; one already ridden to its
+ * Planned Length is saved and its summary shown.
  */
 class RideHub(
     private val newTelemetrySource: () -> TelemetrySource,
@@ -166,6 +169,7 @@ class RideHub(
             }
         }
         _state.value = RideHubState.Riding(ride, writePlaylist(ride.rideId, queue))
+        endAtPlannedLength(ride)
     }
 
     /**
@@ -212,6 +216,7 @@ class RideHub(
         // The TV is likely still playing the playlist written when the ride began.
         val playlist = rides.ride(rideId)?.playlistId?.let { MutableStateFlow(RidePlaylist.Ready(it)) } ?: NO_PLAYLIST
         _state.value = RideHubState.Riding(resumed, playlist)
+        endAtPlannedLength(resumed)
     }
 
     /** Where each Workout Family's shape rotation stands, from the Workouts saved in history. */
@@ -273,12 +278,31 @@ class RideHub(
     }
 
     /**
+     * Ends [ride] as [endRide] does once its Planned Length has been ridden,
+     * and alerts the rider. It waits in [scope], not the ride's recording
+     * scope, which the ride service cancels as soon as the ride has ended.
+     */
+    private fun endAtPlannedLength(ride: RideInProgress) {
+        scope.launch {
+            if (!ride.awaitPlannedLength()) return@launch
+            changing.withLock {
+                // The rider may have pressed End ride at the same moment.
+                if ((_state.value as? RideHubState.Riding)?.ride !== ride) return@withLock
+                val summary = ride.end()
+                // Alerted before the state moves on, while the ride service is still in the foreground.
+                runCatching { alerter.plannedLengthReached() }
+                _state.value = endedState(ride.rideId, summary)
+            }
+        }
+    }
+
+    /**
      * Finalises an interrupted ride with its summary, as the ride's End & save
      * choice. The rider chose to keep it, so it is not offered for discard.
      */
     fun endIncompleteRide(rideId: Long) = locked {
         val ride = incompleteRide(rideId) ?: return@locked
-        _state.value = endedState(rideId, RideInProgress.endInterrupted(ride, rides)).copy(offersDiscard = false)
+        saveInterruptedRide(ride)
     }
 
     /** Deletes a ride along with its Samples, pauses and YouTube playlist, returning to the start if it was the ride shown. */
@@ -311,15 +335,25 @@ class RideHub(
     }
 
     /**
-     * Offers an unfinished ride back, if there is one and nothing is under way;
-     * true when the rider now has a choice to make.
+     * Offers an unfinished ride back, if there is one and nothing is under way,
+     * or saves it and shows its summary if it was ridden to its Planned Length;
+     * true when either is now on screen.
      */
     private suspend fun offerInterruptedRide(): Boolean {
         if (_state.value != RideHubState.Start) return false
         val ride = rides.ridesWithStatus(RideStatus.Incomplete).firstOrNull() ?: return false
-        val offer = resumableRide(ride, rides.sampleCount(ride.id), rides.pauses(ride.id))
-        _state.value = RideHubState.ResumeOffer(offer)
+        val secondsRidden = rides.sampleCount(ride.id)
+        if (reachedPlannedLength(secondsRidden, ride.plannedLengthSeconds)) {
+            saveInterruptedRide(ride)
+        } else {
+            _state.value = RideHubState.ResumeOffer(resumableRide(ride, secondsRidden, rides.pauses(ride.id)))
+        }
         return true
+    }
+
+    /** Saves a ride the app died during where it stopped, and shows its summary, not offering it for discard. */
+    private suspend fun saveInterruptedRide(ride: Ride) {
+        _state.value = endedState(ride.id, RideInProgress.endInterrupted(ride, rides)).copy(offersDiscard = false)
     }
 
     /**

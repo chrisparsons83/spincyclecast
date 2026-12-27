@@ -21,6 +21,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+/** Whether [secondsRidden] has reached the Planned Length; never for a Free Ride, which has none. */
+fun reachedPlannedLength(secondsRidden: Int, plannedLengthSeconds: Int?): Boolean =
+    plannedLengthSeconds != null && secondsRidden >= plannedLengthSeconds
+
 /**
  * Turns a Telemetry Source's readings into one Sample per second of riding.
  *
@@ -36,6 +40,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * The ride clock can also be paused by the rider: while paused the clock stops
  * and no Samples are written, and resuming picks up where it stopped.
+ *
+ * A ride with a Planned Length stops recording once that much has been ridden.
  */
 class RideRecorder(
     private val source: TelemetrySource,
@@ -43,6 +49,8 @@ class RideRecorder(
     private val alerter: RideAlerter = NoRideAlerter,
     /** The offset of the first Sample: the seconds a resumed ride already recorded. */
     private val startingSecond: Int = 0,
+    /** How many seconds to record in all; null to record until cancelled, as a Free Ride does. */
+    private val plannedLengthSeconds: Int? = null,
 ) {
 
     private val _secondsRidden = MutableStateFlow(startingSecond)
@@ -98,9 +106,10 @@ class RideRecorder(
 
     /**
      * Plays the Telemetry Source and hands each second's Sample to [write], until
-     * cancelled. [onAutoPause] and [onAutoResume] store the bike auto-pause as a
-     * normal Pause, before the clock stops and after it restarts; [onAutoPause]
-     * returns false when the rider's own pause got there first.
+     * cancelled or the Planned Length has been ridden. [onAutoPause] and
+     * [onAutoResume] store the bike auto-pause as a normal Pause, before the
+     * clock stops and after it restarts; [onAutoPause] returns false when the
+     * rider's own pause got there first.
      */
     suspend fun record(
         rideId: Long,
@@ -109,28 +118,30 @@ class RideRecorder(
         write: suspend (Sample) -> Unit,
     ): Unit = coroutineScope {
         val startedAt = clock.now()
-        launch { source.events.collect(::onEvent) }
-        launch { monitorSignals(onAutoPause, onAutoResume) }
+        val listening = launch { source.events.collect(::onEvent) }
+        val monitoring = launch { monitorSignals(onAutoPause, onAutoResume) }
         var second = startingSecond
-        while (true) {
+        while (!reachedPlannedLength(second, plannedLengthSeconds)) {
             awaitSecond(startedAt, second - startingSecond + 1)
             write(sample(rideId, second, clock.now()))
             second++
             _secondsRidden.value = second
         }
+        listening.cancel()
+        monitoring.cancel()
     }
 
-    /** Waits until [second] seconds have been ridden, ignoring time spent paused. */
+    /**
+     * Waits until [second] seconds have been ridden, ignoring time spent paused.
+     * A second ridden in full before the clock stopped counts, so a pause at the
+     * Planned Length can't hold the ride open.
+     */
     private suspend fun awaitSecond(startedAt: Duration, second: Int) {
         while (true) {
-            if (_paused.value) {
-                _paused.first { !it }
-                continue
-            }
-            val ridden = clock.now() - startedAt - pausedTotal
+            val ridden = (pausedAt ?: clock.now()) - startedAt - pausedTotal
             val target = second.seconds
             if (ridden >= target) return
-            delay(target - ridden)
+            if (_paused.value) _paused.first { !it } else delay(target - ridden)
         }
     }
 
