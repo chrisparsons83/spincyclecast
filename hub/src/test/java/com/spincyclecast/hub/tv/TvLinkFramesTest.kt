@@ -18,23 +18,29 @@ import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.telemetry.simulatedRide
 import com.spincyclecast.shared.HubMessage
+import com.spincyclecast.shared.OverlaySide
+import com.spincyclecast.shared.OverlayStatus
+import com.spincyclecast.shared.PlaylistStatus
 import com.spincyclecast.shared.TvMessage
-import kotlinx.coroutines.CompletableDeferred
+import com.spincyclecast.shared.link.LinkClient
+import com.spincyclecast.shared.link.LinkServer
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,12 +50,15 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
- * When [TvLink] sends Overlay Frames, driven by the test clock and a fake link
- * so delays and stalls happen in virtual time.
+ * When [TvLink] sends Overlay Frames, over the real link to the TV Companion's
+ * end of it. The ride and the Ride Hub's end run on the test clock, so delays
+ * and stalls happen in virtual time; [advance] waits at each step for the
+ * frames just sent to cross the real socket.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, InternalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class TvLinkFramesTest {
 
@@ -59,25 +68,45 @@ class TvLinkFramesTest {
         .setQueryCoroutineContext(dispatcher)
         .build()
 
+    /** What the TV Companion has received. */
+    private val received = CopyOnWriteArrayList<HubMessage>()
+    private val server: LinkServer = LinkServer(
+        onMessage = { message ->
+            received += message
+            // Its status coming back shows the Ride Hub has its frame sending under way.
+            if (message is HubMessage.StateSync) {
+                server.send(TvMessage.Status(PlaylistStatus.None, OverlayStatus(true, OverlaySide.Right, visible = true)))
+            }
+        },
+    )
+    private val client = LinkClient()
+
+    private data class Sent(val at: Duration, val frame: HubMessage.OverlayFrame)
+
+    /** Each Overlay Frame the Ride Hub built, with when it built it. */
+    private val sent = mutableListOf<Sent>()
+
+    /** Runs between building a frame and sending it, to make that take time. */
+    private var beforeSend: suspend (HubMessage.OverlayFrame) -> Unit = {}
+    private var handedToSocket = 0
+    private var writing = 0
+
     @AfterTest
-    fun closeDatabase() = database.close()
+    fun close() {
+        client.close()
+        server.stop()
+        database.close()
+    }
 
     @Test
     fun `a slow frame send still reaches the TV on every second in order with none skipped`() = runTest(dispatcher) {
-        val connection = connection()
-        connection.onSend = { message ->
-            if (message is HubMessage.OverlayFrame) delay(600.milliseconds)
-        }
-        val ride = startRide(
-            simulatedRide { segment(10.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30) },
-            connection,
-        )
-        runCurrent()
+        beforeSend = { delay(600.milliseconds) }
+        val ride = startRide(simulatedRide { segment(10.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30) })
         advance(5.6.seconds)
 
         assertEquals(
             listOf(1, 2, 3, 4, 5),
-            connection.overlayFrames().map { it.elapsedSeconds },
+            overlayFrames().map { it.elapsedSeconds },
             "each second once, in order, though each frame takes over half a second to build and send",
         )
         endRide(ride)
@@ -85,18 +114,15 @@ class TvLinkFramesTest {
 
     @Test
     fun `the frame for a second carries that second's Sample in its average watts and kcal`() = runTest(dispatcher) {
-        val connection = connection()
         val ride = startRide(
             simulatedRide {
                 segment(10.seconds, watts = 100, cadenceRpm = 80.0, resistance = 20)
                 segment(5.seconds, watts = 600, cadenceRpm = 80.0, resistance = 20)
             },
-            connection,
         )
-        runCurrent()
         advance(11.seconds)
 
-        val frame = connection.overlayFrames().last { it.elapsedSeconds == 11 }
+        val frame = overlayFrames().last { it.elapsedSeconds == 11 }
         // Ten seconds at 100 W and this second's 600 W: 1600 W·s is 145 W average and 1.6 kJ, about 2 kcal.
         assertEquals(145, frame.averageWatts)
         assertEquals(2, frame.kcal)
@@ -105,44 +131,34 @@ class TvLinkFramesTest {
 
     @Test
     fun `pausing and resuming each send a frame at once, without waiting for the next second`() = runTest(dispatcher) {
-        val connection = connection()
-        val ride = startRide(
-            simulatedRide { segment(10.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30) },
-            connection,
-        )
-        runCurrent()
+        val ride = startRide(simulatedRide { segment(10.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30) })
         advance(1.2.seconds)
 
         ride.rideHub.pause()
-        runCurrent()
+        settle()
         val pausedAt = testScheduler.currentTime.milliseconds
-        val paused = connection.overlayFramesWithTime().last()
-        assertEquals(pausedAt, paused.first)
-        assertTrue(paused.second.paused, "the frame sent at the pause says paused")
+        assertEquals(pausedAt, sent.last().at)
+        assertTrue(overlayFrames().last().paused, "the frame sent at the pause says paused")
 
         advance(300.milliseconds)
         ride.rideHub.resume()
-        runCurrent()
+        settle()
         val resumedAt = testScheduler.currentTime.milliseconds
-        val resumed = connection.overlayFramesWithTime().last()
-        assertEquals(resumedAt, resumed.first)
-        assertFalse(resumed.second.paused, "the frame sent at the resume says running")
+        assertEquals(resumedAt, sent.last().at)
+        assertFalse(overlayFrames().last().paused, "the frame sent at the resume says running")
         endRide(ride)
     }
 
     @Test
     fun `a bike Signal Lost, each countdown step, the auto-pause and the bike coming back each send a frame at once`() =
         runTest(dispatcher) {
-            val connection = connection()
             val ride = startRide(
                 simulatedRide {
                     segment(2.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
                     segment(30.seconds, watts = null, cadenceRpm = 0.0, resistance = 0, heartRateBpm = 121)
                     segment(10.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
                 },
-                connection,
             )
-            runCurrent()
             val recorder = ride.ride.recorder
 
             while (!recorder.signal.value.bikeLost) advance(100.milliseconds)
@@ -150,8 +166,8 @@ class TvLinkFramesTest {
             val firstCountdown = recorder.signal.value.bikeAutoPauseInSeconds
             assertTrue(firstCountdown != null, "the countdown starts with the Signal Lost")
             assertTrue(
-                connection.frameAt(lostAt) { it.bikeLost && it.banner == context.getString(R.string.signal_lost_bike_pausing, firstCountdown) },
-                "the Signal Lost sent a frame at once: ${connection.sent}",
+                frameAt(lostAt) { it.bikeLost && it.banner == context.getString(R.string.signal_lost_bike_pausing, firstCountdown) },
+                "the Signal Lost sent a frame at once: $sent",
             )
 
             val countdowns = mutableListOf<Int>()
@@ -163,10 +179,8 @@ class TvLinkFramesTest {
                 if (countdown != null && countdown != previous) {
                     val now = testScheduler.currentTime.milliseconds
                     assertTrue(
-                        connection.frameAt(now) {
-                            it.banner == context.getString(R.string.signal_lost_bike_pausing, countdown)
-                        },
-                        "countdown $countdown sent a frame at once at $now: ${connection.sent}",
+                        frameAt(now) { it.banner == context.getString(R.string.signal_lost_bike_pausing, countdown) },
+                        "countdown $countdown sent a frame at once at $now: $sent",
                     )
                     countdowns += countdown
                     previous = countdown
@@ -175,127 +189,129 @@ class TvLinkFramesTest {
             assertEquals((9 downTo 1).toList(), countdowns, "every step of the countdown sent a frame")
             val pausedAt = testScheduler.currentTime.milliseconds
             assertTrue(
-                connection.frameAt(pausedAt) { it.paused && it.banner == context.getString(R.string.signal_lost_bike_paused) },
-                "the auto-pause sent a frame at once: ${connection.sent}",
+                frameAt(pausedAt) { it.paused && it.banner == context.getString(R.string.signal_lost_bike_paused) },
+                "the auto-pause sent a frame at once: $sent",
             )
 
             while (recorder.signal.value.bikeLost || recorder.paused.value) advance(100.milliseconds)
             val backAt = testScheduler.currentTime.milliseconds
             assertTrue(
-                connection.frameAt(backAt) {
-                    !it.bikeLost && !it.paused && it.banner == context.getString(R.string.bike_back)
-                },
-                "the bike coming back sent a frame at once: ${connection.sent}",
+                frameAt(backAt) { !it.bikeLost && !it.paused && it.banner == context.getString(R.string.bike_back) },
+                "the bike coming back sent a frame at once: $sent",
+            )
+
+            // No frame is read half-way through a change.
+            val frames = overlayFrames()
+            assertEquals(
+                emptyList(),
+                frames.filter { it.bikeLost && (it.watts != null || it.knob != null || it.cadenceRpm != null) },
+                "a lost bike's numbers are gone from the first frame that says so",
+            )
+            val pausingBanners = (1..10).map { context.getString(R.string.signal_lost_bike_pausing, it) }
+            assertEquals(emptyList(), frames.filter { it.paused && it.banner in pausingBanners }, "paused yet still counting down")
+            assertEquals(
+                emptyList(),
+                frames.filter { !it.paused && it.banner == context.getString(R.string.signal_lost_bike_paused) },
+                "riding yet still saying paused",
             )
             endRide(ride)
         }
 
     @Test
     fun `an HR Strap Signal Lost and its coming back each send a frame at once`() = runTest(dispatcher) {
-        val connection = connection()
         val ride = startRide(
             simulatedRide {
                 segment(2.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
                 segment(6.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30)
                 segment(5.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
             },
-            connection,
         )
-        runCurrent()
         val recorder = ride.ride.recorder
 
         while (!recorder.signal.value.hrStrapLost) advance(100.milliseconds)
         val lostAt = testScheduler.currentTime.milliseconds
         assertTrue(
-            connection.frameAt(lostAt) {
+            frameAt(lostAt) {
                 it.heartRateLost && !it.bikeLost && it.banner == context.getString(R.string.signal_lost_hr)
             },
-            "the HR Strap Signal Lost sent a frame at once: ${connection.sent}",
+            "the HR Strap Signal Lost sent a frame at once: $sent",
         )
 
         while (recorder.signal.value.hrStrapLost) advance(100.milliseconds)
         val backAt = testScheduler.currentTime.milliseconds
         assertTrue(
-            connection.frameAt(backAt) {
+            frameAt(backAt) {
                 !it.heartRateLost && it.heartRateBpm == 120 && it.banner == context.getString(R.string.hr_strap_back)
             },
-            "the HR Strap coming back sent a frame at once: ${connection.sent}",
+            "the HR Strap coming back sent a frame at once: $sent",
         )
 
         while (recorder.signal.value.hrStrapBack) advance(100.milliseconds)
         val backClearedAt = testScheduler.currentTime.milliseconds
         assertTrue(
-            connection.frameAt(backClearedAt) { !it.heartRateLost && it.banner == null },
-            "the back message clearing sent a frame at once: ${connection.sent}",
+            frameAt(backClearedAt) { !it.heartRateLost && it.banner == null },
+            "the back message clearing sent a frame at once: $sent",
+        )
+        assertEquals(
+            emptyList(),
+            overlayFrames().filter { it.heartRateLost && it.heartRateBpm != null },
+            "a lost strap's HR is gone from the first frame that says so",
         )
         endRide(ride)
     }
 
     @Test
     fun `a new reading between ticks sends no frame by itself`() = runTest(dispatcher) {
-        val connection = connection()
         val ride = startRide(
             simulatedRide {
                 segment(500.milliseconds, watts = 100, cadenceRpm = 80.0, resistance = 20)
                 segment(5.seconds, watts = 250, cadenceRpm = 90.0, resistance = 30)
             },
-            connection,
         )
-        runCurrent()
         advance(400.milliseconds)
-        val framesBefore = connection.overlayFrames().size
+        val framesBefore = overlayFrames().size
 
         // The bike's new 250 W reading lands at 500 ms, between ride clock ticks.
         advance(200.milliseconds)
-        assertEquals(framesBefore, connection.overlayFrames().size, "no frame from the reading itself")
+        assertEquals(framesBefore, overlayFrames().size, "no frame from the reading itself")
 
         advance(400.milliseconds)
-        assertEquals(framesBefore + 1, connection.overlayFrames().size, "the next frame is the ride clock's tick")
-        assertEquals(250, connection.overlayFrames().last().watts)
+        assertEquals(framesBefore + 1, overlayFrames().size, "the next frame is the ride clock's tick")
+        assertEquals(250, overlayFrames().last().watts)
         endRide(ride)
     }
 
     @Test
     fun `a ride paused for longer than 3 s keeps sending frames about once a second`() = runTest(dispatcher) {
-        val connection = connection()
-        val ride = startRide(
-            simulatedRide { segment(10.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30) },
-            connection,
-        )
-        runCurrent()
+        val ride = startRide(simulatedRide { segment(10.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30) })
         advance(500.milliseconds)
 
         ride.rideHub.pause()
-        runCurrent()
+        settle()
         val pausedAt = testScheduler.currentTime.milliseconds
         advance(4.seconds)
 
-        val pausedFrames = connection.overlayFramesWithTime().filter { it.first >= pausedAt }
-        assertEquals(listOf(0, 1, 2, 3, 4).map { pausedAt + it.seconds }, pausedFrames.map { it.first })
-        assertTrue(pausedFrames.all { it.second.paused && it.second.elapsedSeconds == 0 })
+        val pausedFrames = sent.filter { it.at >= pausedAt }
+        assertEquals(listOf(0, 1, 2, 3, 4).map { pausedAt + it.seconds }, pausedFrames.map { it.at })
+        assertTrue(pausedFrames.all { it.frame.paused && it.frame.elapsedSeconds == 0 })
         endRide(ride)
     }
 
     @Test
     fun `after a send stalls for several seconds the next frame is the newest with no backlog`() = runTest(dispatcher) {
-        val connection = connection()
         var stalled = false
-        connection.onSend = { message ->
-            if (message is HubMessage.OverlayFrame && message.elapsedSeconds == 2 && !stalled) {
+        beforeSend = { frame ->
+            if (frame.elapsedSeconds == 2 && !stalled) {
                 stalled = true
                 delay(3.5.seconds)
             }
         }
-        val ride = startRide(
-            simulatedRide { segment(10.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30) },
-            connection,
-        )
-        runCurrent()
+        val ride = startRide(simulatedRide { segment(10.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30) })
         advance(5.5.seconds)
 
         assertEquals(
             listOf(1, 2, 5),
-            connection.overlayFrames().map { it.elapsedSeconds },
+            overlayFrames().map { it.elapsedSeconds },
             "seconds 3 and 4 were missed while the link stalled, and the next frame was the newest, not a backlog",
         )
         endRide(ride)
@@ -303,7 +319,8 @@ class TvLinkFramesTest {
 
     private class Fixture(val rideHub: RideHub, val ride: RideInProgress)
 
-    private suspend fun TestScope.startRide(script: SimulatedRide, connection: FakeTvConnection): Fixture {
+    /** Starts a Free Ride of [script] and waits until the TV Companion has it. */
+    private suspend fun TestScope.startRide(script: SimulatedRide): Fixture {
         val clock = TestClock(testScheduler)
         val rideHub = RideHub(
             { SimulatedTelemetrySource(script, clock) },
@@ -312,64 +329,79 @@ class TvLinkFramesTest {
             database.rides(),
             backgroundScope,
         )
+        val port = server.start()
         val link = TvLink(
-            TvFinder { flowOf(TvAddress("127.0.0.1", 1)) },
+            TvFinder { flowOf(TvAddress("127.0.0.1", port)) },
             MemoryRiderSettings(),
             stepName = { context.getString(stepNameRes(it)) },
             signalBanner = { signalBannerText(it, context.resources) },
-            connector = TvLinkConnector { _, _ -> TvLinkHandshake.Connected(connection) },
+            client = client,
+            sendFrame = { session, frame ->
+                sent += Sent(testScheduler.currentTime.milliseconds, frame)
+                beforeSend(frame)
+                handedToSocket++
+                writing++
+                session.send(frame)
+                writing--
+            },
         )
-        backgroundScope.launch { link.follow(rideHub.state) }
+        backgroundScope.launch(ImmediateDispatcher(dispatcher)) { link.follow(rideHub.state) }
         rideHub.startRide(RidePlan.FreeRide, backgroundScope)
         val ride = assertIs<RideHubState.Riding>(rideHub.state.value).ride
+        await("the ride to reach the TV Companion") { link.playlistStatus.value != null }
         return Fixture(rideHub, ride)
     }
 
-    private fun TestScope.connection(): FakeTvConnection =
-        FakeTvConnection { testScheduler.currentTime.milliseconds }
+    private fun overlayFrames(): List<HubMessage.OverlayFrame> = received.filterIsInstance<HubMessage.OverlayFrame>()
 
+    /** Whether a frame matching [predicate] was built [at] that time and has reached the TV Companion. */
+    private fun frameAt(at: Duration, predicate: (HubMessage.OverlayFrame) -> Boolean): Boolean =
+        sent.any { it.at == at && predicate(it.frame) && it.frame in received }
+
+    /** Moves the test clock on by [time], never past a ride clock tick without the frames before it being sent. */
     private fun TestScope.advance(time: Duration) {
-        advanceTimeBy(time)
-        runCurrent()
+        var left = time
+        while (left > Duration.ZERO) {
+            val step = minOf(left, 100.milliseconds)
+            advanceTimeBy(step)
+            settle()
+            left -= step
+        }
+    }
+
+    /** Runs what is due now, and waits in real time for the frames sent to cross the link. */
+    private fun TestScope.settle() =
+        await("the frames to cross the link") { writing == 0 && overlayFrames().size == handedToSocket }
+
+    /** Waits in real time, leaving the test clock where it is. */
+    private fun TestScope.await(what: String, condition: () -> Boolean) {
+        val deadline = TimeSource.Monotonic.markNow() + WAIT
+        while (true) {
+            runCurrent()
+            if (condition()) return
+            assertTrue(deadline.hasNotPassedNow(), "Timed out waiting for $what; the TV Companion received: $received")
+            Thread.sleep(1)
+        }
     }
 
     private fun TestScope.endRide(ride: Fixture) {
         ride.rideHub.endRide()
-        runCurrent()
+        await("the ride end to reach the TV Companion") { HubMessage.RideEnded in received }
     }
 
-    private class FakeTvConnection(private val now: () -> Duration) : TvLinkConnection {
-        data class Sent(val at: Duration, val message: HubMessage)
+    /**
+     * Resumes coroutines inline on the test's thread, as the app's
+     * `Dispatchers.Main.immediate` does on the main one, so a frame can be
+     * read as early as it could be in the app.
+     */
+    @OptIn(InternalCoroutinesApi::class)
+    private class ImmediateDispatcher(private val queued: TestDispatcher) :
+        CoroutineDispatcher(),
+        Delay by (queued as Delay) {
+        private val thread = Thread.currentThread()
 
-        val sent = mutableListOf<Sent>()
-        var onSend: suspend (HubMessage) -> Unit = {}
-        private val _status = MutableStateFlow<TvMessage.Status?>(null)
-        override val status: StateFlow<TvMessage.Status?> = _status
-        private val _nowPlaying = MutableSharedFlow<TvMessage.NowPlaying>(replay = 1, extraBufferCapacity = 8)
-        override val nowPlaying: SharedFlow<TvMessage.NowPlaying> = _nowPlaying
-        private val closed = CompletableDeferred<Unit>()
+        override fun isDispatchNeeded(context: CoroutineContext) = Thread.currentThread() !== thread
 
-        override suspend fun send(message: HubMessage) {
-            onSend(message)
-            sent += Sent(now(), message)
-            if (message == HubMessage.RideEnded) closed.complete(Unit)
-        }
-
-        override suspend fun awaitClosed() = closed.await()
-
-        override suspend fun close() {
-            closed.complete(Unit)
-        }
-
-        fun overlayFrames(): List<HubMessage.OverlayFrame> =
-            sent.mapNotNull { it.message as? HubMessage.OverlayFrame }
-
-        fun overlayFramesWithTime(): List<Pair<Duration, HubMessage.OverlayFrame>> =
-            sent.mapNotNull { sent ->
-                (sent.message as? HubMessage.OverlayFrame)?.let { sent.at to it }
-            }
-
-        fun frameAt(at: Duration, predicate: (HubMessage.OverlayFrame) -> Boolean): Boolean =
-            sent.any { it.at == at && (it.message as? HubMessage.OverlayFrame)?.let(predicate) == true }
+        override fun dispatch(context: CoroutineContext, block: Runnable) = queued.dispatch(context, block)
     }
 }

@@ -11,7 +11,9 @@ import com.spincyclecast.shared.OverlaySide
 import com.spincyclecast.shared.OverlayStatus
 import com.spincyclecast.shared.PlaylistStatus
 import com.spincyclecast.shared.TvMessage
+import com.spincyclecast.shared.link.Handshake
 import com.spincyclecast.shared.link.LinkClient
+import com.spincyclecast.shared.link.LinkSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import kotlin.math.pow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -77,8 +80,9 @@ fun interface TvFinder {
  * Frame on every second of the ride clock, while paused once a second, and at
  * once when the ride pauses or resumes or a Signal Lost changes; Skip video,
  * the video's pause and resume with the ride's, and the ride end; it hears
- * back what YouTube is playing. A slow link sends the newest frame next and
- * drops any backlog. When the link drops it retries with
+ * back what YouTube is playing. A stalled link holds the sender back, so the
+ * frame sent next is the newest; only what the network had already taken
+ * still arrives late. When the link drops it retries with
  * backoff for the rest of the ride and syncs again. The ride never waits for
  * it: with no TV Companion found the ride runs on the Ride Screen alone.
  * Before a ride, wizard step 4 runs a pre-ride [check] that drives the same
@@ -87,23 +91,16 @@ fun interface TvFinder {
  * Each ride starts with the overlay showing on the side last docked to, kept
  * in [settings]; steps are named with [stepName].
  */
-class TvLink internal constructor(
+class TvLink(
     private val finder: TvFinder,
     private val settings: RiderSettings,
     private val stepName: (StepKind) -> String,
     private val signalBanner: (SignalState) -> String?,
-    private val connector: TvLinkConnector,
+    private val client: LinkClient = LinkClient(),
     private val retryDelay: (attempt: Int) -> Duration = ::exponentialBackoff,
+    /** How an Overlay Frame goes out; a test slows or stalls the send here. */
+    private val sendFrame: suspend (LinkSession, HubMessage.OverlayFrame) -> Unit = { session, frame -> session.send(frame) },
 ) {
-    constructor(
-        finder: TvFinder,
-        settings: RiderSettings,
-        stepName: (StepKind) -> String,
-        signalBanner: (SignalState) -> String?,
-        client: LinkClient = LinkClient(),
-        retryDelay: (attempt: Int) -> Duration = ::exponentialBackoff,
-    ) : this(finder, settings, stepName, signalBanner, linkClientConnector(client), retryDelay)
-
     private val _status = MutableStateFlow(TvStatus.NotFound)
     val status: StateFlow<TvStatus> = _status.asStateFlow()
 
@@ -164,7 +161,7 @@ class TvLink internal constructor(
     }
 
     /** Holds the check's hello-only [session] open until it drops, hearing what the TV says it shows. */
-    private suspend fun holdWhileConnected(session: TvLinkConnection) {
+    private suspend fun holdWhileConnected(session: LinkSession) {
         _status.value = TvStatus.Connected
         try {
             coroutineScope {
@@ -207,7 +204,7 @@ class TvLink internal constructor(
      * Keeps a link to whichever TV Companion is found, running [whileConnected]
      * on each connection, until cancelled or the finder stops looking.
      */
-    private suspend fun connectToWhicheverTvIsFound(whileConnected: suspend (TvLinkConnection) -> Unit) {
+    private suspend fun connectToWhicheverTvIsFound(whileConnected: suspend (LinkSession) -> Unit) {
         finder.find().collectLatest { address ->
             _status.value = TvStatus.NotFound
             if (address != null) keepConnected(address, whileConnected)
@@ -224,18 +221,18 @@ class TvLink internal constructor(
      * backing off, so a TV that accepts and drops again isn't retried every
      * second all ride.
      */
-    private suspend fun keepConnected(address: TvAddress, whileConnected: suspend (TvLinkConnection) -> Unit) {
+    private suspend fun keepConnected(address: TvAddress, whileConnected: suspend (LinkSession) -> Unit) {
         var failures = 0
         while (true) {
-            val handshake = ignoringLinkFailures { connector.connect(address.host, address.port) }
+            val handshake = ignoringLinkFailures { client.connect(address.host, address.port) }
             when (handshake) {
                 null -> delay(retryDelay(failures++))
-                is TvLinkHandshake.Mismatch -> {
+                is Handshake.Mismatch -> {
                     _status.value = TvStatus.UpdateNeeded
                     return
                 }
-                is TvLinkHandshake.Connected -> {
-                    val connectedFor = measureTime { whileConnected(handshake.connection) }
+                is Handshake.Connected -> {
+                    val connectedFor = measureTime { whileConnected(handshake.session) }
                     if (connectedFor >= STABLE_LINK) failures = 0
                     delay(retryDelay(failures++))
                 }
@@ -243,7 +240,7 @@ class TvLink internal constructor(
         }
     }
 
-    private suspend fun sendWhileConnected(ride: RideHubState.Riding, session: TvLinkConnection) {
+    private suspend fun sendWhileConnected(ride: RideHubState.Riding, session: LinkSession) {
         _status.value = TvStatus.Connected
         try {
             // When the link drops, the ride carries on without the TV.
@@ -265,7 +262,7 @@ class TvLink internal constructor(
         null
     }
 
-    private suspend fun sendFrames(riding: RideHubState.Riding, session: TvLinkConnection) = coroutineScope {
+    private suspend fun sendFrames(riding: RideHubState.Riding, session: LinkSession) = coroutineScope {
         val sending = launch {
             var sentPlaylist = riding.playlist.value.readyId()
             var sentPlacement = placement.value
@@ -340,7 +337,10 @@ class TvLink internal constructor(
             }
             launch {
                 for (trigger in triggers) {
-                    session.send(overlayFrame(riding.ride, stepName, signalBanner))
+                    // On the main thread a trigger arrives half-way through the ride's change, say a Signal
+                    // Lost with the lost device's numbers still up: let the change finish before reading it.
+                    yield()
+                    sendFrame(session, overlayFrame(riding.ride, stepName, signalBanner))
                 }
             }
         }
@@ -351,7 +351,7 @@ class TvLink internal constructor(
     private fun RidePlaylist.readyId(): String? = (this as? RidePlaylist.Ready)?.playlistId
 
     /** Tells the TV Companion the ride is over, so it hides the overlay, and closes the link. */
-    private suspend fun endRide(session: TvLinkConnection) = withContext(NonCancellable) {
+    private suspend fun endRide(session: LinkSession) = withContext(NonCancellable) {
         // The TV Companion closes the link once it has the ride end. Closing this end first can tear the
         // connection down before the ride end is written, so a TV that never answers is closed on only after END_TIMEOUT.
         withTimeoutOrNull(END_TIMEOUT) {

@@ -10,10 +10,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /** Both ends of the link, with the real messages over a real socket. */
@@ -125,6 +132,75 @@ class LinkTest {
 
         withTimeout(5.seconds) { session.awaitClosed() }
         assertEquals(listOf(HubMessage.OverlayFrame(150), HubMessage.RideEnded), received.value)
+    }
+
+    @Test
+    fun `a send waits while the network isn't taking it, so messages don't pile up behind a stalled link`() = runBlocking {
+        val network = StallableNetwork(toPort = server.start())
+        try {
+            val session = assertIs<Handshake.Connected>(client().connect(LOCALHOST, network.port)).session
+            network.stall()
+            // Far more than the socket's buffers hold.
+            val large = HubMessage.OpenPlaylist("x".repeat(1_000_000))
+
+            var sent = 0
+            withTimeoutOrNull(3.seconds) {
+                repeat(32) {
+                    session.send(large)
+                    sent++
+                }
+            }
+
+            assertTrue(sent < 32, "all $sent megabytes were taken though none could leave")
+        } finally {
+            network.close()
+        }
+    }
+
+    /** The network between the two ends: passes bytes both ways until [stall] stops it taking the Ride Hub's. */
+    private class StallableNetwork(private val toPort: Int) : AutoCloseable {
+        // A small window, so a stall is felt by the sender after little more than its own buffer.
+        private val listening = ServerSocket().apply {
+            receiveBufferSize = 64 * 1024
+            bind(InetSocketAddress(LOCALHOST, 0))
+        }
+        private val sockets = CopyOnWriteArrayList<Socket>()
+
+        @Volatile
+        private var stalled = false
+
+        val port: Int = listening.localPort
+
+        init {
+            thread(isDaemon = true) {
+                runCatching {
+                    val hub = listening.accept().also(sockets::add)
+                    val tv = Socket(LOCALHOST, toPort).also(sockets::add)
+                    thread(isDaemon = true) { pass(hub, tv) { !stalled } }
+                    pass(tv, hub) { true }
+                }
+            }
+        }
+
+        fun stall() {
+            stalled = true
+        }
+
+        override fun close() {
+            sockets.forEach(Socket::close)
+            listening.close()
+        }
+
+        private fun pass(from: Socket, to: Socket, open: () -> Boolean) {
+            runCatching {
+                val buffer = ByteArray(8 * 1024)
+                while (true) {
+                    val count = from.getInputStream().read(buffer)
+                    if (count < 0 || !open()) return
+                    to.getOutputStream().write(buffer, 0, count)
+                }
+            }
+        }
     }
 
     private fun client(protocolVersion: Int = LinkProtocol.VERSION) = LinkClient(protocolVersion).also { clients += it }
