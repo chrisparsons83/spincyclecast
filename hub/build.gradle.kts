@@ -71,6 +71,9 @@ dependencies {
     implementation(libs.room.runtime)
     // Google AuthorizationClient: the rider signs in once for the `youtube` scope.
     implementation(libs.play.services.auth)
+    // Video thumbnails, with Coil's own memory and disk caches.
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     ksp(libs.room.compiler)
 
     testImplementation(libs.kotlin.test)

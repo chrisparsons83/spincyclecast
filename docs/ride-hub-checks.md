@@ -55,3 +55,22 @@ Each dialog's buttons clear the bars and tap first time.
 - [ ] Restore backup? (Settings).
 - [ ] Resume your ride? (stop the app mid-ride with `adb shell am force-stop
       com.spincyclecast.hub`, then reopen it).
+
+## 5. Video thumbnails
+
+Sign in to YouTube first. The tests use a fake image loader, so only the phone
+shows real pictures arriving.
+
+- [ ] Ride Queue builder: every video in the Feed, a channel's page, a playlist,
+      Liked, Search and the Queued section shows its picture, with the length
+      (or "Live") readable over it.
+- [ ] Wizard step 4: every queued video shows its picture.
+- [ ] Fling up and down a long source (a channel's page after a few pages): the
+      scrolling stays smooth.
+- [ ] Drag a queued video past its neighbour, and swipe one away.
+- [ ] With TalkBack on, a source row reads its title and length, and its button
+      reads "Add" or "Queued"; the picture is not a separate stop.
+- [ ] Turn on airplane mode, swipe the app away and reopen it: rows keep their
+      size, with a glass box where a picture never arrived and the length still
+      on it. Turn airplane mode off, scroll the rows away and back: the
+      pictures arrive.

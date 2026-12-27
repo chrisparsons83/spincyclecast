@@ -2,6 +2,8 @@ package com.spincyclecast.hub
 
 import android.app.Application
 import android.telephony.TelephonyManager
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
 import com.spincyclecast.hub.debug.DataStoreDebugSettings
 import com.spincyclecast.hub.debug.RideHubEnvironment
 import com.spincyclecast.hub.queue.RidePlaylists
@@ -23,9 +25,14 @@ import kotlinx.coroutines.MainScope
 import java.time.Clock
 import java.util.Locale
 
-class RideHubApplication : Application() {
+class RideHubApplication :
+    Application(),
+    SingletonImageLoader.Factory {
 
     private val appScope: CoroutineScope = MainScope()
+
+    /** The one image loader, which Coil asks for when the first thumbnail is shown. */
+    override fun newImageLoader(context: PlatformContext) = thumbnailLoader(context)
 
     /** The rider's settings: Endurance HR band and default ride lengths. */
     val riderSettings: RiderSettings by lazy { DataStoreRiderSettings.forContext(this) }

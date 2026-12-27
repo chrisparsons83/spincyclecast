@@ -190,7 +190,8 @@ private const val DISABLED_ALPHA = 0.38f
 
 /**
  * A round glass icon button, at least 48 dp. [label] is what TalkBack reads
- * and tests find it by, as the word the icon stands for.
+ * and tests find it by, as the word the icon stands for. A [selected] one, the
+ * choice in use, is filled with the accent, as a [GlassButton] is.
  */
 @Composable
 fun GlassIconButton(
@@ -199,12 +200,19 @@ fun GlassIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    selected: Boolean = false,
 ) {
     IconButton(
         onClick = onClick,
         modifier = modifier
             .size(ICON_BUTTON_SIZE)
-            .glass(CircleShape),
+            .then(
+                if (selected) {
+                    Modifier.background(Palette.Accent, CircleShape).border(GLASS_BORDER_WIDTH, GLASS_EDGE, CircleShape)
+                } else {
+                    Modifier.glass(CircleShape)
+                },
+            ),
         enabled = enabled,
         colors = IconButtonDefaults.iconButtonColors(contentColor = Palette.TextPrimary),
     ) {

@@ -55,6 +55,9 @@ object Palette {
      */
     val TvCardFill = Base.copy(alpha = 0.86f)
 
+    /** Behind the length on a video's thumbnail: opaque enough that it reads over any picture. */
+    val ThumbnailLabelFill = Base.copy(alpha = 0.85f)
+
     /** Below the target band. */
     val BandUnder = Color(0xFF5AB0FF)
 
