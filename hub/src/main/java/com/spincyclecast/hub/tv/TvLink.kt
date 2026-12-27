@@ -2,6 +2,7 @@ package com.spincyclecast.hub.tv
 
 import com.spincyclecast.hub.RideHubState
 import com.spincyclecast.hub.queue.RidePlaylist
+import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.SignalState
 import com.spincyclecast.hub.settings.RiderSettings
 import com.spincyclecast.hub.workout.StepKind
@@ -15,6 +16,7 @@ import com.spincyclecast.shared.link.Handshake
 import com.spincyclecast.shared.link.LinkClient
 import com.spincyclecast.shared.link.LinkSession
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -307,45 +310,51 @@ class TvLink(
                     tvOverlay.value = it?.overlay
                 }
             }
-            val triggers = Channel<Unit>(Channel.CONFLATED)
-            launch {
-                var first = true
-                riding.ride.recorder.secondsRidden.collect { second ->
-                    if (!first || second != syncFrame.elapsedSeconds) triggers.trySend(Unit)
-                    first = false
-                }
-            }
-            launch {
-                var first = true
-                riding.ride.recorder.paused.collectLatest { paused ->
-                    if (!first || paused != syncFrame.paused) triggers.trySend(Unit)
-                    first = false
-                    if (paused) {
-                        while (true) {
-                            delay(FRAME_INTERVAL)
-                            triggers.trySend(Unit)
-                        }
-                    }
-                }
-            }
-            launch {
-                var first = true
-                riding.ride.recorder.signal.collect { signal ->
-                    if (!first || signal != syncSignal) triggers.trySend(Unit)
-                    first = false
-                }
-            }
-            launch {
-                for (trigger in triggers) {
-                    // On the main thread a trigger arrives half-way through the ride's change, say a Signal
-                    // Lost with the lost device's numbers still up: let the change finish before reading it.
-                    yield()
-                    sendFrame(session, overlayFrame(riding.ride, stepName, signalBanner))
-                }
-            }
+            sendOverlayFrames(riding.ride, session, syncFrame, syncSignal)
         }
         session.awaitClosed()
         sending.cancel()
+    }
+
+    /**
+     * Sends an Overlay Frame on every second of the ride clock, once a second
+     * while paused, and at once when the ride pauses or resumes or a Signal
+     * Lost changes; anything already newer than the state sync's [syncFrame]
+     * and [syncSignal] is sent straight away.
+     */
+    private fun CoroutineScope.sendOverlayFrames(
+        ride: RideInProgress,
+        session: LinkSession,
+        syncFrame: HubMessage.OverlayFrame,
+        syncSignal: SignalState,
+    ) {
+        // Conflated, so a slow send is followed by one frame of the newest numbers, not a backlog.
+        val triggers = Channel<Unit>(Channel.CONFLATED)
+        launch {
+            ride.recorder.secondsRidden.dropWhile { it == syncFrame.elapsedSeconds }.collect { triggers.trySend(Unit) }
+        }
+        launch {
+            var first = true
+            ride.recorder.paused.collectLatest { paused ->
+                if (!first || paused != syncFrame.paused) triggers.trySend(Unit)
+                first = false
+                if (paused) {
+                    while (true) {
+                        delay(FRAME_INTERVAL)
+                        triggers.trySend(Unit)
+                    }
+                }
+            }
+        }
+        launch { ride.recorder.signal.dropWhile { it == syncSignal }.collect { triggers.trySend(Unit) } }
+        launch {
+            for (trigger in triggers) {
+                // On the main thread a trigger arrives half-way through the ride's change, say a Signal
+                // Lost with the lost device's numbers still up: let the change finish before reading it.
+                yield()
+                sendFrame(session, overlayFrame(ride, stepName, signalBanner))
+            }
+        }
     }
 
     private fun RidePlaylist.readyId(): String? = (this as? RidePlaylist.Ready)?.playlistId
