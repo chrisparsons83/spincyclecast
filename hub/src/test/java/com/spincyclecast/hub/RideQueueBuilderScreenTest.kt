@@ -1,8 +1,10 @@
 package com.spincyclecast.hub
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -28,6 +30,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -74,6 +77,7 @@ class RideQueueBuilderScreenTest {
     private fun showBuilder(
         gateway: FakeYouTubeGateway = this.gateway,
         fallbackChannel: FallbackChannel? = null,
+        fontScale: Float = 1f,
     ): RideQueueViewModel {
         val viewModel = RideQueueViewModel(
             gateway, Clock.fixed(now, ZoneOffset.UTC), region = "US", fallbackChannel = { fallbackChannel }, watchProgress = watchProgress,
@@ -85,12 +89,14 @@ class RideQueueBuilderScreenTest {
             val queue by viewModel.queue.collectAsStateWithLifecycle()
             val notice by viewModel.fallbackNotice.collectAsStateWithLifecycle()
             val progress by viewModel.watchProgress.collectAsStateWithLifecycle()
-            MaterialTheme {
-                RideQueueBuilderScreen(
-                    sources, queue, rideLengthSeconds = 45 * 60, actions = viewModel, onSignIn = {}, onDone = {},
-                    fallbackNotice = notice,
-                    watchProgress = progress,
-                )
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                MaterialTheme {
+                    RideQueueBuilderScreen(
+                        sources, queue, rideLengthSeconds = 45 * 60, actions = viewModel, onSignIn = {}, onDone = {},
+                        fallbackNotice = notice,
+                        watchProgress = progress,
+                    )
+                }
             }
         }
         return viewModel
@@ -126,6 +132,14 @@ class RideQueueBuilderScreenTest {
     private fun assertRow(title: String, vararg line: String) {
         scrollTo(title)
         compose.onNode(hasText(title) and hasAnyChild(reads(*line))).assertExists()
+    }
+
+    /** How the first [text] on screen is laid out: a queued row's, as those come above the sources. */
+    private fun firstLayout(text: String): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onAllNodesWithText(text, useUnmergedTree = true)[0]
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.single()
     }
 
     /** Taps the picture, left of the length in its corner, of the last row on screen [length] long. */
@@ -320,11 +334,9 @@ class RideQueueBuilderScreenTest {
 
         fun queuedRow(title: String) = compose.onNode(hasText(title) and hasText("≡")).getUnclippedBoundsInRoot()
         assertEquals(listOf(72.dp, 72.dp), listOf("Opening traps", long).map { queuedRow(it).height })
-        val layouts = mutableListOf<TextLayoutResult>()
-        compose.onAllNodesWithText(long, useUnmergedTree = true)[0]
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals(2, layouts.single().lineCount)
-        assertEquals(true, layouts.single().isLineEllipsized(1))
+        val title = firstLayout(long)
+        assertEquals(2, title.lineCount)
+        assertEquals(true, title.isLineEllipsized(1))
 
         fun dragFirstDown(distance: Dp) {
             compose.onAllNodesWithText("≡", useUnmergedTree = true)[0].performTouchInput {
@@ -339,6 +351,26 @@ class RideQueueBuilderScreenTest {
         assertEquals(listOf("short", "long"), viewModel.queue.value.map { it.videoId })
         dragFirstDown(40.dp)
         assertEquals(listOf("long", "short"), viewModel.queue.value.map { it.videoId })
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `at the largest font size queued rows are still one height, with room for a long title and the watch mark`() {
+        val long = "Every rook endgame you will ever need to know, explained slowly from the very first move to the last"
+        gateway.upload(chess, "short", daysAgo(1), durationSeconds = 20 * 60, title = "Opening traps")
+        gateway.upload(chess, "seen", daysAgo(2), durationSeconds = 20 * 60, title = long)
+        watchProgress.value = progress(seen = 18 * 60 to 20 * 60, started = 20 * 60 to 30 * 60)
+        val viewModel = showBuilder(fontScale = 2f)
+        viewModel.sources.value.feed.videos.reversed().forEach(viewModel::add)
+        compose.waitForIdle()
+
+        val heights = listOf("Opening traps", long).map { title ->
+            compose.onNode(hasText(title) and hasText("≡")).getUnclippedBoundsInRoot().height
+        }
+        assertEquals(1, heights.distinct().size)
+        assertEquals(2, firstLayout(long).lineCount)
+        assertEquals(false, firstLayout("· Watched").didOverflowHeight)
     }
 
     @Test

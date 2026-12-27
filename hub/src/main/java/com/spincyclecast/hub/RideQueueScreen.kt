@@ -61,9 +61,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.spincyclecast.design.CardShape
@@ -481,7 +483,8 @@ private fun QueueRow(
     val currentOnMove by rememberUpdatedState(onMove)
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
-    val rowHeight = with(LocalDensity.current) { QUEUE_ROW_HEIGHT.toPx() }
+    val rowHeight = queueRowHeight()
+    val rowHeightPx = with(LocalDensity.current) { rowHeight.toPx() }
     val dismissState = rememberSwipeToDismissBoxState()
     SwipeToDismissBox(
         state = dismissState,
@@ -504,7 +507,7 @@ private fun QueueRow(
         // Dragged over the other rows, it is outlined and opaque, so their text doesn't show through.
         GlassCard(if (dragging) Modifier.background(Palette.Base, CardShape) else Modifier, selected = dragging) {
             Row(
-                Modifier.fillMaxWidth().height(QUEUE_ROW_HEIGHT).padding(end = 12.dp).semantics(mergeDescendants = true) {},
+                Modifier.fillMaxWidth().height(rowHeight).padding(end = 12.dp).semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -527,12 +530,12 @@ private fun QueueRow(
                                 change.consume()
                                 dragOffset += amount.y
                                 val index = currentQueue.indexOfFirst { it.videoId == video.videoId }
-                                if (dragOffset > rowHeight / 2 && index < currentQueue.lastIndex && !currentQueue[index + 1].fallbackChannel) {
+                                if (dragOffset > rowHeightPx / 2 && index < currentQueue.lastIndex && !currentQueue[index + 1].fallbackChannel) {
                                     currentOnMove(index, index + 1)
-                                    dragOffset -= rowHeight
-                                } else if (dragOffset < -rowHeight / 2 && index > 0) {
+                                    dragOffset -= rowHeightPx
+                                } else if (dragOffset < -rowHeightPx / 2 && index > 0) {
                                     currentOnMove(index, index - 1)
-                                    dragOffset += rowHeight
+                                    dragOffset += rowHeightPx
                                 }
                             }
                         },
@@ -551,7 +554,23 @@ private fun QueueRow(
     }
 }
 
-private val QUEUE_ROW_HEIGHT = 72.dp
+/**
+ * The one height every queue row has, whatever its video: taller than
+ * [MIN_QUEUE_ROW_HEIGHT] only when the phone's font size needs it to fit two
+ * lines of title over the channel line.
+ */
+@Composable
+private fun queueRowHeight(): Dp {
+    val typography = MaterialTheme.typography
+    return with(LocalDensity.current) {
+        // From the font size, as Android enlarges big text by less than small and a line keeps its proportion to its font.
+        fun line(style: TextStyle) = style.fontSize.toDp() * (style.lineHeight.value / style.fontSize.value)
+        maxOf(MIN_QUEUE_ROW_HEIGHT, line(typography.bodyMedium) * 2 + line(typography.bodySmall) + QUEUE_ROW_PADDING * 2)
+    }
+}
+
+private val MIN_QUEUE_ROW_HEIGHT = 72.dp
+private val QUEUE_ROW_PADDING = 4.dp
 private const val DRAG_HANDLE = "≡"
 
 /** The space between a video's thumbnail and its title. */
