@@ -65,5 +65,18 @@ case " $* " in
   *" --max-workers"*) ;;
   *) set -- --max-workers 4 "$@" ;;
 esac
-"$root/gradlew" "$@"
+# Agent sessions share one memory cap, and two builds at once exceed it: tests
+# time out or a JVM is killed. So builds queue, across every worktree.
+if command -v flock >/dev/null 2>&1; then
+  lock=${XDG_CACHE_HOME:-$HOME/.cache}/spincyclecast/check.lock
+  mkdir -p "$(dirname "$lock")"
+  exec 9>"$lock"
+  if ! flock -n 9; then
+    echo "check: waiting for another worktree's build to finish" >&2
+    flock 9
+  fi
+fi
+
+# 9>&-: a Gradle daemon outlives the build, and would hold the lock with it.
+"$root/gradlew" "$@" 9>&-
 "$root/scripts/leaked-exceptions"

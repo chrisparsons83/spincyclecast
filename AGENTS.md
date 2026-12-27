@@ -8,6 +8,9 @@ Navigation for agents working in this repo.
   A test that fails on CI only: `scripts/repeat-test <module> <filter>`
   reruns it pinned to one CPU.
   `./check recordRoborazziDebug` re-records the README's screenshots.
+  One test class: `./check :hub:testDebugUnitTest --tests '*RideRecorderTest'`.
+  `./check` queues behind another worktree's build, which can outlast a
+  10-minute command, so run it in the background.
 - Domain terms: `GLOSSARY.md` — use them exactly.
 - Trade-offs: `docs/adr/`.
 - Research: one `research/*` branch per topic (device quirks, captured

@@ -83,9 +83,10 @@ subprojects {
         // instead of hanging CI or an agent until an outer timeout fires.
         timeout.set(Duration.ofMinutes(5))
         // Print each failing test with its assertion message (no stack trace),
-        // also under -q, which logs at quiet level with its own settings.
+        // also under -q, which logs at quiet level with its own settings. A
+        // timeout reports the test it cut off as skipped, so print those too.
         for (logging in listOf(testLogging, testLogging.quiet)) {
-            logging.events("failed")
+            logging.events("failed", "skipped")
             logging.exceptionFormat = TestExceptionFormat.FULL
             logging.showStackTraces = false
         }
