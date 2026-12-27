@@ -21,6 +21,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+/** Whether [secondsRidden] has reached the Planned Length; never for a Free Ride, which has none. */
+fun reachedPlannedLength(secondsRidden: Int, plannedLengthSeconds: Int?): Boolean =
+    plannedLengthSeconds != null && secondsRidden >= plannedLengthSeconds
+
 /**
  * Turns a Telemetry Source's readings into one Sample per second of riding.
  *
@@ -102,9 +106,10 @@ class RideRecorder(
 
     /**
      * Plays the Telemetry Source and hands each second's Sample to [write], until
-     * cancelled or the Planned Length has been ridden. [onAutoPause] and [onAutoResume] store the bike auto-pause as a
-     * normal Pause, before the clock stops and after it restarts; [onAutoPause]
-     * returns false when the rider's own pause got there first.
+     * cancelled or the Planned Length has been ridden. [onAutoPause] and
+     * [onAutoResume] store the bike auto-pause as a normal Pause, before the
+     * clock stops and after it restarts; [onAutoPause] returns false when the
+     * rider's own pause got there first.
      */
     suspend fun record(
         rideId: Long,
@@ -116,7 +121,7 @@ class RideRecorder(
         val listening = launch { source.events.collect(::onEvent) }
         val monitoring = launch { monitorSignals(onAutoPause, onAutoResume) }
         var second = startingSecond
-        while (plannedLengthSeconds == null || second < plannedLengthSeconds) {
+        while (!reachedPlannedLength(second, plannedLengthSeconds)) {
             awaitSecond(startedAt, second - startingSecond + 1)
             write(sample(rideId, second, clock.now()))
             second++

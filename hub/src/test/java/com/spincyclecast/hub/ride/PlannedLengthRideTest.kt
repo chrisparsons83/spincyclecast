@@ -10,7 +10,6 @@ import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.SimulatedRide
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
-import com.spincyclecast.hub.telemetry.TelemetryDevice
 import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.telemetry.simulatedRide
@@ -50,21 +49,7 @@ class PlannedLengthRideTest {
 
     private val steady = simulatedRide { segment(2.hours, watts = 130, cadenceRpm = 85.0, resistance = 30) }
 
-    private class RecordingAlerter(private val failing: Boolean = false) : RideAlerter {
-        var finishes = 0
-        val signalLosses = mutableListOf<Set<TelemetryDevice>>()
-
-        override fun signalLost(devices: Set<TelemetryDevice>) {
-            signalLosses += devices
-        }
-
-        override fun rideFinished() {
-            finishes++
-            if (failing) error("no vibrator")
-        }
-    }
-
-    private val alerter = RecordingAlerter()
+    private val alerter = FakeAlerter()
 
     private suspend fun TestScope.start(
         plan: RidePlan = workout,
@@ -108,12 +93,12 @@ class PlannedLengthRideTest {
 
         pass(1.seconds)
         assertEndedAt(rideHub, ride.rideId, 1800)
-        assertEquals(1, alerter.finishes)
+        assertEquals(1, alerter.plannedLengthAlerts)
 
         // Nothing is written afterwards, and nothing more alerts.
         pass(5.minutes)
         assertEquals(1800, database.rides().sampleCount(ride.rideId))
-        assertEquals(1, alerter.finishes)
+        assertEquals(1, alerter.plannedLengthAlerts)
         assertEquals(emptyList(), alerter.signalLosses)
     }
 
@@ -140,7 +125,7 @@ class PlannedLengthRideTest {
 
         assertIs<RideHubState.Riding>(rideHub.state.value)
         assertEquals(3660, database.rides().sampleCount(ride.rideId))
-        assertEquals(0, alerter.finishes)
+        assertEquals(0, alerter.plannedLengthAlerts)
     }
 
     @Test
@@ -152,7 +137,7 @@ class PlannedLengthRideTest {
         runCurrent()
 
         assertEndedAt(rideHub, ride.rideId, 720)
-        assertEquals(0, alerter.finishes)
+        assertEquals(0, alerter.plannedLengthAlerts)
     }
 
     @Test
@@ -184,7 +169,7 @@ class PlannedLengthRideTest {
         pass(1.seconds)
 
         assertEndedAt(rideHub, ride.rideId, 1800)
-        assertEquals(1, alerter.finishes)
+        assertEquals(1, alerter.plannedLengthAlerts)
     }
 
     @Test
@@ -197,17 +182,17 @@ class PlannedLengthRideTest {
 
         assertEndedAt(rideHub, ride.rideId, 1800)
         assertNull(database.rides().samples(ride.rideId).last().watts)
-        assertEquals(1, alerter.finishes)
+        assertEquals(1, alerter.plannedLengthAlerts)
     }
 
     @Test
     fun `a failing finish alert doesn't stop the ride being saved`() = runTest(dispatcher) {
-        val failing = RecordingAlerter(failing = true)
+        val failing = FakeAlerter(failing = true)
         val (rideHub, ride) = start(alerter = failing)
 
         pass(30.minutes)
 
         assertEndedAt(rideHub, ride.rideId, 1800)
-        assertEquals(1, failing.finishes)
+        assertEquals(1, failing.plannedLengthAlerts)
     }
 }

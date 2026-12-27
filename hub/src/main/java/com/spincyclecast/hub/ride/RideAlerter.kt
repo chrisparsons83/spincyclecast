@@ -8,12 +8,12 @@ interface RideAlerter {
     fun signalLost(devices: Set<TelemetryDevice>)
 
     /** Called once when a ride has ended itself at its Planned Length. */
-    fun rideFinished()
+    fun plannedLengthReached()
 }
 
 /** For rides that need no alerts, such as tests. */
 object NoRideAlerter : RideAlerter {
     override fun signalLost(devices: Set<TelemetryDevice>) = Unit
 
-    override fun rideFinished() = Unit
+    override fun plannedLengthReached() = Unit
 }

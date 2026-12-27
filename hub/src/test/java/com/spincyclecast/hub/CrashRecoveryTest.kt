@@ -2,7 +2,7 @@ package com.spincyclecast.hub
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.spincyclecast.hub.ride.RideAlerter
+import com.spincyclecast.hub.ride.FakeAlerter
 import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.HrBand
@@ -11,7 +11,6 @@ import com.spincyclecast.hub.storage.RideMode
 import com.spincyclecast.hub.storage.RideStatus
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
-import com.spincyclecast.hub.telemetry.TelemetryDevice
 import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.telemetry.simulatedRide
@@ -59,13 +58,7 @@ class CrashRecoveryTest {
         .setQueryCoroutineContext(dispatcher)
         .build()
     private val script = simulatedRide { segment(1.hours, watts = 150, cadenceRpm = 85.0, resistance = 30) }
-    private var finishAlerts = 0
-    private val alerter = object : RideAlerter {
-        override fun signalLost(devices: Set<TelemetryDevice>) = Unit
-        override fun rideFinished() {
-            finishAlerts++
-        }
-    }
+    private val alerter = FakeAlerter()
     private val workout = RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = 0, shape = null)
 
     @AfterTest
@@ -291,7 +284,7 @@ class CrashRecoveryTest {
 
         assertEquals(1800, assertIs<RideHubState.Ended>(viewModel.state.value).summary.secondsRidden)
         assertEquals((0 until 1800).toList(), database.rides().samples(rideId).map { it.secondOffset })
-        assertEquals(1, finishAlerts)
+        assertEquals(1, alerter.plannedLengthAlerts)
         reopened.cancel()
     }
 
@@ -309,6 +302,23 @@ class CrashRecoveryTest {
         val saved = assertNotNull(database.rides().ride(rideId))
         assertEquals(RideStatus.Complete, saved.status)
         assertEquals(1800, saved.actualLengthSeconds)
-        assertEquals(0, finishAlerts)
+        assertEquals(0, alerter.plannedLengthAlerts)
+    }
+
+    @Test
+    fun `a Workout found recorded to its full length as a ride starts is saved in its place`() = runTest(dispatcher) {
+        Dispatchers.setMain(dispatcher)
+        val reopened = CoroutineScope(dispatcher + Job())
+        val (rideHub, viewModel) = reopen(reopened)
+        val rideId = crashBeforeSaving()
+
+        rideHub.startRide(RidePlan.FreeRide, reopened)
+        runCurrent()
+
+        assertEquals(rideId, assertIs<RideHubState.Ended>(viewModel.state.value).rideId)
+        assertEquals(listOf(rideId), database.rides().ridesWithStatus(RideStatus.Complete).map { it.id })
+        assertEquals(emptyList(), database.rides().ridesWithStatus(RideStatus.Incomplete), "no new ride started")
+        assertEquals(0, alerter.plannedLengthAlerts)
+        reopened.cancel()
     }
 }

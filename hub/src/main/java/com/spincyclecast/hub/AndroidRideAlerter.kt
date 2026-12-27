@@ -25,9 +25,9 @@ class AndroidRideAlerter(context: Context) : RideAlerter {
         beep(ToneGenerator.TONE_PROP_BEEP2, SIGNAL_LOST_TONE_MILLIS)
     }
 
-    override fun rideFinished() {
-        vibrate(VibrationEffect.createWaveform(RIDE_FINISHED_VIBRATION_MILLIS, NO_REPEAT))
-        beep(ToneGenerator.TONE_CDMA_CONFIRM, RIDE_FINISHED_TONE_MILLIS)
+    override fun plannedLengthReached() {
+        vibrate(VibrationEffect.createWaveform(PLANNED_LENGTH_VIBRATION_MILLIS, NO_REPEAT))
+        beep(ToneGenerator.TONE_CDMA_CONFIRM, PLANNED_LENGTH_TONE_MILLIS)
     }
 
     private fun vibrate(effect: VibrationEffect) {
@@ -50,8 +50,8 @@ class AndroidRideAlerter(context: Context) : RideAlerter {
         const val SIGNAL_LOST_TONE_MILLIS = 400
 
         /** Three pulses, the last long: off and on times in turn. */
-        val RIDE_FINISHED_VIBRATION_MILLIS = longArrayOf(0, 150, 100, 150, 100, 600)
-        const val RIDE_FINISHED_TONE_MILLIS = 800
+        val PLANNED_LENGTH_VIBRATION_MILLIS = longArrayOf(0, 150, 100, 150, 100, 600)
+        const val PLANNED_LENGTH_TONE_MILLIS = 800
         const val NO_REPEAT = -1
         const val TONE_VOLUME = 100
         const val RELEASE_DELAY_MILLIS = 100L

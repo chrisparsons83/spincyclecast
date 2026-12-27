@@ -23,16 +23,6 @@ import kotlin.time.Duration.Companion.seconds
 
 class RideRecorderTest {
 
-    private class RecordingAlerter : RideAlerter {
-        val warnings = mutableListOf<Set<TelemetryDevice>>()
-
-        override fun signalLost(devices: Set<TelemetryDevice>) {
-            warnings += devices
-        }
-
-        override fun rideFinished() = Unit
-    }
-
     private fun TestScope.record(
         ride: SimulatedRide,
         rideId: Long = 7,
@@ -178,7 +168,7 @@ class RideRecorderTest {
     @Test
     fun `a bike Signal Lost counts down 10 s, auto-pauses the ride, and resumes when the bike comes back`() = runTest {
         val clock = TestClock(testScheduler)
-        val alerter = RecordingAlerter()
+        val alerter = FakeAlerter()
         val recorder = RideRecorder(
             SimulatedTelemetrySource(
                 simulatedRide {
@@ -200,7 +190,7 @@ class RideRecorderTest {
         assertFalse(recorder.paused.value, "the clock keeps running during the countdown")
         assertEquals(null, recorder.live.value.watts)
         assertEquals(120, recorder.live.value.heartRateBpm)
-        assertEquals(listOf(setOf(TelemetryDevice.Bike)), alerter.warnings)
+        assertEquals(listOf(setOf(TelemetryDevice.Bike)), alerter.signalLosses)
         assertEquals(null, samples.single { it.secondOffset == 8 }.watts, "stored Samples keep the missing seconds empty")
 
         ride(6.seconds)
@@ -222,7 +212,7 @@ class RideRecorderTest {
         assertFalse(recorder.signal.value.autoPaused)
         assertTrue(recorder.signal.value.bikeBack)
         assertEquals(150, recorder.live.value.watts)
-        assertEquals(listOf(setOf(TelemetryDevice.Bike)), alerter.warnings, "coming back is not another warning")
+        assertEquals(listOf(setOf(TelemetryDevice.Bike)), alerter.signalLosses, "coming back is not another warning")
 
         ride(3.seconds)
         assertFalse(recorder.signal.value.bikeBack, "the back message is brief")
@@ -231,7 +221,7 @@ class RideRecorderTest {
     @Test
     fun `an HR Strap that stops sending is Signal Lost after about 3 s, clears HR and warns, while the ride carries on and the HR comes back`() = runTest {
         val clock = TestClock(testScheduler)
-        val alerter = RecordingAlerter()
+        val alerter = FakeAlerter()
         val recorder = RideRecorder(
             SimulatedTelemetrySource(
                 simulatedRide {
@@ -256,7 +246,7 @@ class RideRecorderTest {
         assertEquals(null, recorder.live.value.heartRateBpm)
         assertEquals(150, recorder.live.value.watts)
         assertEquals(false, recorder.paused.value)
-        assertEquals(listOf(setOf(TelemetryDevice.HrStrap)), alerter.warnings)
+        assertEquals(listOf(setOf(TelemetryDevice.HrStrap)), alerter.signalLosses)
         assertEquals(null, samples.last().heartRateBpm)
         assertEquals(150, samples.last().watts)
 
@@ -264,7 +254,7 @@ class RideRecorderTest {
         assertEquals(false, recorder.signal.value.hrStrapLost)
         assertTrue(recorder.signal.value.hrStrapBack, "the bar says the strap is back")
         assertEquals(120, recorder.live.value.heartRateBpm)
-        assertEquals(listOf(setOf(TelemetryDevice.HrStrap)), alerter.warnings, "coming back is not another warning")
+        assertEquals(listOf(setOf(TelemetryDevice.HrStrap)), alerter.signalLosses, "coming back is not another warning")
 
         ride(3.seconds)
         assertFalse(recorder.signal.value.hrStrapBack, "the back message is brief")
@@ -272,7 +262,7 @@ class RideRecorderTest {
 
     @Test
     fun `a bike that comes back during the countdown never pauses the ride`() = runTest {
-        val alerter = RecordingAlerter()
+        val alerter = FakeAlerter()
         val (recorder, _) = record(
             simulatedRide {
                 segment(5.seconds, watts = 150, cadenceRpm = 85.0, resistance = 30)
@@ -294,7 +284,7 @@ class RideRecorderTest {
         ride(13.seconds)
         assertFalse(recorder.paused.value)
         assertEquals(25, recorder.secondsRidden.value, "the clock never stopped")
-        assertEquals(listOf(setOf(TelemetryDevice.Bike)), alerter.warnings)
+        assertEquals(listOf(setOf(TelemetryDevice.Bike)), alerter.signalLosses)
     }
 
     @Test

@@ -15,6 +15,7 @@ import com.spincyclecast.hub.ride.RideAlerter
 import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.ride.RideSummary
+import com.spincyclecast.hub.ride.reachedPlannedLength
 import com.spincyclecast.hub.ride.resumableRide
 import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.storage.Ride
@@ -289,7 +290,7 @@ class RideHub(
                 if ((_state.value as? RideHubState.Riding)?.ride !== ride) return@withLock
                 val summary = ride.end()
                 // Alerted before the state moves on, while the ride service is still in the foreground.
-                runCatching { alerter.rideFinished() }
+                runCatching { alerter.plannedLengthReached() }
                 _state.value = endedState(ride.rideId, summary)
             }
         }
@@ -342,8 +343,7 @@ class RideHub(
         if (_state.value != RideHubState.Start) return false
         val ride = rides.ridesWithStatus(RideStatus.Incomplete).firstOrNull() ?: return false
         val secondsRidden = rides.sampleCount(ride.id)
-        val plannedLength = ride.plannedLengthSeconds
-        if (plannedLength != null && secondsRidden >= plannedLength) {
+        if (reachedPlannedLength(secondsRidden, ride.plannedLengthSeconds)) {
             saveInterruptedRide(ride)
         } else {
             _state.value = RideHubState.ResumeOffer(resumableRide(ride, secondsRidden, rides.pauses(ride.id)))
