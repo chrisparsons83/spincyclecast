@@ -126,17 +126,17 @@ class RideRecorder(
         monitoring.cancel()
     }
 
-    /** Waits until [second] seconds have been ridden, ignoring time spent paused. */
+    /**
+     * Waits until [second] seconds have been ridden, ignoring time spent paused.
+     * A second ridden in full before the clock stopped counts, so a pause at the
+     * Planned Length can't hold the ride open.
+     */
     private suspend fun awaitSecond(startedAt: Duration, second: Int) {
         while (true) {
-            if (_paused.value) {
-                _paused.first { !it }
-                continue
-            }
-            val ridden = clock.now() - startedAt - pausedTotal
+            val ridden = (pausedAt ?: clock.now()) - startedAt - pausedTotal
             val target = second.seconds
             if (ridden >= target) return
-            delay(target - ridden)
+            if (_paused.value) _paused.first { !it } else delay(target - ridden)
         }
     }
 

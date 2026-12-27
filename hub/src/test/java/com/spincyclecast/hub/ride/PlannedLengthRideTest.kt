@@ -7,6 +7,7 @@ import com.spincyclecast.hub.RideHubState
 import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.storage.RideStatus
 import com.spincyclecast.hub.storage.WorkoutFamily
+import com.spincyclecast.hub.telemetry.MonotonicClock
 import com.spincyclecast.hub.telemetry.SimulatedRide
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
 import com.spincyclecast.hub.telemetry.TelemetryDevice
@@ -28,6 +29,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -68,8 +70,8 @@ class PlannedLengthRideTest {
         plan: RidePlan = workout,
         script: SimulatedRide = steady,
         alerter: RideAlerter = this@PlannedLengthRideTest.alerter,
+        clock: MonotonicClock = TestClock(testScheduler),
     ): Pair<RideHub, RideInProgress> {
-        val clock = TestClock(testScheduler)
         val rideHub = RideHub(
             { SimulatedTelemetrySource(script, clock) }, clock, TestWallClock(testScheduler), database.rides(),
             backgroundScope, alerter, steadyWatts = { 125 },
@@ -171,15 +173,14 @@ class PlannedLengthRideTest {
 
     @Test
     fun `Pause pressed as the ride finishes leaves no Pause open`() = runTest(dispatcher) {
-        val (rideHub, ride) = start()
-        advanceTimeBy(30.minutes - 1.seconds)
-        runCurrent()
-        advanceTimeBy(1.seconds)
+        // Time can pass the Planned Length before the recording wakes to write its last second.
+        var ahead = Duration.ZERO
+        val testClock = TestClock(testScheduler)
+        val (rideHub, ride) = start(clock = { testClock.now() + ahead })
+        pass(30.minutes - 500.milliseconds)
+        ahead = 500.milliseconds
 
         rideHub.pause()
-        runCurrent()
-        // Pause may have stopped the clock just short of the last second; riding on finishes it.
-        rideHub.resume()
         pass(1.seconds)
 
         assertEndedAt(rideHub, ride.rideId, 1800)

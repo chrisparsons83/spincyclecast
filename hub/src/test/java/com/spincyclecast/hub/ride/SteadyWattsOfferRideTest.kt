@@ -85,8 +85,8 @@ class SteadyWattsOfferRideTest {
 
     /**
      * Rides [plan] with [script] for [length] and returns the summary on screen.
-     * A Workout ridden to its Planned Length has ended itself by then; anything
-     * else is ended by hand.
+     * A Workout ridden to its Planned Length must have ended itself by then, so
+     * End ride is pressed only for anything else.
      */
     private suspend fun TestScope.ride(
         rider: Rider,
@@ -98,8 +98,11 @@ class SteadyWattsOfferRideTest {
         rider.rideHub.startRide(plan, backgroundScope)
         advanceTimeBy(length)
         runCurrent()
-        rider.rideHub.endRide()
-        runCurrent()
+        val endsItself = plan is RidePlan.Workout && length >= plan.lengthMinutes.minutes
+        if (!endsItself) {
+            rider.rideHub.endRide()
+            runCurrent()
+        }
         return assertIs<RideHubState.Ended>(rider.rideHub.state.value)
     }
 
