@@ -1,8 +1,13 @@
 package com.spincyclecast.hub
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import coil3.Image
+import coil3.asImage
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.spincyclecast.hub.history.history
 import com.spincyclecast.hub.queue.Feed
@@ -56,6 +61,9 @@ class ScreenshotTest {
 
     @get:Rule
     val compose = createComposeRule()
+
+    @get:Rule
+    val thumbnails = FakeThumbnails().apply { picture = ::standIn }
 
     /** Wednesday 2 December 2026. */
     private val today = LocalDate.parse("2026-12-02")
@@ -184,6 +192,21 @@ class ScreenshotTest {
             onOpenRide = {},
             onBack = {},
         )
+    }
+
+    /** A drawn picture for a video, in its own colour: a sky, a hill and a sun, the same on every run. */
+    private fun standIn(address: String): Image {
+        val hue = (address.hashCode() * 137).mod(360)
+        fun shade(value: Float) = android.graphics.Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.55f, value))
+        val bitmap = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        canvas.drawColor(shade(0.75f))
+        paint.color = shade(0.95f)
+        canvas.drawCircle(230f, 55f, 26f, paint)
+        paint.color = shade(0.45f)
+        canvas.drawOval(-80f, 100f, 260f, 300f, paint)
+        return bitmap.asImage()
     }
 
     private fun video(id: String, title: String, channel: String, minutes: Int) =

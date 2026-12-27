@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,16 +57,18 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.spincyclecast.design.CardShape
-import com.spincyclecast.design.GlassButton
 import com.spincyclecast.design.GlassCard
+import com.spincyclecast.design.GlassIconButton
 import com.spincyclecast.design.GradientButton
 import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.queue.CoverageMeter
@@ -501,7 +504,7 @@ private fun QueueRow(
         // Dragged over the other rows, it is outlined and opaque, so their text doesn't show through.
         GlassCard(if (dragging) Modifier.background(Palette.Base, CardShape) else Modifier, selected = dragging) {
             Row(
-                Modifier.fillMaxWidth().height(QUEUE_ROW_HEIGHT).padding(end = 12.dp),
+                Modifier.fillMaxWidth().height(QUEUE_ROW_HEIGHT).padding(end = 12.dp).semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -537,55 +540,72 @@ private fun QueueRow(
                 ) {
                     if (!video.fallbackChannel) Text(DRAG_HANDLE, style = MaterialTheme.typography.titleMedium)
                 }
+                VideoThumbnail(video.videoId, video.durationSeconds, video.live)
+                Spacer(Modifier.width(THUMBNAIL_GAP))
                 VideoText(
-                    video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
-                    live = video.live, fallbackChannel = video.fallbackChannel, progress = progress,
+                    video.title, video.channelTitle, Modifier.weight(1f),
+                    fallbackChannel = video.fallbackChannel, progress = progress, oneLine = true,
                 )
             }
         }
     }
 }
 
-private val QUEUE_ROW_HEIGHT = 56.dp
+private val QUEUE_ROW_HEIGHT = 72.dp
 private const val DRAG_HANDLE = "≡"
 
+/** The space between a video's thumbnail and its title. */
+internal val THUMBNAIL_GAP = 10.dp
+
 /**
- * A video's title over its channel and full length, as the builder and wizard
- * step 4 list it, marked watched or partly watched (with the time left) from
- * its Watch Progress; with [onChannelClick], tapping the channel line opens
- * the channel's page.
+ * A video's title over its channel, as the builder and wizard step 4 list it
+ * beside its thumbnail, marked watched or partly watched (with the time left)
+ * from its Watch Progress; with [onChannelClick], tapping the channel line
+ * opens the channel's page. A mark that doesn't fit beside the channel drops
+ * below it, unless the row has no room for that: then the channel gives way.
  */
 @Composable
 fun VideoText(
     title: String,
     channel: String,
-    durationSeconds: Int,
     modifier: Modifier = Modifier,
     onChannelClick: (() -> Unit)? = null,
-    /** A live stream has no length to show; it reads "Live". */
-    live: Boolean = false,
     /** The Fallback Channel's stream at the end of the queue. */
     fallbackChannel: Boolean = false,
     /** How far the rider has got into the video; null when never seen playing. */
     progress: WatchProgress? = null,
+    /** For a row of fixed height, which has no room for the mark below the channel. */
+    oneLine: Boolean = false,
 ) {
     Column(modifier) {
-        Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val length = if (live) stringResource(R.string.live) else formatDuration(durationSeconds)
+        Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val mark = when {
             fallbackChannel -> stringResource(R.string.fallback_channel)
             progress?.watched == true -> stringResource(R.string.watched)
             progress?.partlyWatched == true -> stringResource(R.string.partly_watched, formatDuration(progress.secondsLeft))
             else -> null
         }
-        Text(
-            if (mark != null) "$channel · $length · $mark" else "$channel · $length",
-            style = MaterialTheme.typography.bodySmall,
-            color = if (onChannelClick != null) Palette.AccentText else Palette.TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = if (onChannelClick != null) Modifier.clickable(onClick = onChannelClick).padding(vertical = 4.dp) else Modifier,
-        )
+        val style = MaterialTheme.typography.bodySmall
+        val color = if (onChannelClick != null) Palette.AccentText else Palette.TextSecondary
+        val line = if (onChannelClick != null) Modifier.clickable(onClick = onChannelClick).padding(vertical = 4.dp) else Modifier
+        val gap = Arrangement.spacedBy(4.dp)
+        val channelText: @Composable (Modifier) -> Unit = {
+            Text(channel, it, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val markText: @Composable () -> Unit = {
+            if (mark != null) Text("· $mark", style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (oneLine) {
+            Row(line, horizontalArrangement = gap) {
+                channelText(Modifier.weight(1f, fill = false))
+                markText()
+            }
+        } else {
+            FlowRow(line, horizontalArrangement = gap) {
+                channelText(Modifier)
+                markText()
+            }
+        }
     }
 }
 
@@ -695,17 +715,19 @@ private fun LoadingRow(text: String) {
 private fun VideoRow(video: Video, queued: Boolean, progress: WatchProgress?, onClick: () -> Unit, onOpenChannel: () -> Unit) {
     GlassCard(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.padding(start = CARD_PADDING, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            Modifier.padding(8.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            VideoText(
-                video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
-                onChannelClick = onOpenChannel, live = video.live, progress = progress,
-            )
+            VideoThumbnail(video.videoId, video.durationSeconds, video.live, onTap = onClick)
+            Spacer(Modifier.width(THUMBNAIL_GAP))
+            VideoText(video.title, video.channelTitle, Modifier.weight(1f), onChannelClick = onOpenChannel, progress = progress)
             Spacer(Modifier.width(8.dp))
-            GlassButton(onClick = onClick, selected = queued) {
-                Text(stringResource(if (queued) R.string.queued else R.string.add))
-            }
+            GlassIconButton(
+                painterResource(if (queued) R.drawable.ic_check else R.drawable.ic_add),
+                label = stringResource(if (queued) R.string.queued else R.string.add),
+                onClick = onClick,
+                selected = queued,
+            )
         }
     }
 }
