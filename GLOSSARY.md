@@ -16,6 +16,10 @@ _Avoid_: receiver, TV app, Cast receiver
 The live ride numbers drawn on top of the TV's full-screen video, grouped into cards and docked to one side of the screen (a strip on the left or right, a band on the top or bottom); the rider moves it to another side, shows it or hides it from the Ride Hub mid-ride.
 _Avoid_: sidebar, HUD, panel
 
+**Overscan**:
+The outer edge of the picture that a TV crops off by zooming in slightly; the Telemetry Overlay and the Signal Lost banner keep clear of it.
+_Avoid_: zoom, safe area, bezel
+
 **Overlay Frame**:
 Exactly what the Telemetry Overlay shows for one second of a ride, worked out on the Ride Hub and sent to the TV Companion once a second, so the TV never disagrees with the Ride Screen.
 _Avoid_: tick, update, telemetry packet
