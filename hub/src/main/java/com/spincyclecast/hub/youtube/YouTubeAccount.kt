@@ -8,12 +8,14 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -36,17 +38,31 @@ class YouTubeAccount(context: Context) {
 
     /**
      * A token for the Data API, fetched without showing anything; null when
-     * the rider must sign in first.
+     * the rider must sign in first. Throws an [IOException] when Google can't
+     * be reached for one, which says nothing about the sign-in.
      */
     suspend fun accessToken(): String? {
         val result = try {
             client.authorize(request()).await()
-        } catch (_: ApiException) {
+        } catch (error: ApiException) {
+            if (error.statusCode in UNREACHABLE) {
+                _signedIn.value = false
+                throw IOException("Couldn't reach Google for a YouTube token", error)
+            }
             null
         }
         val token = result?.takeUnless { it.hasResolution() }?.accessToken
         _signedIn.value = token != null
         return token
+    }
+
+    /** Brings [signedIn] up to date; with Google out of reach the rider counts as signed out. */
+    suspend fun checkSignedIn() {
+        try {
+            accessToken()
+        } catch (_: IOException) {
+            // Already shown as signed out.
+        }
     }
 
     /**
@@ -90,6 +106,9 @@ class YouTubeAccount(context: Context) {
 
     private companion object {
         const val YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube"
+
+        /** The failures that mean the network, not the rider's sign-in. */
+        val UNREACHABLE = setOf(CommonStatusCodes.NETWORK_ERROR, CommonStatusCodes.TIMEOUT)
     }
 }
 

@@ -96,9 +96,13 @@ interface RideDao {
     @Query("DELETE FROM ride_queue_entry WHERE rideId = :rideId")
     suspend fun deleteQueue(rideId: Long)
 
-    /** Replaces the ride [rideId]'s Ride Queue with [queue], as when videos gone from YouTube are dropped. */
+    /**
+     * Replaces the ride [rideId]'s Ride Queue with [queue], as when videos gone
+     * from YouTube are dropped; a no-op for a ride since deleted.
+     */
     @Transaction
     suspend fun replaceQueue(rideId: Long, queue: List<QueuedVideo>) {
+        if (ride(rideId) == null) return
         deleteQueue(rideId)
         insertQueue(queue.mapIndexed { position, video -> video.toRideQueueEntry(rideId, position) })
     }

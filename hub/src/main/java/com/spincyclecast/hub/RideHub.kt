@@ -126,6 +126,9 @@ class RideHub(
 
     private val changing = Mutex()
 
+    /** The Ride Queue's writing for the latest ride started with one, to write again if it fails. */
+    private var playlistWriting: MutableStateFlow<RidePlaylist>? = null
+
     init {
         // A ride's row is written when it starts, so one still Incomplete when
         // the app launches was cut short by the app dying: offer it back.
@@ -175,8 +178,25 @@ class RideHub(
         if (queue.isEmpty() || writer == null) return NO_PLAYLIST
         val ride = rides.ride(rideId) ?: return NO_PLAYLIST
         val playlist = MutableStateFlow<RidePlaylist>(RidePlaylist.Writing())
+        playlistWriting = playlist
         scope.launch { writer.write(ride, queue, rides, playlist) }
         return playlist
+    }
+
+    /**
+     * Writes the Ride Queue of the ride under way to YouTube again, as the
+     * first write did; a no-op unless its writing has failed, so there is only
+     * ever one write at a time.
+     */
+    fun retryPlaylist() = locked {
+        val riding = _state.value as? RideHubState.Riding ?: return@locked
+        val playlist = playlistWriting?.takeIf { it === riding.playlist } ?: return@locked
+        val failed = playlist.value as? RidePlaylist.Failed ?: return@locked
+        val writer = ridePlaylists ?: return@locked
+        val ride = rides.ride(riding.ride.rideId) ?: return@locked
+        val queue = rides.queuedVideos(ride.id)
+        playlist.value = RidePlaylist.Writing(failed.dropped)
+        scope.launch { writer.write(ride, queue, rides, playlist, again = true) }
     }
 
     /**
