@@ -240,9 +240,9 @@ class TvLinkRideTest {
         await { it.firstOrNull() is HubMessage.StateSync }
         val started = received.value.first() as HubMessage.StateSync
         assertEquals(OverlayPlacement(OverlaySide.Left, visible = true), started.overlay)
-        assertEquals(listOf(0, 120, 240, 360, 1500), started.steps.map { it.startSecond })
+        assertEquals(listOf(0, 120, 1680), started.steps.map { it.startSecond })
         assertEquals(1800, started.steps.last().endSecond)
-        await { messages -> messages.any { it is HubMessage.OverlayFrame && it.step?.name == "Warm-up 1/3" } }
+        await { messages -> messages.any { it is HubMessage.OverlayFrame && it.step?.name == "Warm-up" } }
         rideHub.endRide()
     }
 
@@ -340,7 +340,7 @@ class TvLinkRideTest {
         await { it.firstOrNull() is HubMessage.StateSync }
         val sync = received.value.first() as HubMessage.StateSync
         assertEquals(OverlayPlacement(OverlaySide.Top, visible = true), sync.overlay)
-        assertEquals(listOf(0, 120, 240, 360, 1500), sync.steps.map { it.startSecond })
+        assertEquals(listOf(0, 120, 1680), sync.steps.map { it.startSecond })
         assertTrue(sync.frame.paused, "the sync carries the ride's status: $sync")
         assertEquals(ridden, sync.frame.elapsedSeconds)
         assertEquals(TvStatus.Connected, link.status.value)
@@ -428,7 +428,7 @@ class TvLinkRideTest {
         await { it.firstOrNull() is HubMessage.StateSync }
         val sync = received.value.first() as HubMessage.StateSync
         assertEquals(OverlayPlacement(OverlaySide.Left, visible = true), sync.overlay)
-        assertEquals(5, sync.steps.size)
+        assertEquals(3, sync.steps.size)
         assertTrue(sync.frame.elapsedSeconds >= 2, "the current frame, not the first second: $sync")
         assertEquals(150, sync.frame.watts)
         rideHub.endRide()

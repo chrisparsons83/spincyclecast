@@ -23,6 +23,7 @@ import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
 import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.telemetry.simulatedRide
+import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.shared.CurrentStep
 import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
@@ -60,10 +61,10 @@ class OverlayFrameRideTest {
     @AfterTest
     fun closeDatabase() = database.close()
 
-    /** 200 W Steady Watts nudged down 20 W: a warm-up of 99–117, 117–135 and 144–162 W, then a block of 171–189 W. */
+    /** 200 W Steady Watts nudged down 20 W: a warm-up of 108–126 W, a block of 171–189 W, then a cool-down of 108–126 W. */
     private val endurance = RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = -20, shape = null)
     private val enduranceScript = simulatedRide {
-        segment(2.minutes, watts = 108, cadenceRpm = 85.0, resistance = 20, heartRateBpm = 110)
+        segment(2.minutes, watts = 108, cadenceRpm = 65.0, resistance = 20, heartRateBpm = 110)
         segment(2.minutes, watts = 126, cadenceRpm = 85.0, resistance = 22, heartRateBpm = 115)
         segment(2.minutes, watts = 153, cadenceRpm = 85.0, resistance = 26, heartRateBpm = 120)
         segment(18.minutes, watts = 180, cadenceRpm = 98.0, resistance = 30, heartRateBpm = 124)
@@ -80,10 +81,10 @@ class OverlayFrameRideTest {
                 watts = 108,
                 wattsFit = Fit.In,
                 averageWatts = 108,
-                step = CurrentStep("Warm-up 1/3", index = 0, WattRange(99, 117), secondsLeft = 59),
-                nextStep = NextStep("Warm-up 2/3", WattRange(117, 135), lengthSeconds = 120),
+                step = CurrentStep("Warm-up", index = 0, WattRange(108, 126), secondsLeft = 59),
+                nextStep = NextStep("Endurance", WattRange(171, 189), lengthSeconds = 1560),
                 knob = 20,
-                cadenceRpm = 85,
+                cadenceRpm = 65,
                 cadenceFit = Fit.In,
                 heartRateBpm = 110,
                 heartRateFit = Fit.Under,
@@ -96,8 +97,8 @@ class OverlayFrameRideTest {
         )
 
         val block = frameAfter(ride, 10.minutes - 61.seconds)
-        assertEquals(CurrentStep("Endurance", index = 3, WattRange(171, 189), secondsLeft = 900), block.step)
-        assertEquals(NextStep("Cool-down", WattRange(99, 117), lengthSeconds = 300), block.nextStep)
+        assertEquals(CurrentStep("Endurance", index = 1, WattRange(171, 189), secondsLeft = 1080), block.step)
+        assertEquals(NextStep("Cool-down", WattRange(108, 126), lengthSeconds = 120), block.nextStep)
         assertEquals(Fit.In, block.wattsFit)
         assertEquals(Fit.Over, block.cadenceFit, "98 rpm is over the 80–95 rpm band")
         assertEquals(Fit.In, block.heartRateFit)
@@ -121,7 +122,45 @@ class OverlayFrameRideTest {
         val frame = frameAfter(ride, 2.minutes + 1.seconds)
 
         assertEquals(114, frame.watts)
-        assertEquals(Fit.Under, frame.wattsFit, "114 W is under the second warm-up step's 117–135 W")
+        assertEquals(Fit.Under, frame.wattsFit, "114 W is under the block's 171–189 W")
+        ride.end()
+    }
+
+    @Test
+    fun `in a warm-up or cool-down, cadence shows as in band while the watts shown are in band`() = runTest(dispatcher) {
+        // Everything at 58 rpm, under the warm-up's and cool-down's 60–70 and the block's 80–95 rpm.
+        val script = simulatedRide {
+            segment(20.seconds, watts = 117, cadenceRpm = 58.0, resistance = 20)
+            segment(20.seconds, watts = 90, cadenceRpm = 58.0, resistance = 18)
+            segment(22.seconds, watts = 117, cadenceRpm = 58.0, resistance = 20)
+            segment(1.seconds, watts = 135, cadenceRpm = 58.0, resistance = 22)
+            segment(27.minutes, watts = 180, cadenceRpm = 58.0, resistance = 30)
+            segment(3.minutes, watts = 117, cadenceRpm = 58.0, resistance = 20)
+        }
+        val ride = startRide(script, endurance)
+
+        assertEquals(Fit.In, frameAfter(ride, 10.seconds).cadenceFit, "warm-up, watts in band")
+        assertEquals(Fit.Under, frameAfter(ride, 20.seconds).cadenceFit, "warm-up, watts under the band")
+        val spike = frameAfter(ride, 33.seconds)
+        assertEquals(123, spike.watts)
+        assertEquals(Fit.In, spike.cadenceFit, "the watts shown are in band, though this second's 135 W are not")
+
+        val block = frameAfter(ride, 10.minutes - 63.seconds)
+        assertEquals(Fit.In, block.wattsFit)
+        assertEquals(Fit.Under, block.cadenceFit, "the block judges cadence against its own band")
+
+        assertEquals(Fit.In, frameAfter(ride, 19.minutes).cadenceFit, "cool-down, watts in band")
+        ride.end()
+    }
+
+    @Test
+    fun `an Intervals Workout's warm-up is numbered as two steps`() = runTest(dispatcher) {
+        val intervals = RidePlan.Workout(WorkoutFamily.Intervals, lengthMinutes = 30, nudgeWatts = 0, shape = WorkoutShape.ShortIntervals)
+        val ride = startRide(enduranceScript, intervals)
+
+        assertEquals("Warm-up 1/2", frameAfter(ride, 1.seconds).step?.name)
+        assertEquals("Warm-up 2/2", frameAfter(ride, 2.minutes).step?.name)
+        assertEquals("Interval 1/5", frameAfter(ride, 3.minutes).step?.name)
         ride.end()
     }
 
@@ -172,14 +211,14 @@ class OverlayFrameRideTest {
         val steps = overlaySteps(ride)
 
         assertEquals(
-            listOf(0 to 120, 120 to 240, 240 to 360, 360 to 1500, 1500 to 1800),
+            listOf(0 to 120, 120 to 1680, 1680 to 1800),
             steps.map { it.startSecond to it.endSecond },
         )
-        assertEquals(WattRange(171, 189), steps[3].watts)
+        assertEquals(WattRange(171, 189), steps[1].watts)
         // The block sits at exactly Steady Watts, the yellow of the step profiles.
         // The main block is ridden at Steady Watts, so it takes the scale's colour for exactly 1.0.
         val atSteadyWatts = Palette.IntensityStops.single { (fraction, _) -> fraction == 1.0 }.second
-        assertEquals(OverlayStep(360, 1500, WattRange(171, 189), colorArgb = atSteadyWatts.toArgb()), steps[3])
+        assertEquals(OverlayStep(120, 1680, WattRange(171, 189), colorArgb = atSteadyWatts.toArgb()), steps[1])
         ride.end()
     }
 
