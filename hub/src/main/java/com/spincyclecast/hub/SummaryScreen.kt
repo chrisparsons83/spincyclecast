@@ -246,17 +246,17 @@ private fun SummaryScreenPreview() {
     RideHubTheme {
         SummaryScreen(
             RideSummary(
-                secondsRidden = 2735, kilojoules = 342.0, kilocalories = 340.6, averageWatts = 125.2, peakWatts = 151,
+                secondsRidden = 2700, kilojoules = 342.0, kilocalories = 340.6, averageWatts = 125.2, peakWatts = 151,
                 averageHeartRateBpm = 123.6, maxHeartRateBpm = 131, averageCadenceRpm = 86.4,
-                estimatedSeconds = 12, stepSecondsInBand = listOf(470, 2700, 295), wattsAtTargetHr = 131.4,
+                estimatedSeconds = 12, stepSecondsInBand = listOf(110, 2350, 105), wattsAtTargetHr = 131.4,
             ),
             offersDiscard = false,
             workoutFamily = WorkoutFamily.Endurance,
             workoutShape = null,
             steps = listOf(
-                WorkoutStep(0, 480, StepKind.WarmUp, WattBand(77, 91), CadenceBand(80, 95)),
-                WorkoutStep(480, 3300, StepKind.EnduranceBlock, WattBand(133, 147), CadenceBand(80, 95)),
-                WorkoutStep(3300, 3600, StepKind.CoolDown, WattBand(77, 91), CadenceBand(80, 95)),
+                WorkoutStep(0, 120, StepKind.WarmUp, WattBand(84, 98), CadenceBand(60, 70)),
+                WorkoutStep(120, 2580, StepKind.EnduranceBlock, WattBand(133, 147), CadenceBand(80, 95)),
+                WorkoutStep(2580, 2700, StepKind.CoolDown, WattBand(84, 98), CadenceBand(60, 70)),
             ),
             nudgedSteadyWatts = 140,
             steadyWattsOffer = SteadyWattsOffer(

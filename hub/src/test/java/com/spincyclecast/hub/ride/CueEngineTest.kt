@@ -15,10 +15,11 @@ import kotlin.test.assertNull
 class CueEngineTest {
 
     private val cadence = CadenceBand(80, 95)
+    private val spin = CadenceBand(60, 70)
     private val steps = listOf(WorkoutStep(0, 600, StepKind.EnduranceBlock, WattBand(190, 210), cadence))
     private val enduranceSteps = listOf(
-        WorkoutStep(0, 360, StepKind.WarmUp, WattBand(150, 170), cadence),
-        WorkoutStep(360, 1500, StepKind.EnduranceBlock, WattBand(190, 210), cadence),
+        WorkoutStep(0, 120, StepKind.WarmUp, WattBand(150, 170), spin),
+        WorkoutStep(120, 1500, StepKind.EnduranceBlock, WattBand(190, 210), cadence),
     )
 
     private fun engine(
@@ -36,6 +37,51 @@ class CueEngineTest {
         )
 
         assertEquals(Change.Cadence(Direction.Up, 80), cue?.change)
+    }
+
+    @Test
+    fun `an Endurance block, an Interval and a Climb cue cadence with the watts in band`() {
+        for (kind in listOf(StepKind.EnduranceBlock, StepKind.Interval, StepKind.Climb)) {
+            val cue = engine(steps = listOf(WorkoutStep(0, 600, kind, WattBand(190, 210), cadence))).cue(
+                samples(seconds = 10),
+                LiveNumbers(watts = 200, cadenceRpm = 58.0, resistance = 40),
+                secondsRidden = 10,
+            )
+
+            assertEquals(Change.Cadence(Direction.Up, 80), cue?.change, "$kind")
+        }
+    }
+
+    @Test
+    fun `in a warm-up or cool-down, watts in band need no change whatever the cadence`() {
+        for (kind in listOf(StepKind.WarmUp, StepKind.CoolDown)) {
+            for (rpm in listOf(58.0, 85.0)) {
+                assertNull(spinChange(kind, watts = 200, cadenceRpm = rpm, resistance = 40), "$kind at $rpm rpm")
+            }
+        }
+    }
+
+    @Test
+    fun `in a warm-up or cool-down, watts out of band cue the cadence first when that would bring them back`() {
+        for (kind in listOf(StepKind.WarmUp, StepKind.CoolDown)) {
+            assertEquals(Change.Cadence(Direction.Up, 60), spinChange(kind, watts = 170, cadenceRpm = 58.0, resistance = 35), "$kind")
+            assertEquals(Change.Cadence(Direction.Down, 70), spinChange(kind, watts = 230, cadenceRpm = 80.0, resistance = 45), "$kind")
+        }
+    }
+
+    @Test
+    fun `in a warm-up or cool-down, a cadence cue that would push the watts further out gives way to the knob`() {
+        for (kind in listOf(StepKind.WarmUp, StepKind.CoolDown)) {
+            assertEquals(Change.Knob(Direction.Down, 40), spinChange(kind, watts = 230, cadenceRpm = 58.0, resistance = 45), "$kind")
+            assertEquals(Change.Knob(Direction.Up, 40), spinChange(kind, watts = 170, cadenceRpm = 80.0, resistance = 35), "$kind")
+        }
+    }
+
+    @Test
+    fun `in a warm-up or cool-down with no live watts, the cadence is cued`() {
+        for (kind in listOf(StepKind.WarmUp, StepKind.CoolDown)) {
+            assertEquals(Change.Cadence(Direction.Up, 60), spinChange(kind, watts = null, cadenceRpm = 58.0, resistance = 40), "$kind")
+        }
     }
 
     @Test
@@ -97,32 +143,15 @@ class CueEngineTest {
     }
 
     @Test
-    fun `no HR cue during the warm-up, and the first three minutes of the Endurance block are silent too`() {
-        val warmUp = WorkoutStep(0, 360, StepKind.WarmUp, WattBand(150, 170), cadence)
-        val block = WorkoutStep(360, 1500, StepKind.EnduranceBlock, WattBand(190, 210), cadence)
-        val steps = listOf(warmUp, block)
-        val highHr = 150
+    fun `no HR cue before minute 10 of the ride, and the knob cue works until then`() {
+        fun cueAt(secondsRidden: Int) = engine(enduranceSteps).cue(
+            samples(seconds = secondsRidden, idealWatts = 170, heartRateBpm = 110),
+            LiveNumbers(watts = 170, cadenceRpm = 85.0, resistance = 35),
+            secondsRidden = secondsRidden,
+        )?.change
 
-        val duringWarmUp = engine(steps).cue(
-            samples(seconds = 300, idealWatts = 140, heartRateBpm = highHr),
-            LiveNumbers(watts = 140, cadenceRpm = 85.0, resistance = 30),
-            secondsRidden = 300,
-        )
-        assertIs<Change.Knob>(duringWarmUp?.change, "the step cue is not replaced by an HR cue in the warm-up")
-
-        val justBefore = engine(steps).cue(
-            samples(seconds = 539, idealWatts = 170, heartRateBpm = highHr),
-            LiveNumbers(watts = 170, cadenceRpm = 85.0, resistance = 30),
-            secondsRidden = 539,
-        )
-        assertIs<Change.Knob>(justBefore?.change, "3 minutes after the warm-up, HR still does not cue")
-
-        val justAfter = engine(steps).cue(
-            samples(seconds = 541, idealWatts = 170, heartRateBpm = highHr),
-            LiveNumbers(watts = 170, cadenceRpm = 85.0, resistance = 30),
-            secondsRidden = 541,
-        )
-        assertEquals(Change.HeartRate(Direction.Down, wattsDelta = 15, knobSteps = 3), justAfter?.change)
+        assertEquals(Change.Knob(Direction.Up, 40), cueAt(599), "9:59")
+        assertEquals(Change.HeartRate(Direction.Up, wattsDelta = 15, knobSteps = 3), cueAt(600), "10:00")
     }
 
     @Test
@@ -133,25 +162,25 @@ class CueEngineTest {
             secondsRidden = secondsRidden,
         )?.change
 
-        assertEquals(Change.HeartRate(Direction.Down, 15, 3), cueAt(541), "the first cue at 9:00")
-        assertEquals(Change.HeartRate(Direction.Down, 15, 3), cueAt(555), "it stays up for 15 s")
-        assertNull(cueAt(556), "it goes away")
-        assertNull(cueAt(600), "and is not repeated during the lockout")
-        assertNull(cueAt(630), "89 s after the cue, still locked")
-        assertEquals(Change.HeartRate(Direction.Down, 15, 3), cueAt(631), "90 s after the cue, a reminder")
+        assertEquals(Change.HeartRate(Direction.Down, 15, 3), cueAt(600), "the first cue at 10:00")
+        assertEquals(Change.HeartRate(Direction.Down, 15, 3), cueAt(614), "it stays up for 15 s")
+        assertNull(cueAt(615), "it goes away")
+        assertNull(cueAt(660), "and is not repeated during the lockout")
+        assertNull(cueAt(689), "89 s after the cue, still locked")
+        assertEquals(Change.HeartRate(Direction.Down, 15, 3), cueAt(690), "90 s after the cue, a reminder")
     }
 
     @Test
     fun `an HR cue goes away as soon as smoothed HR is back inside the band`() {
-        // HR is high until second 540, then settles into the band; the cue
-        // fired at 540 must not linger over the next 15 s.
-        val samples = List(541) { sample(it, heartRateBpm = 150) } +
-            List(20) { sample(541 + it, heartRateBpm = 125) }
+        // HR is high until minute 10, then settles into the band; the cue
+        // fired then must not linger over the rest of its 15 s.
+        val samples = List(600) { sample(it, heartRateBpm = 150) } +
+            List(12) { sample(600 + it, heartRateBpm = 125) }
 
         val change = engine(enduranceSteps).cue(
             samples,
             LiveNumbers(watts = 200, cadenceRpm = 85.0, resistance = 40),
-            secondsRidden = 561,
+            secondsRidden = 612,
         )?.change
 
         assertNull(change, "HR is back in band, so neither the HR cue nor a stale step cue is right")
@@ -160,9 +189,9 @@ class CueEngineTest {
     @Test
     fun `HR high never cues up against drift, even when the watts are under the band`() {
         val change = engine(enduranceSteps).cue(
-            samples(seconds = 600, idealWatts = 170, heartRateBpm = 150),
+            samples(seconds = 660, idealWatts = 170, heartRateBpm = 150),
             LiveNumbers(watts = 170, cadenceRpm = 85.0, resistance = 35),
-            secondsRidden = 600,
+            secondsRidden = 660,
         )?.change
 
         assertNull(change, "the watt band would say knob up, but HR wins")
@@ -171,13 +200,13 @@ class CueEngineTest {
     @Test
     fun `once HR is back in band after easing off, the watt band never cues the knob back up`() {
         // HR drifted high and the rider eased off under the band; HR has settled back inside.
-        val samples = List(541) { sample(it, watts = 200, heartRateBpm = 150) } +
-            List(120) { sample(541 + it, watts = 170, resistance = 35, heartRateBpm = 125) }
+        val samples = List(600) { sample(it, watts = 200, heartRateBpm = 150) } +
+            List(120) { sample(600 + it, watts = 170, resistance = 35, heartRateBpm = 125) }
 
         val change = engine(enduranceSteps).cue(
             samples,
             LiveNumbers(watts = 170, cadenceRpm = 85.0, resistance = 35),
-            secondsRidden = 661,
+            secondsRidden = 720,
         )?.change
 
         assertNull(change, "the watt band would say knob up, but that is cueing up against drift")
@@ -186,9 +215,9 @@ class CueEngineTest {
     @Test
     fun `while HR drives the block, the watt band never cues the knob down either`() {
         val change = engine(enduranceSteps).cue(
-            samples(seconds = 661, idealWatts = 230, heartRateBpm = 125),
+            samples(seconds = 720, idealWatts = 230, heartRateBpm = 125),
             LiveNumbers(watts = 230, cadenceRpm = 85.0, resistance = 45),
-            secondsRidden = 661,
+            secondsRidden = 720,
         )?.change
 
         assertNull(change, "HR is in band, so HR wins over watts above the band")
@@ -197,9 +226,9 @@ class CueEngineTest {
     @Test
     fun `cadence is still cued while HR is out of band between HR cues`() {
         val change = engine(enduranceSteps).cue(
-            samples(seconds = 600, idealWatts = 200, heartRateBpm = 150),
+            samples(seconds = 660, idealWatts = 200, heartRateBpm = 150),
             LiveNumbers(watts = 200, cadenceRpm = 70.0, resistance = 40),
-            secondsRidden = 600,
+            secondsRidden = 660,
         )?.change
 
         assertEquals(Change.Cadence(Direction.Up, 80), change, "the HR cue has gone; cadence is still the family's feel")
@@ -208,16 +237,16 @@ class CueEngineTest {
     @Test
     fun `HR low cues a push with knob steps, and HR in band leaves the step cues alone`() {
         val low = engine(enduranceSteps).cue(
-            samples(seconds = 541, idealWatts = 170, heartRateBpm = 110),
+            samples(seconds = 600, idealWatts = 170, heartRateBpm = 110),
             LiveNumbers(watts = 170, cadenceRpm = 85.0, resistance = 35),
-            secondsRidden = 541,
+            secondsRidden = 600,
         )
         assertEquals(Change.HeartRate(Direction.Up, wattsDelta = 15, knobSteps = 3), low?.change)
 
         val inBand = engine(enduranceSteps).cue(
-            samples(seconds = 541, idealWatts = 170, heartRateBpm = 125),
+            samples(seconds = 600, idealWatts = 170, heartRateBpm = 125),
             LiveNumbers(watts = 170, cadenceRpm = 75.0, resistance = 35),
-            secondsRidden = 541,
+            secondsRidden = 600,
         )
         assertEquals(Change.Cadence(Direction.Up, 80), inBand?.change)
     }
@@ -225,9 +254,9 @@ class CueEngineTest {
     @Test
     fun `a ride without the HR Strap runs on watts and the step cues`() {
         val cue = engine(enduranceSteps).cue(
-            samples(seconds = 541, idealWatts = 170, heartRateBpm = null),
+            samples(seconds = 600, idealWatts = 170, heartRateBpm = null),
             LiveNumbers(watts = 170, cadenceRpm = 85.0, resistance = 35),
-            secondsRidden = 541,
+            secondsRidden = 600,
         )
 
         assertEquals(Change.Knob(Direction.Up, 40), cue?.change)
@@ -235,21 +264,29 @@ class CueEngineTest {
 
     @Test
     fun `outside Endurance, HR never drives the targets`() {
-        val intervals = listOf(WorkoutStep(0, 600, StepKind.Interval, WattBand(190, 210), cadence))
+        val intervals = listOf(WorkoutStep(0, 900, StepKind.Interval, WattBand(190, 210), cadence))
         val cue = engine(steps = intervals, family = WorkoutFamily.Intervals).cue(
-            samples(seconds = 541, idealWatts = 170, heartRateBpm = 160),
+            samples(seconds = 600, idealWatts = 170, heartRateBpm = 160),
             LiveNumbers(watts = 170, cadenceRpm = 85.0, resistance = 35),
-            secondsRidden = 541,
+            secondsRidden = 600,
         )
 
         assertEquals(Change.Knob(Direction.Up, 40), cue?.change)
     }
 
-    /** R30 150 W, R35 175 W, R40 200 W at 85 rpm, ten Samples each. */
-    private fun learned(): KnobHintTable = KnobHintTable.learnedFrom(
-        List(10) { sample(it, watts = 150, cadenceRpm = 85.0, resistance = 30) } +
-            List(10) { sample(10 + it, watts = 175, cadenceRpm = 85.0, resistance = 35) } +
-            List(10) { sample(20 + it, watts = 200, cadenceRpm = 85.0, resistance = 40) },
+    /** The cue in a [kind] step of 190–210 W at 60–70 rpm, with a knob hint of 40. */
+    private fun spinChange(kind: StepKind, watts: Int?, cadenceRpm: Double, resistance: Int): Change? =
+        engine(steps = listOf(WorkoutStep(0, 600, kind, WattBand(190, 210), spin)), hints = learned(cadenceRpm = 65.0)).cue(
+            samples(seconds = 10),
+            LiveNumbers(watts = watts, cadenceRpm = cadenceRpm, resistance = resistance),
+            secondsRidden = 10,
+        )?.change
+
+    /** R30 150 W, R35 175 W, R40 200 W at [cadenceRpm], ten Samples each. */
+    private fun learned(cadenceRpm: Double = 85.0): KnobHintTable = KnobHintTable.learnedFrom(
+        List(10) { sample(it, watts = 150, cadenceRpm = cadenceRpm, resistance = 30) } +
+            List(10) { sample(10 + it, watts = 175, cadenceRpm = cadenceRpm, resistance = 35) } +
+            List(10) { sample(20 + it, watts = 200, cadenceRpm = cadenceRpm, resistance = 40) },
     )
 
     /**

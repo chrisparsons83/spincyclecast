@@ -353,11 +353,12 @@ internal const val MINI_PROFILE = "mini-profile"
 
 /** The Workout the previews and the screenshots draw. */
 internal val previewSteps = listOf(
-    previewStep(0, 480, WattRange(80, 95), ofSteadyWatts = 0.65),
-    previewStep(480, 600, WattRange(160, 175), ofSteadyWatts = 1.25),
-    previewStep(600, 720, WattRange(95, 110), ofSteadyWatts = 0.8),
-    previewStep(720, 840, WattRange(160, 175), ofSteadyWatts = 1.25),
-    previewStep(840, 1140, WattRange(80, 95), ofSteadyWatts = 0.65),
+    previewStep(0, 120, WattRange(80, 95), ofSteadyWatts = 0.65),
+    previewStep(120, 300, WattRange(125, 140), ofSteadyWatts = 1.0),
+    previewStep(300, 420, WattRange(160, 175), ofSteadyWatts = 1.25),
+    previewStep(420, 540, WattRange(95, 110), ofSteadyWatts = 0.8),
+    previewStep(540, 660, WattRange(160, 175), ofSteadyWatts = 1.25),
+    previewStep(660, 780, WattRange(80, 95), ofSteadyWatts = 0.65),
 )
 
 private fun previewStep(start: Int, end: Int, watts: WattRange, ofSteadyWatts: Double) =
@@ -365,10 +366,10 @@ private fun previewStep(start: Int, end: Int, watts: WattRange, ofSteadyWatts: D
 
 private val previewFrame = HubMessage.OverlayFrame(
     watts = 168, wattsFit = Fit.In, averageWatts = 131,
-    step = CurrentStep("Interval 2/2", index = 3, WattRange(160, 175), secondsLeft = 8),
-    nextStep = NextStep("Cool-down", WattRange(80, 95), lengthSeconds = 300),
+    step = CurrentStep("Interval 2/2", index = 4, WattRange(160, 175), secondsLeft = 8),
+    nextStep = NextStep("Cool-down", WattRange(80, 95), lengthSeconds = 120),
     knob = 36, knobHint = 38, knobFit = Fit.Under, cadenceRpm = 92, cadenceHintRpm = 90, cadenceFit = Fit.In,
-    heartRateBpm = 151, kcal = 212, elapsedSeconds = 832, remainingSeconds = 308,
+    heartRateBpm = 151, kcal = 212, elapsedSeconds = 652, remainingSeconds = 128,
 )
 
 @Preview(widthDp = 192, heightDp = 540)

@@ -85,9 +85,9 @@ class ScreenshotTest {
 
     private val frame = HubMessage.OverlayFrame(
         watts = 168, wattsFit = Fit.In, averageWatts = 131,
-        step = CurrentStep("Interval 2/2", index = 3, WattRange(160, 175), secondsLeft = 45),
-        nextStep = NextStep("Cool-down", WattRange(80, 95), lengthSeconds = 300),
+        step = CurrentStep("Interval 2/2", index = 4, WattRange(160, 175), secondsLeft = 45),
+        nextStep = NextStep("Cool-down", WattRange(80, 95), lengthSeconds = 120),
         knob = 36, knobHint = 38, knobFit = Fit.Under, cadenceRpm = 92, cadenceHintRpm = 90, cadenceFit = Fit.In,
-        heartRateBpm = 151, kcal = 212, elapsedSeconds = 795, remainingSeconds = 345,
+        heartRateBpm = 151, kcal = 212, elapsedSeconds = 615, remainingSeconds = 165,
     )
 }

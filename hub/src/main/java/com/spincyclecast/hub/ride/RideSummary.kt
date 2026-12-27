@@ -129,7 +129,7 @@ private fun estimateShortGaps(values: List<Int?>): List<Estimate?> {
 }
 
 /** Minutes 10–25 of the ride, by second offset: where Watts at Target HR is measured. */
-private val TARGET_HR_WINDOW_SECONDS = 10 * 60 until 25 * 60
+internal val TARGET_HR_WINDOW_SECONDS = 10 * 60 until 25 * 60
 
 /** A missing stretch longer than this is left out of kcal and average watts rather than guessed. */
 private const val MAX_ESTIMATED_GAP_SECONDS = 30

@@ -19,7 +19,7 @@ data class StepCue(
     val change: Change?,
 )
 
-/** What the rider should change, cadence first and resistance second, unless an Endurance HR cue wins. */
+/** What the rider should change, cadence or resistance, unless an Endurance HR cue wins. */
 sealed interface Change {
     val direction: Direction
 
@@ -44,12 +44,15 @@ enum class Direction(val sign: Int) { Up(1), Down(-1) }
  * ride's Samples and live numbers.
  *
  * Cadence comes first, then the knob, so the rider fixes the easier thing
- * first. On an Endurance ride the HR band wins: once the rider is past the
- * warm-up and three minutes more, a smoothed HR outside the band's own cue
- * band asks for an HR-sized change, and from then on, while the HR Strap
- * gives a smoothed HR, no knob cue is shown either way, so the app never cues
- * up against drift. Cadence is the family's feel, not its intensity, so it is
- * still cued.
+ * first. A warm-up or cool-down follows watts first instead: nothing is cued
+ * while they are in band, and a cadence cue that would push them further out
+ * gives way to the knob.
+ *
+ * On an Endurance ride the HR band wins: from minute 10 of the ride, a
+ * smoothed HR outside the band's own cue band asks for an HR-sized change, and
+ * from then on, while the HR Strap gives a smoothed HR, no knob cue is shown
+ * either way, so the app never cues up against drift. Cadence is the family's
+ * feel, not its intensity, so it is still cued.
  */
 class CueEngine(
     private val steps: List<WorkoutStep>,
@@ -84,15 +87,16 @@ class CueEngine(
         return if (hrDrives) change as? Change.Cadence else change
     }
 
-    /** The cadence cue first; once cadence is in band, the knob cue when the watts are out of band. */
+    /**
+     * The cadence cue first; failing that, the knob cue when the watts are out
+     * of band. A step that asks for watts first cues nothing while they are in
+     * band.
+     */
     private fun stepChange(live: LiveNumbers, step: WorkoutStep, knobHint: KnobHint?): Change? {
-        val cadence = live.cadenceRpm
-        if (cadence != null) {
-            if (cadence < step.cadence.lowRpm) return Change.Cadence(Direction.Up, step.cadence.lowRpm)
-            if (cadence > step.cadence.highRpm) return Change.Cadence(Direction.Down, step.cadence.highRpm)
-        }
-        val watts = live.watts ?: return null
-        if (watts.toDouble() in step.watts) return null
+        val watts = live.watts
+        if (step.leavesCadenceAlone(watts)) return null
+        cadenceChange(live, step)?.let { return it }
+        if (watts == null || watts.toDouble() in step.watts) return null
         val hint = knobHint ?: return null
         val knob = live.resistance ?: return null
         return when {
@@ -100,6 +104,23 @@ class CueEngine(
             watts > step.watts.high && knob > hint.knob -> Change.Knob(Direction.Down, hint.knob)
             else -> null
         }
+    }
+
+    /**
+     * The cue back into the step's cadence band, or null. A step that asks for
+     * watts first gets none that would push out-of-band watts further out.
+     */
+    private fun cadenceChange(live: LiveNumbers, step: WorkoutStep): Change.Cadence? {
+        val cadence = live.cadenceRpm ?: return null
+        val change = when {
+            cadence < step.cadence.lowRpm -> Change.Cadence(Direction.Up, step.cadence.lowRpm)
+            cadence > step.cadence.highRpm -> Change.Cadence(Direction.Down, step.cadence.highRpm)
+            else -> return null
+        }
+        val watts = live.watts
+        if (!step.asksForWattsFirst || watts == null) return change
+        val wattsNeed = if (watts > step.watts.high) Direction.Down else Direction.Up
+        return change.takeIf { it.direction == wattsNeed }
     }
 
     /**
@@ -113,7 +134,8 @@ class CueEngine(
         val lastRecorded = secondsRidden - 1
         var lastCueSecond: Int? = null
         var cue: Change.HeartRate? = null
-        for (second in step.startSecond + HR_SETTLE_SECONDS until secondsRidden) {
+        // The last Sample before minute 10 is the first that can cue, so a cue shows as the ride clock reaches it.
+        for (second in HR_CUE_START_SECOND - 1 until secondsRidden) {
             val direction = smoothedHr(bySecond, second)?.let(::hrDirection)
             if (direction == null) {
                 // Back in the band: the cue is done, though the lockout still counts from the last one.
@@ -149,10 +171,9 @@ class CueEngine(
         return Change.HeartRate(direction, HR_CUE_WATTS, knobSteps)
     }
 
-    /** HR cues belong to an Endurance block, from 3 minutes after the warm-up. */
+    /** HR cues belong to an Endurance block, from minute 10 of the ride. */
     private fun hrCueWindow(step: WorkoutStep, secondsRidden: Int): Boolean =
-        family == WorkoutFamily.Endurance && step.kind == StepKind.EnduranceBlock &&
-            secondsRidden >= step.startSecond + HR_SETTLE_SECONDS
+        family == WorkoutFamily.Endurance && step.kind == StepKind.EnduranceBlock && secondsRidden >= HR_CUE_START_SECOND
 
     private fun hrDirection(hr: Int): Direction? = when {
         hr > cueHighBpm -> Direction.Down
@@ -178,8 +199,8 @@ class CueEngine(
 private const val HR_SMOOTHING_SECONDS = 10
 private const val HR_SMOOTHING_MIN_SAMPLES = 5
 
-/** No HR cues during the warm-up or for 3 minutes after it. */
-private const val HR_SETTLE_SECONDS = 3 * 60
+/** No HR cues before this second of the ride clock, where the Watts at Target HR window starts too. */
+private val HR_CUE_START_SECOND = TARGET_HR_WINDOW_SECONDS.first
 
 /** Each HR cue asks for about 10–15 W, roughly 4–6 bpm at the rider's HR gain. */
 private const val HR_CUE_WATTS = 15

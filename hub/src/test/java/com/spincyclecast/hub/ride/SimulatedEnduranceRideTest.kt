@@ -56,12 +56,11 @@ class SimulatedEnduranceRideTest {
         // The rider follows the targets of 200 W nudged down 20 W, except a
         // minute too hard at the end of the block.
         val script = simulatedRide {
-            segment(2.minutes, watts = 108, cadenceRpm = 85.0, resistance = 20, heartRateBpm = 110)
-            segment(2.minutes, watts = 126, cadenceRpm = 85.0, resistance = 22, heartRateBpm = 115)
-            segment(2.minutes, watts = 153, cadenceRpm = 85.0, resistance = 26, heartRateBpm = 120)
-            segment(18.minutes, watts = 180, cadenceRpm = 88.0, resistance = 30, heartRateBpm = 124)
+            segment(2.minutes, watts = 117, cadenceRpm = 65.0, resistance = 20, heartRateBpm = 110)
+            segment(22.minutes, watts = 180, cadenceRpm = 88.0, resistance = 30, heartRateBpm = 124)
             segment(1.minutes, watts = 200, cadenceRpm = 92.0, resistance = 32, heartRateBpm = 130)
-            segment(6.minutes, watts = 108, cadenceRpm = 82.0, resistance = 20, heartRateBpm = 112)
+            segment(3.minutes, watts = 180, cadenceRpm = 88.0, resistance = 30, heartRateBpm = 124)
+            segment(2.minutes, watts = 117, cadenceRpm = 65.0, resistance = 20, heartRateBpm = 112)
         }
         val clock = TestClock(testScheduler)
         val rideHub = RideHub(
@@ -77,18 +76,18 @@ class SimulatedEnduranceRideTest {
         advanceTimeBy(61.seconds)
         runCurrent()
         assertEquals(
-            StepReadout(StepKind.WarmUp, WattBand(99, 117), secondsLeft = 59),
+            StepReadout(StepKind.WarmUp, WattBand(108, 126), secondsLeft = 59),
             riding.ride.cue.value?.readout,
         )
 
-        advanceTimeBy(25.minutes - 61.seconds)
+        advanceTimeBy(28.minutes - 61.seconds)
         runCurrent()
         assertEquals(
-            StepReadout(StepKind.CoolDown, WattBand(99, 117), secondsLeft = 300),
+            StepReadout(StepKind.CoolDown, WattBand(108, 126), secondsLeft = 120),
             riding.ride.cue.value?.readout,
         )
 
-        advanceTimeBy(5.minutes)
+        advanceTimeBy(2.minutes)
         runCurrent()
         assertNull(
             riding.ride.cue.value?.readout,
@@ -99,19 +98,17 @@ class SimulatedEnduranceRideTest {
         runCurrent()
         val ended = assertIs<RideHubState.Ended>(rideHub.state.value)
 
-        val cadence = CadenceBand(80, 95)
+        val spin = CadenceBand(60, 70)
         val steps = listOf(
-            WorkoutStep(0, 120, StepKind.WarmUp, WattBand(99, 117), cadence),
-            WorkoutStep(120, 240, StepKind.WarmUp, WattBand(117, 135), cadence),
-            WorkoutStep(240, 360, StepKind.WarmUp, WattBand(144, 162), cadence),
-            WorkoutStep(360, 1500, StepKind.EnduranceBlock, WattBand(171, 189), cadence),
-            WorkoutStep(1500, 1800, StepKind.CoolDown, WattBand(99, 117), cadence),
+            WorkoutStep(0, 120, StepKind.WarmUp, WattBand(108, 126), spin),
+            WorkoutStep(120, 1680, StepKind.EnduranceBlock, WattBand(171, 189), CadenceBand(80, 95)),
+            WorkoutStep(1680, 1800, StepKind.CoolDown, WattBand(108, 126), spin),
         )
         assertEquals(steps, ended.steps)
         assertEquals(steps, database.rides().workoutSteps(ended.rideId), "the steps are frozen on the ride")
-        // Each change of target takes a second of smoothing to come into band,
-        // and the hard minute leaves the block after its first second.
-        assertEquals(listOf(120, 119, 119, 1080, 298), ended.summary.stepSecondsInBand)
+        // Each change of target takes a couple of seconds of smoothing to come
+        // into band, and the block loses all but the first second of the hard minute.
+        assertEquals(listOf(120, 1498, 118), ended.summary.stepSecondsInBand)
 
         val ride = database.rides().ride(ended.rideId)!!
         assertEquals(RideMode.Workout, ride.mode)

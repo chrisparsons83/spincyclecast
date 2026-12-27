@@ -27,6 +27,7 @@ import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.ConnectionState
 import com.spincyclecast.hub.tv.TvStatus
 import com.spincyclecast.hub.workout.ShapeRotation
+import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WorkoutShape
 import com.spincyclecast.hub.workout.completedRide
 import com.spincyclecast.hub.workout.fourRidesInWeek
@@ -129,7 +130,7 @@ class ScreenshotTest {
     @Config(qualifiers = LANDSCAPE)
     fun `Ride Screen mid-Workout`() = capture("ride-screen") {
         val steps = generateWorkout(WorkoutFamily.Intervals, WorkoutShape.of(WorkoutFamily.Intervals).first(), 30, steadyWatts, nudgeWatts = 0)
-        val step = steps[3]
+        val step = steps.first { it.kind == StepKind.Interval }
         RideScreen(
             LiveNumbers(
                 watts = 172, cadenceRpm = 96.0, resistance = 38, heartRateBpm = 148,
