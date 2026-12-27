@@ -7,7 +7,6 @@ import com.spincyclecast.hub.ride.SignalState
 import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WattBand
 import com.spincyclecast.hub.workout.WorkoutStep
-import com.spincyclecast.hub.workout.wattsFirst
 import com.spincyclecast.shared.CurrentStep
 import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
@@ -99,7 +98,7 @@ private fun fit(value: Double?, low: Int, high: Int): Fit? = when {
 /** A step that asks for watts first leaves the cadence alone while the [watts] shown are in band. */
 private fun cadenceFit(cadenceRpm: Double?, watts: Int?, step: WorkoutStep): Fit? {
     val fit = fit(cadenceRpm, step.cadence.lowRpm, step.cadence.highRpm) ?: return null
-    return if (step.kind.wattsFirst && watts != null && watts.toDouble() in step.watts) Fit.In else fit
+    return if (step.leavesCadenceAlone(watts)) Fit.In else fit
 }
 
 private fun knobFit(watts: Int?, knob: Int?, hint: Int?, band: WattBand): Fit? {

@@ -5,7 +5,6 @@ import com.spincyclecast.hub.storage.Sample
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WorkoutStep
-import com.spincyclecast.hub.workout.wattsFirst
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -95,7 +94,7 @@ class CueEngine(
      */
     private fun stepChange(live: LiveNumbers, step: WorkoutStep, knobHint: KnobHint?): Change? {
         val watts = live.watts
-        if (step.kind.wattsFirst && watts != null && watts.toDouble() in step.watts) return null
+        if (step.leavesCadenceAlone(watts)) return null
         cadenceChange(live, step)?.let { return it }
         if (watts == null || watts.toDouble() in step.watts) return null
         val hint = knobHint ?: return null
@@ -119,7 +118,7 @@ class CueEngine(
             else -> return null
         }
         val watts = live.watts
-        if (!step.kind.wattsFirst || watts == null) return change
+        if (!step.asksForWattsFirst || watts == null) return change
         val wattsNeed = if (watts > step.watts.high) Direction.Down else Direction.Up
         return change.takeIf { it.direction == wattsNeed }
     }
@@ -201,7 +200,7 @@ private const val HR_SMOOTHING_SECONDS = 10
 private const val HR_SMOOTHING_MIN_SAMPLES = 5
 
 /** No HR cues before this second of the ride clock, where the Watts at Target HR window starts too. */
-private const val HR_CUE_START_SECOND = 10 * 60
+private val HR_CUE_START_SECOND = TARGET_HR_WINDOW_SECONDS.first
 
 /** Each HR cue asks for about 10–15 W, roughly 4–6 bpm at the rider's HR gain. */
 private const val HR_CUE_WATTS = 15

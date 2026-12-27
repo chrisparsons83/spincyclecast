@@ -148,20 +148,23 @@ class WorkoutGeneratorTest {
         )
     }
 
-    /** A shape's main set at one length: its reps, each rep's length, and the steady block's whole minutes. */
-    private data class Scaled(val reps: Int, val rep: String, val steadyMinutes: Int)
+    /**
+     * A shape's main set at one length: its reps, each rep's length, the steady block's whole minutes, and the last
+     * recovery, which takes the seconds left over.
+     */
+    private data class Scaled(val reps: Int, val rep: String, val steadyMinutes: Int, val lastRecovery: String)
 
     // Per length, 30 to 60 minutes; null where the shape doesn't fit.
     private val scaled = mapOf(
-        WorkoutShape.ShortIntervals to listOf(Scaled(5, "1:00", 8), Scaled(6, "1:00", 10), Scaled(7, "1:00", 12), Scaled(8, "1:00", 14), Scaled(9, "1:00", 16), Scaled(10, "1:00", 18), Scaled(11, "1:00", 20)),
-        WorkoutShape.ClassicIntervals to listOf(Scaled(4, "1:45", 8), Scaled(4, "2:15", 11), Scaled(5, "2:00", 13), Scaled(6, "2:00", 14), Scaled(7, "2:00", 15), Scaled(8, "2:00", 16), Scaled(8, "2:00", 21)),
-        WorkoutShape.LongIntervals to listOf(Scaled(2, "4:45", 8), Scaled(3, "4:00", 8), Scaled(3, "4:45", 11), Scaled(4, "4:00", 12), Scaled(5, "3:30", 13), Scaled(5, "4:00", 15), Scaled(6, "3:45", 15)),
-        WorkoutShape.ShortClimbs to listOf(Scaled(2, "6:00", 5), Scaled(3, "5:00", 4), Scaled(3, "5:45", 6), Scaled(4, "5:00", 6), Scaled(5, "4:30", 5), Scaled(5, "5:00", 8), Scaled(6, "4:45", 6)),
-        WorkoutShape.SteadyClimbs to listOf(Scaled(2, "7:15", 3), Scaled(2, "8:45", 5), Scaled(3, "7:00", 4), Scaled(3, "8:00", 6), Scaled(3, "9:00", 8), Scaled(4, "7:30", 8), Scaled(4, "8:15", 10)),
-        WorkoutShape.LongClimbs to listOf(null, null, Scaled(2, "10:30", 4), Scaled(2, "12:00", 6), Scaled(2, "13:30", 8), Scaled(3, "10:00", 6), Scaled(3, "11:15", 7)),
-        WorkoutShape.QuickSwings to listOf(Scaled(2, "5:00", 7), Scaled(2, "7:00", 8), Scaled(3, "5:00", 9), Scaled(3, "6:00", 11), Scaled(3, "7:00", 13), Scaled(4, "6:00", 12), Scaled(4, "6:00", 17)),
-        WorkoutShape.LongSwings to listOf(null, Scaled(2, "9:00", 2), Scaled(2, "10:00", 5), Scaled(2, "12:00", 6), Scaled(2, "14:00", 7), Scaled(3, "10:00", 6), Scaled(3, "11:00", 8)),
-        WorkoutShape.Surges to listOf(Scaled(2, "6:00", 6), Scaled(3, "5:00", 5), Scaled(3, "6:00", 7), Scaled(4, "5:00", 8), Scaled(5, "5:00", 5), Scaled(5, "5:00", 10), Scaled(6, "5:00", 8)),
+        WorkoutShape.ShortIntervals to listOf(Scaled(5, "1:00", 8, "2:00"), Scaled(6, "1:00", 10, "2:00"), Scaled(7, "1:00", 12, "2:00"), Scaled(8, "1:00", 14, "2:00"), Scaled(9, "1:00", 16, "2:00"), Scaled(10, "1:00", 18, "2:00"), Scaled(11, "1:00", 20, "2:00")),
+        WorkoutShape.ClassicIntervals to listOf(Scaled(4, "1:45", 8, "2:00"), Scaled(4, "2:15", 11, "2:00"), Scaled(5, "2:00", 13, "2:00"), Scaled(6, "2:00", 14, "2:00"), Scaled(7, "2:00", 15, "2:00"), Scaled(8, "2:00", 16, "2:00"), Scaled(8, "2:00", 21, "2:00")),
+        WorkoutShape.LongIntervals to listOf(Scaled(2, "4:45", 8, "3:00"), Scaled(3, "4:00", 8, "3:00"), Scaled(3, "4:45", 11, "2:45"), Scaled(4, "4:00", 12, "2:30"), Scaled(5, "3:30", 13, "2:30"), Scaled(5, "4:00", 15, "3:00"), Scaled(6, "3:45", 15, "3:00")),
+        WorkoutShape.ShortClimbs to listOf(Scaled(2, "6:00", 5, "3:00"), Scaled(3, "5:00", 4, "3:00"), Scaled(3, "5:45", 6, "3:45"), Scaled(4, "5:00", 6, "3:00"), Scaled(5, "4:30", 5, "3:30"), Scaled(5, "5:00", 8, "3:00"), Scaled(6, "4:45", 6, "3:30")),
+        WorkoutShape.SteadyClimbs to listOf(Scaled(2, "7:15", 3, "3:00"), Scaled(2, "8:45", 5, "3:00"), Scaled(3, "7:00", 4, "3:00"), Scaled(3, "8:00", 6, "3:00"), Scaled(3, "9:00", 8, "3:00"), Scaled(4, "7:30", 8, "2:30"), Scaled(4, "8:15", 10, "2:30")),
+        WorkoutShape.LongClimbs to listOf(null, null, Scaled(2, "10:30", 4, "4:00"), Scaled(2, "12:00", 6, "4:00"), Scaled(2, "13:30", 8, "4:00"), Scaled(3, "10:00", 6, "4:00"), Scaled(3, "11:15", 7, "4:15")),
+        WorkoutShape.QuickSwings to listOf(Scaled(2, "5:00", 7, "3:00"), Scaled(2, "7:00", 8, "3:00"), Scaled(3, "5:00", 9, "3:00"), Scaled(3, "6:00", 11, "3:00"), Scaled(3, "7:00", 13, "3:00"), Scaled(4, "6:00", 12, "3:00"), Scaled(4, "6:00", 17, "3:00")),
+        WorkoutShape.LongSwings to listOf(null, Scaled(2, "9:00", 2, "4:00"), Scaled(2, "10:00", 5, "4:00"), Scaled(2, "12:00", 6, "4:00"), Scaled(2, "14:00", 7, "4:00"), Scaled(3, "10:00", 6, "4:00"), Scaled(3, "11:00", 8, "4:00")),
+        WorkoutShape.Surges to listOf(Scaled(2, "6:00", 6, "2:30"), Scaled(3, "5:00", 5, "3:00"), Scaled(3, "6:00", 7, "3:00"), Scaled(4, "5:00", 8, "2:30"), Scaled(5, "5:00", 5, "3:00"), Scaled(5, "5:00", 10, "3:00"), Scaled(6, "5:00", 8, "2:30")),
     )
 
     @Test
@@ -183,8 +186,18 @@ class WorkoutGeneratorTest {
                 val repSeconds = firstRep.sumOf { it.lengthSeconds }
                 assertEquals(
                     expected,
-                    Scaled(recoveries.size, "%d:%02d".format(repSeconds / 60, repSeconds % 60), steady.sumOf { it.lengthSeconds } / 60),
+                    Scaled(
+                        recoveries.size,
+                        clock(repSeconds),
+                        steady.sumOf { it.lengthSeconds } / 60,
+                        clock(recoveries.last().lengthSeconds),
+                    ),
                     name,
+                )
+                assertEquals(
+                    List(recoveries.size - 1) { shape.recoverySeconds },
+                    recoveries.dropLast(1).map { it.lengthSeconds },
+                    "$name keeps its recoveries",
                 )
                 assertEquals(0, steady.sumOf { it.lengthSeconds } % 60, "$name holds the steady block for whole minutes")
                 assertEquals(wattsAt45, workBands(steps), "$name keeps its watts")
@@ -210,6 +223,8 @@ class WorkoutGeneratorTest {
             generateWorkout(WorkoutFamily.Variance, WorkoutShape.LongSwings, 30, steadyWatts = 200, nudgeWatts = 0)
         }
     }
+
+    private fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
 
     /** The distinct watt bands of a Workout's work steps. */
     private fun workBands(steps: List<WorkoutStep>) =

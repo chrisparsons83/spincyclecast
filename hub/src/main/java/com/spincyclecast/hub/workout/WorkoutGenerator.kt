@@ -17,12 +17,6 @@ data class CadenceBand(val lowRpm: Int, val highRpm: Int)
 enum class StepKind { WarmUp, EnduranceBlock, Interval, Climb, Under, Over, Recovery, SteadyBlock, CoolDown }
 
 /**
- * Whether a step of this kind asks for watts before cadence: while the watts
- * are in band, the cadence is left to the rider.
- */
-val StepKind.wattsFirst: Boolean get() = this == StepKind.WarmUp || this == StepKind.CoolDown
-
-/**
  * One timed step of a Workout, frozen when the ride starts so later tuning of
  * the generator never rewrites a past ride. Times are seconds of riding: the
  * ride clock, which stops while paused.
@@ -36,6 +30,13 @@ data class WorkoutStep(
     val cadence: CadenceBand,
 ) {
     val lengthSeconds: Int get() = endSecond - startSecond
+
+    /** Whether the step asks for watts before cadence, as a warm-up or cool-down does. */
+    val asksForWattsFirst: Boolean get() = kind == StepKind.WarmUp || kind == StepKind.CoolDown
+
+    /** Whether, at [measuredWatts], the cadence is left to the rider: watts come first here and are in band. */
+    fun leavesCadenceAlone(measuredWatts: Int?): Boolean =
+        asksForWattsFirst && measuredWatts != null && measuredWatts.toDouble() in watts
 }
 
 /** Lengths a Workout can be planned for, in minutes. */
