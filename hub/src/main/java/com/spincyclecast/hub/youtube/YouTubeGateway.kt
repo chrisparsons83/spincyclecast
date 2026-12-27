@@ -1,6 +1,7 @@
 package com.spincyclecast.hub.youtube
 
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.time.Instant
 
 /**
@@ -119,7 +120,18 @@ data class RegionRestriction(val allowed: Set<String>? = null, val blocked: Set<
 
 /** The API answered a [call] with a failure: its HTTP [status], and the first [reason] it gave, such as `videoNotFound`. */
 class YouTubeRefused(val call: String, val status: Int, val reason: String?) :
-    IOException("YouTube $call answered $status" + reason?.let { " ($it)" }.orEmpty())
+    IOException("YouTube $call answered $status" + reason?.let { " ($it)" }.orEmpty()) {
+
+    /** The API doesn't know the playlist or video asked about. */
+    val isNotFound: Boolean get() = status == HttpURLConnection.HTTP_NOT_FOUND
+
+    /** The day's quota for the call is spent. */
+    val isQuotaUsedUp: Boolean get() = status == HttpURLConnection.HTTP_FORBIDDEN && reason in QUOTA_REASONS
+
+    private companion object {
+        val QUOTA_REASONS = setOf("quotaExceeded", "dailyLimitExceeded")
+    }
+}
 
 /** The day's 100 searches are used up; YouTube's other calls still work. */
 class SearchLimitReached : IOException("YouTube's searches for today are used up")

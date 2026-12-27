@@ -129,17 +129,7 @@ class RidePlaylists(
                 gateway.deletePlaylist(id)
                 return
             }
-            for (video in kept) {
-                try {
-                    add(id, video.videoId, mayBeIn = ride.playlistId != null, retries)
-                    added += video
-                } catch (error: YouTubeRefused) {
-                    // Out of time, or out of quota: no other video would go in either.
-                    val failed = failureOf(error)
-                    if (error.isTemporaryForPlaylist() || failed == PlaylistFailure.QuotaUsedUp) throw error
-                    failure = failed
-                }
-            }
+            failure = fill(id, kept, added, mayHoldSome = ride.playlistId != null, retries)
         } catch (error: IOException) {
             failure = failureOf(error)
         } catch (_: YouTubeSignInNeeded) {
@@ -181,6 +171,33 @@ class RidePlaylists(
                 throw error
             }
         }
+    }
+
+    /**
+     * Adds [videos] to [playlistId] in order, listing each in [added] as it
+     * goes in, so what went in is known even when this throws. A video
+     * YouTube refuses for good is skipped; returns why the last of those was,
+     * or null when every video went in.
+     */
+    private suspend fun fill(
+        playlistId: String,
+        videos: List<QueuedVideo>,
+        added: MutableList<QueuedVideo>,
+        mayHoldSome: Boolean,
+        retries: Retries,
+    ): PlaylistFailure? {
+        var refusal: PlaylistFailure? = null
+        for (video in videos) {
+            try {
+                add(playlistId, video.videoId, mayBeIn = mayHoldSome, retries)
+                added += video
+            } catch (error: YouTubeRefused) {
+                // Out of time, or out of quota: no other video would go in either.
+                if (error.isTemporaryForPlaylist() || error.isQuotaUsedUp) throw error
+                refusal = failureOf(error)
+            }
+        }
+        return refusal
     }
 
     /**
@@ -279,9 +296,6 @@ class RidePlaylists(
         val FIRST_PAUSE = 1.seconds
         val LONGEST_PAUSE = 8.seconds
 
-        /** The reasons a 403 gives when the day's quota is spent. */
-        val QUOTA_REASONS = setOf("quotaExceeded", "dailyLimitExceeded")
-
         /** Whether the same call may well work in a moment: a lost connection or the API's own error. */
         fun IOException.isTemporary(): Boolean = this !is YouTubeRefused || status >= HttpURLConnection.HTTP_INTERNAL_ERROR
 
@@ -294,7 +308,7 @@ class RidePlaylists(
             isTemporary() -> true
             this !is YouTubeRefused -> false
             status == HttpURLConnection.HTTP_CONFLICT -> true
-            else -> status == HttpURLConnection.HTTP_NOT_FOUND && reason != "videoNotFound"
+            else -> isNotFound && reason != "videoNotFound"
         }
 
         /** Whether the call may have done its work though it failed. */
@@ -303,7 +317,7 @@ class RidePlaylists(
 
         fun failureOf(error: IOException): PlaylistFailure = when {
             error !is YouTubeRefused -> PlaylistFailure.Unreachable
-            error.status == HttpURLConnection.HTTP_FORBIDDEN && error.reason in QUOTA_REASONS -> PlaylistFailure.QuotaUsedUp
+            error.isQuotaUsedUp -> PlaylistFailure.QuotaUsedUp
             else -> PlaylistFailure.Refused(error.status)
         }
 

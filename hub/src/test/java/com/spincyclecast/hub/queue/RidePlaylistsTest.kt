@@ -152,12 +152,16 @@ class RidePlaylistsTest {
 
     @Test
     fun `an add that went in but was reported as failed puts the video in the playlist once`() = runTest(dispatcher) {
-        youTube.addAnswersToLose = 1
+        val rideHub = rideHub()
+        youTube.connectionDropsOnAdd = true
+        val playlist = start(rideHub, listOf(endgame, opening))
+        advanceTimeBy(5.seconds)
+        youTube.offline = false
+        advanceTimeBy(1.minutes)
 
-        val playlist = ride(rideHub(), listOf(endgame, opening))
-
-        assertEquals(RidePlaylist.Ready("PLride1"), playlist)
+        assertEquals(RidePlaylist.Ready("PLride1"), playlist.value)
         assertEquals(listOf(listOf("endgame", "opening")), youTube.privatePlaylists.map { it.videoIds })
+        finish(rideHub)
     }
 
     @Test

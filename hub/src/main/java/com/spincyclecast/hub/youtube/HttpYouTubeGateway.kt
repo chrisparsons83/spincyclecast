@@ -70,7 +70,7 @@ class HttpYouTubeGateway(
             )
         } catch (error: YouTubeRefused) {
             // The API answers playlistNotFound for the uploads of a channel that never uploaded.
-            if (error.status != HttpURLConnection.HTTP_NOT_FOUND) throw error
+            if (!error.isNotFound) throw error
             return PlaylistPage(emptyList(), nextPageToken = null)
         }
         val items = page.items().mapNotNull { item ->
@@ -172,7 +172,7 @@ class HttpYouTubeGateway(
             send("DELETE", "playlists", body = null, "id" to playlistId)
         } catch (error: YouTubeRefused) {
             // Gone already, as when the rider deleted it in YouTube.
-            if (error.status != HttpURLConnection.HTTP_NOT_FOUND) throw error
+            if (!error.isNotFound) throw error
         }
     }
 
@@ -212,10 +212,8 @@ class HttpYouTubeGateway(
                 onTokenRefused(token)
                 throw YouTubeSignInNeeded()
             }
-            if (response.code == HttpURLConnection.HTTP_FORBIDDEN && resource == "search" && reason == "quotaExceeded") {
-                throw SearchLimitReached()
-            }
-            throw YouTubeRefused(call, response.code, reason)
+            val refused = YouTubeRefused(call, response.code, reason)
+            throw if (resource == "search" && refused.isQuotaUsedUp) SearchLimitReached() else refused
         }
         return try {
             JSONObject(response.body)

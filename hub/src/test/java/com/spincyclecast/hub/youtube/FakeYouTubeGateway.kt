@@ -61,9 +61,6 @@ class FakeYouTubeGateway(
     /** The failure each of these videos' adds answers with, keyed by video ID. */
     val refusedVideos = mutableMapOf<String, YouTubeRefused>()
 
-    /** How many of the next adds go in but answer with a failure, as when the connection drops before the answer. */
-    var addAnswersToLose = 0
-
     /** The private playlists the app has written to the rider's account and not deleted, oldest first. */
     val privatePlaylists: List<WrittenPlaylist> get() = written.values.toList()
 
@@ -204,10 +201,6 @@ class FakeYouTubeGateway(
             throw YouTubeRefused("POST playlistItems", 409, "SERVICE_UNAVAILABLE")
         }
         written[playlistId] = playlist.copy(videoIds = playlist.videoIds + videoId)
-        if (addAnswersToLose > 0) {
-            addAnswersToLose--
-            throw IOException("connection lost")
-        }
         if (connectionDropsOnAdd) {
             connectionDropsOnAdd = false
             offline = true
