@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -299,7 +300,7 @@ class RideScreenTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w800dp-h360dp-land")
     fun `on a small phone a failed write's message and Try again fit and leave every control its room`() {
-        showFailedWorkout(RidePlaylist.Failed(PlaylistFailure.QuotaUsedUp))
+        showWorkout { RidePlaylist.Failed(PlaylistFailure.QuotaUsedUp) }
 
         compose.onNodeWithText("YouTube's daily limit is used up").assertIsDisplayed()
         compose.onNodeWithText("Try again").assertIsDisplayed()
@@ -310,21 +311,38 @@ class RideScreenTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w800dp-h360dp-land")
     fun `on a small phone a dropped video named as well pushes no control off screen`() {
-        showFailedWorkout(RidePlaylist.Failed(PlaylistFailure.QuotaUsedUp, dropped = listOf(video("Opening traps"))))
+        showWorkout { RidePlaylist.Failed(PlaylistFailure.QuotaUsedUp, dropped = listOf(video("Opening traps"))) }
 
         compose.onNodeWithText("Try again").assertIsDisplayed()
-        controls().forEach {
-            it.assertIsDisplayed().assertHeightIsAtLeast(20.dp)
-            assertTrue(it.getUnclippedBoundsInRoot().bottom <= 360.dp)
-        }
+        assertControlsFit()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `on a small phone a long list of videos pushes no control off screen, and scrolls to its end`() {
+        val many = (1..12).map { video("A long video title, number $it") }
+        var playlist by mutableStateOf<RidePlaylist>(RidePlaylist.Failed(PlaylistFailure.QuotaUsedUp, dropped = many))
+        showWorkout { playlist }
+        assertControlsFit()
+
+        playlist = RidePlaylist.Ready("PLride", dropped = many, notAdded = many)
+
+        assertControlsFit()
+        compose.onNodeWithText("Couldn't add 12 videos", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    private fun assertControlsFit() = controls().forEach {
+        it.assertIsDisplayed().assertHeightIsAtLeast(20.dp)
+        assertTrue(it.getUnclippedBoundsInRoot().bottom <= 360.dp)
     }
 
     /** A Workout, with no bike or HR Strap so their chips are at their widest, whose queue is [playlist]. */
-    private fun showFailedWorkout(playlist: RidePlaylist) {
+    private fun showWorkout(playlist: () -> RidePlaylist) {
         val watts = WattBand(133, 147)
         show(
             TvStatus.NotFound,
-            playlist = playlist,
+            playlistNow = playlist,
             steps = listOf(WorkoutStep(0, 1800, StepKind.EnduranceBlock, watts, CadenceBand(80, 95))),
             cue = StepCue(
                 StepReadout(StepKind.EnduranceBlock, watts, secondsLeft = 1200),

@@ -120,7 +120,7 @@ class RidePlaylists(
                 return
             }
             playlist.value = RidePlaylist.Writing(dropped)
-            val id = playlistId ?: create(title(ride.startedAt, ZoneId.of(ride.timeZone)), again, retries)
+            val id = playlistId ?: create(ride, mayExist = again, rides, retries)
             playlistId = id
             // Kept before filling, so a playlist left half-written is still deleted after the next ride.
             rides.setPlaylistId(rideId, id)
@@ -157,15 +157,23 @@ class RidePlaylists(
     }
 
     /**
-     * Creates the private playlist [title]. A create that failed may still
-     * have gone through, so after one (as when it [mayExist] from an earlier
-     * write) an empty playlist of that title is taken up in place of making
-     * another, which would sit in the rider's account for good.
+     * Creates [ride]'s private playlist. A create that failed may still have
+     * gone through, so after one (as when it [mayExist] from an earlier
+     * write) an empty playlist of its title is taken up in place of making
+     * another, which would sit in the rider's account for good. One that
+     * another of the [rides] holds, started in the same minute, is left alone:
+     * it is deleted once this ride's is written.
      */
-    private suspend fun create(title: String, mayExist: Boolean, retries: Retries): String {
+    private suspend fun create(ride: Ride, mayExist: Boolean, rides: RideDao, retries: Retries): String {
+        val title = title(ride.startedAt, ZoneId.of(ride.timeZone))
+        val others = rides.ridesWithPlaylistsBesides(ride.id).map { it.playlistId }
         var mayHaveMade = mayExist
         return retries.retrying {
-            val made = if (mayHaveMade) gateway.ownPlaylists().find { it.title == title && it.videoCount == 0 } else null
+            val made = if (mayHaveMade) {
+                gateway.ownPlaylists().find { it.title == title && it.videoCount == 0 && it.id !in others }
+            } else {
+                null
+            }
             made?.id ?: try {
                 gateway.createPrivatePlaylist(title)
             } catch (error: IOException) {

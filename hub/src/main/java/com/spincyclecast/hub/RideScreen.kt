@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -351,7 +354,10 @@ private fun changeText(change: Change): String = when (change) {
     }
 }
 
-/** The videos of the Ride Queue that didn't make it to YouTube, when there are any. */
+/**
+ * The videos of the Ride Queue that didn't make it to YouTube, when there are
+ * any. A long list scrolls, to leave the height to the controls.
+ */
 @Composable
 private fun RideQueueNotice(playlist: RidePlaylist) {
     val lines = buildList {
@@ -359,7 +365,7 @@ private fun RideQueueNotice(playlist: RidePlaylist) {
         if (playlist.notAdded.isNotEmpty()) add(videosLine(R.plurals.ride_queue_not_added, playlist.notAdded))
     }
     if (lines.isEmpty()) return
-    Column {
+    Column(Modifier.heightIn(max = NOTICE_HEIGHT).verticalScroll(rememberScrollState())) {
         lines.forEach { line ->
             Text(line, style = MaterialTheme.typography.bodyMedium, color = Palette.LostText)
         }
@@ -401,6 +407,9 @@ private fun failureMessage(failure: PlaylistFailure): String = when (failure) {
 
 /** No padding above or below, so a button the notices have squeezed keeps its label whole. */
 private val SHRINKING_PADDING = PaddingValues(horizontal = 16.dp)
+
+/** The most height the videos named take: a line and the top of the next, which shows there is more. */
+private val NOTICE_HEIGHT = 28.dp
 
 /** Above and below the text on the Ride Screen's cards: tighter than [CARD_PADDING], to leave the height to the buttons. */
 private val STRIP_PADDING = 10.dp

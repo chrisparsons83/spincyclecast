@@ -17,7 +17,8 @@ import java.time.format.DateTimeParseException
 
 /**
  * The real YouTube Data API v3, called with the rider's access token for the
- * `youtube` scope. [accessToken] is null when the rider isn't signed in; a
+ * `youtube` scope. [accessToken] is null when the rider isn't signed in, and
+ * throws an [IOException] when the network keeps it from being fetched; a
  * token the API refuses is handed to [onTokenRefused] so the next call fetches
  * a fresh one.
  */
@@ -181,7 +182,13 @@ class HttpYouTubeGateway(
     /** Sends [method] to [resource] with [body] as JSON; an answer with no body reads as an empty object. */
     private suspend fun send(method: String, resource: String, body: JSONObject?, vararg query: Pair<String, String?>): JSONObject {
         val call = "$method $resource"
-        val token = accessToken() ?: run {
+        val token = try {
+            accessToken()
+        } catch (error: IOException) {
+            Log.w(LOG_TAG, "$call failed: no token ($error)")
+            throw error
+        }
+        if (token == null) {
             Log.w(LOG_TAG, "$call failed: not signed in")
             throw YouTubeSignInNeeded()
         }

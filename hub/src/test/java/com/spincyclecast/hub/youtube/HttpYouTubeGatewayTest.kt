@@ -318,6 +318,23 @@ class HttpYouTubeGatewayTest {
     }
 
     @Test
+    fun `a token the network kept from being fetched is a lost connection, not a missing sign-in`() = runTest(dispatcher) {
+        val gateway = HttpYouTubeGateway(
+            accessToken = { throw IOException("no network") },
+            onTokenRefused = {},
+            transport = { _, _ -> error("nothing to send without a token") },
+            ioDispatcher = dispatcher,
+        )
+
+        assertFailsWith<IOException> { gateway.addToPlaylist("PLride", "opening") }
+
+        assertEquals(
+            listOf("POST playlistItems failed: no token (java.io.IOException: no network)"),
+            ShadowLog.getLogsForTag("YouTube").map { it.msg },
+        )
+    }
+
+    @Test
     fun `a playlist's videos are read across pages, the unpublished ones too, and a missing playlist is a failure`() =
         runTest(dispatcher) {
             val gateway = gateway { url ->

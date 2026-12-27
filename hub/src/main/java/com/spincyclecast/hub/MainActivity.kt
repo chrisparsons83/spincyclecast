@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
                         onBack = { showDebugSettings = false },
                     )
                 } else if (showSettings && state == RideHubState.Start && steadyWattsChanges != null) {
-                    LaunchedEffect(Unit) { youTubeAccount.accessToken() }
+                    LaunchedEffect(Unit) { youTubeAccount.checkSignedIn() }
                     SettingsScreen(
                         steadyWattsChanges = steadyWattsChanges.orEmpty(),
                         hrBand = hrBand,

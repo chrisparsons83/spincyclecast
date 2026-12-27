@@ -174,6 +174,7 @@ class RidePlaylistsTest {
             advanceTimeBy(2.seconds)
             assertEquals(RidePlaylist.Failed(PlaylistFailure.Refused(409)), playlist.value)
             assertEquals(queue.map { it.queued() }, database.rides().queuedVideos(lastRideId))
+            finish(rideHub)
         }
 
     @Test
@@ -293,6 +294,26 @@ class RidePlaylistsTest {
             assertEquals(listOf("PLride1"), youTube.privatePlaylists.map { it.id })
             finish(rideHub)
         }
+
+    @Test
+    fun `a create retried within a minute of a failed ride leaves that ride's playlist alone`() = runTest(dispatcher) {
+        val rideHub = rideHub()
+        youTube.addsFailWith = YouTubeSignInNeeded()
+        start(rideHub, listOf(opening))
+        runCurrent()
+        finish(rideHub)
+        youTube.addsFailWith = null
+        youTube.writesFailing = true
+
+        val playlist = start(rideHub, listOf(endgame))
+        runCurrent()
+        youTube.writesFailing = false
+        advanceTimeBy(1.minutes)
+
+        val ready = playlist.value as RidePlaylist.Ready
+        assertEquals(listOf(ready.playlistId to listOf("endgame")), youTube.privatePlaylists.map { it.id to it.videoIds })
+        finish(rideHub)
+    }
 
     @Test
     fun `Try again takes up the playlist a lost create left behind`() = runTest(dispatcher) {
