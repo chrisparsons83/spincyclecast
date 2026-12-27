@@ -180,20 +180,21 @@ class OverlayWindow(private val context: Context) {
         private const val STRIP_WIDTH = 0.2
         private const val BAND_HEIGHT = 0.24
 
-        // Each grows inward by what Overscan's margin adds over the gap, so the cards keep their size.
+        // Each grows inward by what Overscan's margin adds over the gap, so a strip's cards keep their
+        // width and a band's their height.
         fun stripWidthPixels(screen: DisplayMetrics) =
             (screen.widthPixels * STRIP_WIDTH + (OVERSCAN_SIDE - CARD_GAP).value * screen.density).roundToInt()
 
         fun bandHeightPixels(screen: DisplayMetrics) =
-            (screen.heightPixels * BAND_HEIGHT + (OVERSCAN_END - BAND_VIDEO_GAP).value * screen.density).roundToInt()
+            (screen.heightPixels * BAND_HEIGHT + (OVERSCAN_TOP_BOTTOM - BAND_VIDEO_GAP).value * screen.density).roundToInt()
     }
 }
 
 /**
  * Overscan: a TV that zooms in crops the picture's outer edge, so everything
  * drawn over the video keeps this far from the screen's left and right
- * ([OVERSCAN_SIDE]) and its top and bottom ([OVERSCAN_END]). Wider at the
+ * ([OVERSCAN_SIDE]) and its top and bottom ([OVERSCAN_TOP_BOTTOM]). Wider at the
  * sides, where a zoom crops more.
  */
 internal val OVERSCAN_SIDE = 24.dp
-internal val OVERSCAN_END = 16.dp
+internal val OVERSCAN_TOP_BOTTOM = 16.dp

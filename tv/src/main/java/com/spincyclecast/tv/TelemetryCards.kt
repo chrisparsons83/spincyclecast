@@ -348,10 +348,10 @@ internal val BAND_VIDEO_GAP = CARD_GAP / 4
 
 /** The room around the cards of an overlay docked to [side]: Overscan's margin at the screen's edges, a gap facing the video. */
 private fun cardsPadding(side: OverlaySide): PaddingValues = when (side) {
-    OverlaySide.Left -> PaddingValues(start = OVERSCAN_SIDE, end = CARD_GAP, top = OVERSCAN_END, bottom = OVERSCAN_END)
-    OverlaySide.Right -> PaddingValues(start = CARD_GAP, end = OVERSCAN_SIDE, top = OVERSCAN_END, bottom = OVERSCAN_END)
-    OverlaySide.Top -> PaddingValues(start = OVERSCAN_SIDE, end = OVERSCAN_SIDE, top = OVERSCAN_END, bottom = BAND_VIDEO_GAP)
-    OverlaySide.Bottom -> PaddingValues(start = OVERSCAN_SIDE, end = OVERSCAN_SIDE, top = BAND_VIDEO_GAP, bottom = OVERSCAN_END)
+    OverlaySide.Left -> PaddingValues(start = OVERSCAN_SIDE, end = CARD_GAP, top = OVERSCAN_TOP_BOTTOM, bottom = OVERSCAN_TOP_BOTTOM)
+    OverlaySide.Right -> PaddingValues(start = CARD_GAP, end = OVERSCAN_SIDE, top = OVERSCAN_TOP_BOTTOM, bottom = OVERSCAN_TOP_BOTTOM)
+    OverlaySide.Top -> PaddingValues(start = OVERSCAN_SIDE, end = OVERSCAN_SIDE, top = OVERSCAN_TOP_BOTTOM, bottom = BAND_VIDEO_GAP)
+    OverlaySide.Bottom -> PaddingValues(start = OVERSCAN_SIDE, end = OVERSCAN_SIDE, top = BAND_VIDEO_GAP, bottom = OVERSCAN_TOP_BOTTOM)
 }
 
 /** The mini profile's height: as much of this as the Step card's lines leave. */

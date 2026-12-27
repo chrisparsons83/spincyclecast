@@ -30,7 +30,7 @@ fun SignalBanner(banner: OverlayBanner, dockedSide: OverlaySide?, modifier: Modi
         modifier.fillMaxWidth()
             .padding(
                 start = if (dockedSide == OverlaySide.Left) CARD_GAP else OVERSCAN_SIDE,
-                top = if (dockedSide == OverlaySide.Top) CARD_GAP else OVERSCAN_END,
+                top = if (dockedSide == OverlaySide.Top) CARD_GAP else OVERSCAN_TOP_BOTTOM,
                 end = if (dockedSide == OverlaySide.Right) CARD_GAP else OVERSCAN_SIDE,
             )
             .testTag(SIGNAL_BANNER)

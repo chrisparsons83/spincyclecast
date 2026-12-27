@@ -1,5 +1,6 @@
 package com.spincyclecast.tv
 
+import android.util.DisplayMetrics
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,13 +17,16 @@ import com.spincyclecast.shared.OverlaySide
 internal fun Modifier.overlayWindowSize(side: OverlaySide): Modifier = if (side.isStrip) {
     fillMaxHeight().width(stripWidth())
 } else {
-    val screen = LocalContext.current.resources.displayMetrics
-    fillMaxWidth().height(with(LocalDensity.current) { OverlayWindow.bandHeightPixels(screen).toDp() })
+    fillMaxWidth().height(onThisScreen(OverlayWindow.Companion::bandHeightPixels))
 }
 
 /** How wide [OverlayWindow] makes a strip's window. */
 @Composable
-internal fun stripWidth(): Dp {
+internal fun stripWidth(): Dp = onThisScreen(OverlayWindow.Companion::stripWidthPixels)
+
+/** What [pixels] makes of this screen, in dp. */
+@Composable
+private fun onThisScreen(pixels: (DisplayMetrics) -> Int): Dp {
     val screen = LocalContext.current.resources.displayMetrics
-    return with(LocalDensity.current) { OverlayWindow.stripWidthPixels(screen).toDp() }
+    return with(LocalDensity.current) { pixels(screen).toDp() }
 }
