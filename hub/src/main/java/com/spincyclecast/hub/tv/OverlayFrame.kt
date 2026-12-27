@@ -16,8 +16,8 @@ import com.spincyclecast.shared.WattRange
 import kotlin.math.roundToInt
 
 /**
- * What the Telemetry Overlay shows for [ride] this second, worked out here so
- * the TV never disagrees with the Ride Screen. Steps are named with
+ * What the Telemetry Overlay shows for [ride] at this moment, worked out here
+ * so the TV never disagrees with the Ride Screen. Steps are named with
  * [stepName], numbered among the steps of their kind ("Interval 3/6"); the
  * Signal Lost bar is worded by [signalBanner].
  *

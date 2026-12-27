@@ -11,6 +11,8 @@ installed, the two adb grants, and YouTube's TV app signed in.
       The Ride Screen's chip reads "TV: connected" within a few seconds.
 - [ ] A strip on the right of the TV shows the Step, Watts, Bike and Body
       cards, and the numbers change every second.
+- [ ] Watch the overlay's clock for 10 minutes: no second is skipped. Pause
+      the ride for over 3 s: the overlay stays undimmed.
 - [ ] Press each arrow on the Ride Screen's overlay pad: the overlay docks to
       that side, as a full-height strip left or right and a full-width band
       top or bottom (the step profile squashed into a thin bar), and the pad
