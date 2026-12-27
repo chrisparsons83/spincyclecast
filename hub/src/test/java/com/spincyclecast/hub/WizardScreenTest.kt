@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,6 +21,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.size
+import coil3.ColorImage
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.DefaultLengths
@@ -125,6 +128,17 @@ class WizardScreenTest {
 
         assertEquals(listOf("https://i.ytimg.com/vi/v1/mqdefault.jpg"), thumbnails.requested.distinct())
         compose.onNode(hasText("1") and hasText("25:00") and hasText("Rook endgames") and hasText("Chess Club")).assertExists()
+    }
+
+    @Test
+    fun `a picture that fails on step 4 leaves its row the size of one that arrived, with the length on it`() {
+        thumbnails.picture = { address -> if (address == thumbnailUrl("v1")) null else ColorImage(width = 320, height = 180) }
+        showWizard(queue = listOf(rookEndgames, rookEndgames.copy(videoId = "v2")), pickedFamily = WorkoutFamily.Endurance)
+        compose.onNodeWithText("Next").performScrollTo().performClick()
+        compose.waitForIdle()
+
+        val rows = compose.onAllNodes(hasText("Rook endgames") and hasText("25:00"))
+        assertEquals(rows[1].getUnclippedBoundsInRoot().size, rows[0].getUnclippedBoundsInRoot().size)
     }
 
     @Test

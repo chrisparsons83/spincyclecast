@@ -72,13 +72,12 @@ fun VideoThumbnail(
     videoId: String,
     durationSeconds: Int,
     live: Boolean,
-    modifier: Modifier = Modifier,
     onTap: (() -> Unit)? = null,
 ) {
     val currentOnTap by rememberUpdatedState(onTap)
     val shape = MaterialTheme.shapes.small
     Box(
-        modifier
+        Modifier
             .size(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT)
             .clip(shape)
             .glass(shape)

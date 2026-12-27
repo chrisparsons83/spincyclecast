@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -142,9 +143,14 @@ class RideQueueBuilderScreenTest {
         return layouts.single()
     }
 
-    /** Taps the picture, left of the length in its corner, of the last row on screen [length] long. */
-    private fun tapThumbnail(length: String) {
-        compose.onAllNodesWithText(length, useUnmergedTree = true).onLast().performTouchInput {
+    /**
+     * Taps the picture, left of the length in its corner, of the last row on
+     * screen [length] long, or of the first when [queuedRow], as queued rows
+     * come above the sources.
+     */
+    private fun tapThumbnail(length: String, queuedRow: Boolean = false) {
+        val lengths = compose.onAllNodesWithText(length, useUnmergedTree = true)
+        (if (queuedRow) lengths.onFirst() else lengths.onLast()).performTouchInput {
             click(Offset(-40.dp.toPx(), centerY))
         }
     }
@@ -278,6 +284,47 @@ class RideQueueBuilderScreenTest {
     }
 
     @Test
+    fun `a channel's page, Liked, a playlist and search show each video's thumbnail too`() {
+        gateway.upload(chess, "older", daysAgo(400), title = "Lecture from last year")
+        gateway.like(gateway.upload(puzzles, "liked", daysAgo(50), title = "Puzzle marathon"))
+        gateway.upload(puzzles, "listed", daysAgo(80), title = "Ride favourite")
+        gateway.addPlaylist("Ride favourites", listOf("listed"))
+        gateway.upload(puzzles, "found", daysAgo(90), title = "Biathlon special")
+        showBuilder()
+
+        fun assertThumbnail(videoId: String, title: String) {
+            scrollTo(title)
+            compose.waitForIdle()
+            assertEquals(true, thumbnailUrl(videoId) in thumbnails.requested, videoId)
+        }
+        tap("Channels")
+        tap("Chess Club")
+        assertThumbnail("older", "Lecture from last year")
+        tap("Liked")
+        assertThumbnail("liked", "Puzzle marathon")
+        tap("Playlists")
+        tap("Ride favourites")
+        assertThumbnail("listed", "Ride favourite")
+        tap("Search")
+        compose.onNode(hasSetTextAction()).performTextInput("biathlon")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        assertThumbnail("found", "Biathlon special")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `a queued video whose picture fails keeps its row's height, with the length on it`() {
+        gateway.upload(chess, "endgames", daysAgo(1), durationSeconds = 20 * 60, title = "Rook endgames")
+        thumbnails.picture = { null }
+        val viewModel = showBuilder()
+        viewModel.add(viewModel.sources.value.feed.videos.single())
+        compose.waitForIdle()
+
+        val row = compose.onNode(hasText("≡") and hasText("Rook endgames") and hasText("20:00"))
+        assertEquals(72.dp, row.getUnclippedBoundsInRoot().height)
+    }
+
+    @Test
     @Config(qualifiers = PHONE)
     fun `tapping a source row's thumbnail queues the video, tapping it again takes it out, and the button says which`() {
         gateway.upload(chess, "endgames", daysAgo(1), durationSeconds = 20 * 60, title = "Rook endgames")
@@ -309,14 +356,14 @@ class RideQueueBuilderScreenTest {
             return listOf(title, row)
         }
         val failed = rowBounds()
-        val requests = thumbnails.requested.size
+        thumbnails.requested.clear()
 
         thumbnails.picture = { ColorImage(width = 320, height = 180) }
         tap("Channels")
         tap("Feed")
         val arrived = rowBounds()
 
-        assertEquals(requests + 1, thumbnails.requested.size)
+        assertEquals(true, thumbnailUrl("endgames") in thumbnails.requested)
         assertEquals(failed.map { it.size }, arrived.map { it.size })
         assertEquals(failed.map { it.left }, arrived.map { it.left })
     }
@@ -382,10 +429,7 @@ class RideQueueBuilderScreenTest {
         compose.waitForIdle()
 
         compose.onNode(hasText("≡") and hasText("Rook endgames")).assertHasNoClickAction()
-        // The queued row is above the source rows, so its picture is the first one.
-        compose.onAllNodesWithText("20:00", useUnmergedTree = true)[0].performTouchInput {
-            click(Offset(-40.dp.toPx(), centerY))
-        }
+        tapThumbnail("20:00", queuedRow = true)
         assertEquals(listOf("endgames"), viewModel.queue.value.map { it.videoId })
     }
 

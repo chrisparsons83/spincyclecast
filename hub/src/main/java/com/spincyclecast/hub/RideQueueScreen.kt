@@ -543,11 +543,9 @@ private fun QueueRow(
                 ) {
                     if (!video.fallbackChannel) Text(DRAG_HANDLE, style = MaterialTheme.typography.titleMedium)
                 }
-                VideoThumbnail(video.videoId, video.durationSeconds, video.live)
-                Spacer(Modifier.width(THUMBNAIL_GAP))
-                VideoText(
-                    video.title, video.channelTitle, Modifier.weight(1f),
-                    fallbackChannel = video.fallbackChannel, progress = progress, oneLine = true,
+                VideoEntry(
+                    video.videoId, video.title, video.channelTitle, video.durationSeconds, video.live, Modifier.weight(1f),
+                    fallbackChannel = video.fallbackChannel, progress = progress, markBesideChannel = true,
                 )
             }
         }
@@ -573,18 +571,38 @@ private val MIN_QUEUE_ROW_HEIGHT = 72.dp
 private val QUEUE_ROW_PADDING = 4.dp
 private const val DRAG_HANDLE = "≡"
 
-/** The space between a video's thumbnail and its title. */
-internal val THUMBNAIL_GAP = 10.dp
+/**
+ * A video as the builder and wizard step 4 list it: its [VideoThumbnail], with
+ * the length or "Live" on it, beside its [VideoText].
+ */
+@Composable
+fun VideoEntry(
+    videoId: String,
+    title: String,
+    channel: String,
+    durationSeconds: Int,
+    live: Boolean,
+    modifier: Modifier = Modifier,
+    onThumbnailTap: (() -> Unit)? = null,
+    onChannelClick: (() -> Unit)? = null,
+    fallbackChannel: Boolean = false,
+    progress: WatchProgress? = null,
+    markBesideChannel: Boolean = false,
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        VideoThumbnail(videoId, durationSeconds, live, onTap = onThumbnailTap)
+        VideoText(title, channel, Modifier.weight(1f), onChannelClick, fallbackChannel, progress, markBesideChannel)
+    }
+}
 
 /**
- * A video's title over its channel, as the builder and wizard step 4 list it
- * beside its thumbnail, marked watched or partly watched (with the time left)
+ * A video's title over its channel, marked watched or partly watched (with the time left)
  * from its Watch Progress; with [onChannelClick], tapping the channel line
  * opens the channel's page. A mark that doesn't fit beside the channel drops
  * below it, unless the row has no room for that: then the channel gives way.
  */
 @Composable
-fun VideoText(
+private fun VideoText(
     title: String,
     channel: String,
     modifier: Modifier = Modifier,
@@ -594,7 +612,7 @@ fun VideoText(
     /** How far the rider has got into the video; null when never seen playing. */
     progress: WatchProgress? = null,
     /** For a row of fixed height, which has no room for the mark below the channel. */
-    oneLine: Boolean = false,
+    markBesideChannel: Boolean = false,
 ) {
     Column(modifier) {
         Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -614,7 +632,7 @@ fun VideoText(
         val markText: @Composable () -> Unit = {
             if (mark != null) Text("· $mark", style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (oneLine) {
+        if (markBesideChannel) {
             Row(line, horizontalArrangement = gap) {
                 channelText(Modifier.weight(1f, fill = false))
                 markText()
@@ -737,9 +755,10 @@ private fun VideoRow(video: Video, queued: Boolean, progress: WatchProgress?, on
             Modifier.padding(8.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            VideoThumbnail(video.videoId, video.durationSeconds, video.live, onTap = onClick)
-            Spacer(Modifier.width(THUMBNAIL_GAP))
-            VideoText(video.title, video.channelTitle, Modifier.weight(1f), onChannelClick = onOpenChannel, progress = progress)
+            VideoEntry(
+                video.videoId, video.title, video.channelTitle, video.durationSeconds, video.live, Modifier.weight(1f),
+                onThumbnailTap = onClick, onChannelClick = onOpenChannel, progress = progress,
+            )
             Spacer(Modifier.width(8.dp))
             GlassIconButton(
                 painterResource(if (queued) R.drawable.ic_check else R.drawable.ic_add),

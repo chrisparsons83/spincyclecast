@@ -590,10 +590,8 @@ private fun VideosStep(
                         style = MaterialTheme.typography.bodyMedium,
                         color = Palette.TextSecondary,
                     )
-                    VideoThumbnail(video.videoId, video.durationSeconds, video.live)
-                    Spacer(Modifier.width(THUMBNAIL_GAP))
-                    VideoText(
-                        video.title, video.channelTitle, Modifier.weight(1f),
+                    VideoEntry(
+                        video.videoId, video.title, video.channelTitle, video.durationSeconds, video.live, Modifier.weight(1f),
                         fallbackChannel = video.fallbackChannel, progress = watchProgress[video.videoId],
                     )
                 }
