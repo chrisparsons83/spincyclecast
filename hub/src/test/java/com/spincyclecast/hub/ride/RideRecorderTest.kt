@@ -29,6 +29,8 @@ class RideRecorderTest {
         override fun signalLost(devices: Set<TelemetryDevice>) {
             warnings += devices
         }
+
+        override fun rideFinished() = Unit
     }
 
     private fun TestScope.record(

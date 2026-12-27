@@ -2,11 +2,16 @@ package com.spincyclecast.hub
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.spincyclecast.hub.ride.RideAlerter
+import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.RidePlan
+import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.storage.RideHubDatabase
 import com.spincyclecast.hub.storage.RideMode
 import com.spincyclecast.hub.storage.RideStatus
+import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.SimulatedTelemetrySource
+import com.spincyclecast.hub.telemetry.TelemetryDevice
 import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.telemetry.simulatedRide
@@ -36,6 +41,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -52,7 +58,15 @@ class CrashRecoveryTest {
     private val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), RideHubDatabase::class.java)
         .setQueryCoroutineContext(dispatcher)
         .build()
-    private val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30) }
+    private val script = simulatedRide { segment(1.hours, watts = 150, cadenceRpm = 85.0, resistance = 30) }
+    private var finishAlerts = 0
+    private val alerter = object : RideAlerter {
+        override fun signalLost(devices: Set<TelemetryDevice>) = Unit
+        override fun rideFinished() {
+            finishAlerts++
+        }
+    }
+    private val workout = RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = 0, shape = null)
 
     @AfterTest
     fun tearDown() {
@@ -62,7 +76,30 @@ class CrashRecoveryTest {
 
     private fun TestScope.newRideHub(scope: CoroutineScope): RideHub {
         val clock = TestClock(testScheduler)
-        return RideHub({ SimulatedTelemetrySource(script, clock) }, clock, TestWallClock(testScheduler), database.rides(), scope)
+        return RideHub(
+            { SimulatedTelemetrySource(script, clock) }, clock, TestWallClock(testScheduler), database.rides(), scope,
+            alerter, steadyWatts = { 125 },
+        )
+    }
+
+    /**
+     * Records all of a 30-minute Workout with no Ride Hub to end it, as when
+     * the app dies between the last Sample and the save. Returns the ride's id.
+     */
+    private suspend fun TestScope.crashBeforeSaving(): Long {
+        Dispatchers.setMain(dispatcher)
+        val dying = CoroutineScope(dispatcher + Job())
+        val clock = TestClock(testScheduler)
+        val ride = RideInProgress.startWorkout(
+            workout, 125, HrBand.Default, SimulatedTelemetrySource(script, clock), clock,
+            TestWallClock(testScheduler), database.rides(), dying,
+        )
+        advanceTimeBy(31.minutes)
+        runCurrent()
+        dying.cancel()
+        advanceTimeBy(2.days)
+        runCurrent()
+        return ride.rideId
     }
 
     /**
@@ -70,11 +107,16 @@ class CrashRecoveryTest {
      * then kills the process and lets [dead] pass before the app is reopened.
      * Returns the ride's id.
      */
-    private suspend fun TestScope.crashMidRide(ridden: Duration, dead: Duration, paused: Duration? = null): Long {
+    private suspend fun TestScope.crashMidRide(
+        ridden: Duration,
+        dead: Duration,
+        paused: Duration? = null,
+        plan: RidePlan = RidePlan.FreeRide,
+    ): Long {
         Dispatchers.setMain(dispatcher)
         val dying = CoroutineScope(dispatcher + Job())
         val crashed = newRideHub(dying)
-        crashed.startRide(RidePlan.FreeRide, dying)
+        crashed.startRide(plan, dying)
         runCurrent()
         advanceTimeBy(ridden)
         runCurrent()
@@ -230,5 +272,43 @@ class CrashRecoveryTest {
         assertNull(database.rides().ride(rideId))
         assertEquals(emptyList(), database.rides().samples(rideId))
         assertEquals(emptyList(), database.rides().pauses(rideId))
+    }
+
+    @Test
+    fun `a resumed Workout ends itself at its original Planned Length`() = runTest(dispatcher) {
+        val rideId = crashMidRide(ridden = 29.minutes, dead = 2.minutes, plan = workout)
+        val reopened = CoroutineScope(dispatcher + Job())
+        val (_, viewModel) = reopen(reopened)
+        assertIs<RideHubState.ResumeOffer>(viewModel.state.value)
+
+        viewModel.resumeRide(rideId)
+        runCurrent()
+        advanceTimeBy(1.minutes - 1.seconds)
+        runCurrent()
+        assertIs<RideHubState.Riding>(viewModel.state.value)
+        advanceTimeBy(1.seconds)
+        runCurrent()
+
+        assertEquals(1800, assertIs<RideHubState.Ended>(viewModel.state.value).summary.secondsRidden)
+        assertEquals((0 until 1800).toList(), database.rides().samples(rideId).map { it.secondOffset })
+        assertEquals(1, finishAlerts)
+        reopened.cancel()
+    }
+
+    @Test
+    fun `a Workout recorded to its full length but not saved goes straight to its summary`() = runTest(dispatcher) {
+        val rideId = crashBeforeSaving()
+        assertEquals(RideStatus.Incomplete, database.rides().ride(rideId)?.status)
+
+        val (_, viewModel) = reopen(CoroutineScope(dispatcher + Job()))
+
+        val ended = assertIs<RideHubState.Ended>(viewModel.state.value)
+        assertEquals(rideId, ended.rideId)
+        assertEquals(1800, ended.summary.secondsRidden)
+        assertFalse(ended.offersDiscard, "the rider rode it all")
+        val saved = assertNotNull(database.rides().ride(rideId))
+        assertEquals(RideStatus.Complete, saved.status)
+        assertEquals(1800, saved.actualLengthSeconds)
+        assertEquals(0, finishAlerts)
     }
 }

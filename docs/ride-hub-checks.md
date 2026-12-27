@@ -74,3 +74,19 @@ shows real pictures arriving.
       size, with a glass box where a picture never arrived and the length still
       on it. Turn airplane mode off, scroll the rows away and back: the
       pictures arrive.
+
+## 6. A Workout ending itself
+
+The tests use a fake alerter, so only the phone shows the alert being felt and
+heard. Ride the shortest Workout on a simulated source, with media and
+notification volume up.
+
+- [ ] At 0:00 left the summary shows by itself, and the phone vibrates (three
+      pulses, the last one long) and plays a short tone, both unlike the Signal
+      Lost warning.
+- [ ] Lock the phone a minute before the end: the vibration and tone still come
+      as the Workout finishes, and unlocking shows the summary.
+- [ ] The same with another app in front.
+- [ ] Open End the ride? just before the end and leave it: the dialog goes away
+      and the summary shows.
+- [ ] End ride on a Workout before its end: no vibration or tone.

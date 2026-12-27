@@ -83,7 +83,11 @@ class SteadyWattsOfferRideTest {
         return rider
     }
 
-    /** Rides [plan] with [script] to its end, then a day passes; returns the summary on screen. */
+    /**
+     * Rides [plan] with [script] for [length] and returns the summary on screen.
+     * A Workout ridden to its Planned Length has ended itself by then; anything
+     * else is ended by hand.
+     */
     private suspend fun TestScope.ride(
         rider: Rider,
         script: SimulatedRide,
