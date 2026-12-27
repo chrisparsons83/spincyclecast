@@ -2,6 +2,9 @@ package com.spincyclecast.hub.youtube
 
 import java.io.IOException
 import java.time.Instant
+import kotlin.time.Duration
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * A YouTube account held in memory, standing in for the Data API: the rider's
@@ -9,7 +12,11 @@ import java.time.Instant
  * a search that matches titles. Pages are [pageSize] items, like
  * the API's 50-item pages.
  */
-class FakeYouTubeGateway(private val pageSize: Int = 50) : YouTubeGateway {
+class FakeYouTubeGateway(
+    private val pageSize: Int = 50,
+    /** Times how long a new playlist refuses adds; a test's scheduler makes it virtual. */
+    private val timeSource: TimeSource = TimeSource.Monotonic,
+) : YouTubeGateway {
     private val channels = mutableListOf<Channel>()
     private val subscribed = mutableListOf<Channel>()
     private val uploads = mutableMapOf<String, MutableList<VideoDetails>>()
@@ -25,11 +32,37 @@ class FakeYouTubeGateway(private val pageSize: Int = 50) : YouTubeGateway {
     /** True makes every call fail as if the network were down. */
     var offline = false
 
+    /**
+     * True makes the next create go through and the connection drop before its
+     * answer, leaving the fake [offline].
+     */
+    var connectionDropsOnCreate = false
+
+    /** As [connectionDropsOnCreate], for the next add. */
+    var connectionDropsOnAdd = false
+
+    /** How many times video details have been asked for: once for each write of a Ride Queue. */
+    var videoDetailsCalls = 0
+        private set
+
     /** Searches the rider has left today; past zero, search throws [SearchLimitReached]. */
     var searchesLeftToday = 100
 
     /** True makes creating, filling and deleting playlists fail as if the API refused, while reads still work. */
     var writesFailing = false
+
+    /** How long after creating a playlist its adds are refused with a 409, as the API does for a few seconds. */
+    var newPlaylistsRefuseAddsFor = Duration.ZERO
+    private val createdAt = mutableMapOf<String, TimeMark>()
+
+    /** While set, every add fails with this, such as a quota refusal. */
+    var addsFailWith: Exception? = null
+
+    /** The failure each of these videos' adds answers with, keyed by video ID. */
+    val refusedVideos = mutableMapOf<String, YouTubeRefused>()
+
+    /** How many of the next adds go in but answer with a failure, as when the connection drops before the answer. */
+    var addAnswersToLose = 0
 
     /** The private playlists the app has written to the rider's account and not deleted, oldest first. */
     val privatePlaylists: List<WrittenPlaylist> get() = written.values.toList()
@@ -109,7 +142,7 @@ class FakeYouTubeGateway(private val pageSize: Int = 50) : YouTubeGateway {
 
     override suspend fun ownPlaylists(): List<Playlist> {
         check()
-        return playlists.toList()
+        return playlists + written.values.map { Playlist(it.id, it.title, it.videoIds.size) }
     }
 
     override suspend fun likedVideos(pageToken: String?): VideoPage {
@@ -144,6 +177,7 @@ class FakeYouTubeGateway(private val pageSize: Int = 50) : YouTubeGateway {
 
     override suspend fun videoDetails(videoIds: List<String>): List<VideoDetails> {
         check()
+        videoDetailsCalls++
         val byId = uploads.values.flatten().associateBy { it.id }
         return videoIds.filterNot { it in deleted }.mapNotNull { byId[it] }
     }
@@ -152,13 +186,39 @@ class FakeYouTubeGateway(private val pageSize: Int = 50) : YouTubeGateway {
         checkWrite()
         val id = "PLride${written.size + deletedPlaylists + 1}"
         written[id] = WrittenPlaylist(id, title, emptyList())
+        createdAt[id] = timeSource.markNow()
+        if (connectionDropsOnCreate) {
+            connectionDropsOnCreate = false
+            offline = true
+            throw IOException("connection lost")
+        }
         return id
     }
 
     override suspend fun addToPlaylist(playlistId: String, videoId: String) {
         checkWrite()
-        val playlist = written[playlistId] ?: throw IOException("no playlist $playlistId")
+        addsFailWith?.let { throw it }
+        refusedVideos[videoId]?.let { throw it }
+        val playlist = written[playlistId] ?: throw YouTubeRefused("POST playlistItems", 404, "playlistNotFound")
+        if (createdAt.getValue(playlistId).elapsedNow() < newPlaylistsRefuseAddsFor) {
+            throw YouTubeRefused("POST playlistItems", 409, "SERVICE_UNAVAILABLE")
+        }
         written[playlistId] = playlist.copy(videoIds = playlist.videoIds + videoId)
+        if (addAnswersToLose > 0) {
+            addAnswersToLose--
+            throw IOException("connection lost")
+        }
+        if (connectionDropsOnAdd) {
+            connectionDropsOnAdd = false
+            offline = true
+            throw IOException("connection lost")
+        }
+    }
+
+    override suspend fun playlistVideoIds(playlistId: String): List<String> {
+        check()
+        return written[playlistId]?.videoIds ?: playlistVideoIds[playlistId]
+            ?: throw YouTubeRefused("GET playlistItems", 404, "playlistNotFound")
     }
 
     override suspend fun deletePlaylist(playlistId: String) {

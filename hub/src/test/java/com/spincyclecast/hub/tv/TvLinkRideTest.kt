@@ -22,6 +22,7 @@ import com.spincyclecast.hub.telemetry.simulatedRide
 import com.spincyclecast.hub.youtube.Broadcast
 import com.spincyclecast.hub.youtube.FakeYouTubeGateway
 import com.spincyclecast.hub.youtube.YouTubeGateway
+import com.spincyclecast.hub.youtube.YouTubeSignInNeeded
 import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.LinkProtocol
 import com.spincyclecast.shared.OverlayPlacement
@@ -160,6 +161,25 @@ class TvLinkRideTest {
         rideHub.startRide(RidePlan.FreeRide, scope, queue = listOf(opening))
         await { messages -> messages.any { it is HubMessage.StateSync && it.playlistId == null } }
         playlistWrite.complete(Unit)
+
+        await { HubMessage.OpenPlaylist("PLride1") in it }
+        rideHub.endRide()
+    }
+
+    @Test
+    fun `a playlist written by Try again is sent to the TV Companion`() = runBlocking {
+        youTube.addsFailWith = YouTubeSignInNeeded()
+        val tv = tvCompanion()
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+
+        rideHub.startRide(RidePlan.FreeRide, scope, queue = listOf(opening))
+        val riding = assertIs<RideHubState.Riding>(rideHub.state.value)
+        await { messages -> messages.any { it is HubMessage.StateSync } }
+        withTimeout(WAIT) { riding.playlist.first { it is RidePlaylist.Failed } }
+        assertTrue(received.value.none { it.opens() != null }, "nothing to open yet: ${received.value}")
+        youTube.addsFailWith = null
+        rideHub.retryPlaylist()
 
         await { HubMessage.OpenPlaylist("PLride1") in it }
         rideHub.endRide()

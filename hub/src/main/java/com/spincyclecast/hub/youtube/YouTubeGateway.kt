@@ -57,6 +57,12 @@ interface YouTubeGateway {
     /** Adds the video [videoId] to the end of the playlist [playlistId]. */
     suspend fun addToPlaylist(playlistId: String, videoId: String)
 
+    /**
+     * The ids of every video in [playlistId], in order, whatever their state.
+     * Unlike [playlistItems], a playlist the API can't find is a failure.
+     */
+    suspend fun playlistVideoIds(playlistId: String): List<String>
+
     /** Deletes the rider's playlist [playlistId]; one already gone counts as deleted. */
     suspend fun deletePlaylist(playlistId: String)
 }
@@ -110,6 +116,10 @@ data class RegionRestriction(val allowed: Set<String>? = null, val blocked: Set<
         else -> region in blocked || (allowed != null && region !in allowed)
     }
 }
+
+/** The API answered a [call] with a failure: its HTTP [status], and the first [reason] it gave, such as `videoNotFound`. */
+class YouTubeRefused(val call: String, val status: Int, val reason: String?) :
+    IOException("YouTube $call answered $status" + reason?.let { " ($it)" }.orEmpty())
 
 /** The day's 100 searches are used up; YouTube's other calls still work. */
 class SearchLimitReached : IOException("YouTube's searches for today are used up")

@@ -284,6 +284,7 @@ class MainActivity : ComponentActivity() {
                             onDockOverlay = tvLink::dock,
                             onToggleOverlay = tvLink::toggleOverlay,
                             onSkipVideo = tvLink::skipVideo,
+                            onTryPlaylistAgain = viewModel::retryPlaylist,
                             onPause = viewModel::pause,
                             onResume = viewModel::resume,
                             onEndRide = viewModel::endRide,

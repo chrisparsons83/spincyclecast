@@ -1,5 +1,6 @@
 package com.spincyclecast.hub.youtube
 
+import android.util.Log
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -66,8 +67,9 @@ class HttpYouTubeGateway(
                 "playlistItems", "part" to "contentDetails", "playlistId" to playlistId, MAX_RESULTS,
                 "pageToken" to pageToken,
             )
-        } catch (_: NotFound) {
+        } catch (error: YouTubeRefused) {
             // The API answers playlistNotFound for the uploads of a channel that never uploaded.
+            if (error.status != HttpURLConnection.HTTP_NOT_FOUND) throw error
             return PlaylistPage(emptyList(), nextPageToken = null)
         }
         val items = page.items().mapNotNull { item ->
@@ -84,12 +86,14 @@ class HttpYouTubeGateway(
         var pageToken: String? = null
         do {
             val page = get("playlists", "part" to "snippet,contentDetails", "mine" to "true", MAX_RESULTS, "pageToken" to pageToken)
-            playlists += page.items().map { item ->
-                Playlist(
-                    id = item.getString("id"),
-                    title = item.getJSONObject("snippet").getString("title"),
-                    videoCount = item.getJSONObject("contentDetails").optInt("itemCount"),
-                )
+            playlists += reading("GET playlists") {
+                page.items().map { item ->
+                    Playlist(
+                        id = item.getString("id"),
+                        title = item.getJSONObject("snippet").getString("title"),
+                        videoCount = item.getJSONObject("contentDetails").optInt("itemCount"),
+                    )
+                }
             }
             pageToken = page.optStringOrNull("nextPageToken")
         } while (pageToken != null)
@@ -125,11 +129,7 @@ class HttpYouTubeGateway(
     override suspend fun videoDetails(videoIds: List<String>): List<VideoDetails> =
         videoIds.distinct().chunked(BATCH_SIZE).flatMap { batch ->
             val page = get("videos", "part" to VIDEO_PARTS, "id" to batch.joinToString(","), MAX_RESULTS)
-            try {
-                page.items().map { it.toVideoDetails() }
-            } catch (error: JSONException) {
-                throw IOException("YouTube videos answered without a field a video needs", error)
-            }
+            reading("GET videos") { page.items().map { it.toVideoDetails() } }
         }
 
     override suspend fun createPrivatePlaylist(title: String): String {
@@ -137,7 +137,7 @@ class HttpYouTubeGateway(
             .put("snippet", JSONObject().put("title", title))
             .put("status", JSONObject().put("privacyStatus", "private"))
         return send("POST", "playlists", playlist, "part" to "snippet,status").optStringOrNull("id")
-            ?: throw IOException("YouTube playlists answered without the new playlist's id")
+            ?: throw unreadable("POST playlists", "answered without the new playlist's id")
     }
 
     override suspend fun addToPlaylist(playlistId: String, videoId: String) {
@@ -150,11 +150,28 @@ class HttpYouTubeGateway(
         send("POST", "playlistItems", item, "part" to "snippet")
     }
 
+    override suspend fun playlistVideoIds(playlistId: String): List<String> {
+        val videoIds = mutableListOf<String>()
+        var pageToken: String? = null
+        do {
+            val page = get(
+                "playlistItems", "part" to "contentDetails", "playlistId" to playlistId, MAX_RESULTS,
+                "pageToken" to pageToken,
+            )
+            videoIds += reading("GET playlistItems") {
+                page.items().map { it.getJSONObject("contentDetails").getString("videoId") }
+            }
+            pageToken = page.optStringOrNull("nextPageToken")
+        } while (pageToken != null)
+        return videoIds
+    }
+
     override suspend fun deletePlaylist(playlistId: String) {
         try {
             send("DELETE", "playlists", body = null, "id" to playlistId)
-        } catch (_: NotFound) {
-            // Already gone, as the rider may have deleted it in YouTube.
+        } catch (error: YouTubeRefused) {
+            // Gone already, as when the rider deleted it in YouTube.
+            if (error.status != HttpURLConnection.HTTP_NOT_FOUND) throw error
         }
     }
 
@@ -163,31 +180,54 @@ class HttpYouTubeGateway(
 
     /** Sends [method] to [resource] with [body] as JSON; an answer with no body reads as an empty object. */
     private suspend fun send(method: String, resource: String, body: JSONObject?, vararg query: Pair<String, String?>): JSONObject {
-        val token = accessToken() ?: throw YouTubeSignInNeeded()
+        val call = "$method $resource"
+        val token = accessToken() ?: run {
+            Log.w(LOG_TAG, "$call failed: not signed in")
+            throw YouTubeSignInNeeded()
+        }
         val url = buildString {
             append(API_ROOT).append(resource).append('?')
             query.filter { it.second != null }.joinTo(this, "&") { (key, value) ->
                 "$key=${URLEncoder.encode(value, Charsets.UTF_8.name())}"
             }
         }
-        val response = withContext(ioDispatcher) { transport.send(YouTubeRequest(method, url, body?.toString()), token) }
-        when (response.code) {
-            HttpURLConnection.HTTP_OK -> Unit
-            HttpURLConnection.HTTP_NO_CONTENT -> return JSONObject()
-            HttpURLConnection.HTTP_UNAUTHORIZED -> {
+        val response = try {
+            withContext(ioDispatcher) { transport.send(YouTubeRequest(method, url, body?.toString()), token) }
+        } catch (error: IOException) {
+            Log.w(LOG_TAG, "$call failed: no answer ($error)")
+            throw error
+        }
+        if (response.code == HttpURLConnection.HTTP_NO_CONTENT) return JSONObject()
+        if (response.code != HttpURLConnection.HTTP_OK) {
+            val reason = response.reason()
+            Log.w(LOG_TAG, "$call failed: HTTP ${response.code}, reason $reason")
+            if (response.code == HttpURLConnection.HTTP_UNAUTHORIZED) {
                 onTokenRefused(token)
                 throw YouTubeSignInNeeded()
             }
-            HttpURLConnection.HTTP_NOT_FOUND -> throw NotFound(resource)
-            HttpURLConnection.HTTP_FORBIDDEN if resource == "search" && response.reason() == "quotaExceeded" ->
+            if (response.code == HttpURLConnection.HTTP_FORBIDDEN && resource == "search" && reason == "quotaExceeded") {
                 throw SearchLimitReached()
-            else -> throw IOException("YouTube $resource answered ${response.code}")
+            }
+            throw YouTubeRefused(call, response.code, reason)
         }
         return try {
             JSONObject(response.body)
         } catch (error: JSONException) {
-            throw IOException("YouTube $resource answered with unreadable JSON", error)
+            throw unreadable(call, "answered with unreadable JSON", error)
         }
+    }
+
+    /** What [read] takes from the answer to a [call]; a field it needs and lacks is a failed call. */
+    private fun <T> reading(call: String, read: () -> T): T = try {
+        read()
+    } catch (error: JSONException) {
+        throw unreadable(call, "answered without a field it needs", error)
+    }
+
+    /** The failure of a [call] the API answered but not readably, logged as it is made. */
+    private fun unreadable(call: String, what: String, cause: Exception? = null): IOException {
+        Log.w(LOG_TAG, "$call failed: $what")
+        return IOException("YouTube $call $what", cause)
     }
 
     /** The first reason the API gave for refusing, such as `quotaExceeded`. */
@@ -243,6 +283,9 @@ class HttpYouTubeGateway(
 
     companion object {
         private const val API_ROOT = "https://www.googleapis.com/youtube/v3/"
+
+        /** Every failed call is logged under this, for `adb logcat -s YouTube`; never with the token. */
+        private const val LOG_TAG = "YouTube"
 
         /** What a video's details are read from: title and channel, length and live status, privacy. */
         private const val VIDEO_PARTS = "snippet,contentDetails,status"
@@ -301,6 +344,3 @@ private object UrlConnectionTransport : YouTubeTransport {
 
     private const val TIMEOUT_MILLIS = 15_000
 }
-
-/** The API couldn't find what was asked for. */
-private class NotFound(resource: String) : IOException("YouTube $resource answered 404")

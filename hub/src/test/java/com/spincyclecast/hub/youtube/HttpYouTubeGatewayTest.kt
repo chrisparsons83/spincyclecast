@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
 import java.io.IOException
 import java.time.Instant
 import kotlin.test.Test
@@ -287,7 +288,73 @@ class HttpYouTubeGatewayTest {
 
         assertFailsWith<IOException> { gateway.createPrivatePlaylist("Ride · Dec 3, 6:40 pm") }
         assertFailsWith<IOException> { gateway.videoDetails(listOf("v1")) }
+        val bare = gateway { ok("""{"items":[{"id":"x"}]}""") }
+        assertFailsWith<IOException> { bare.ownPlaylists() }
+        assertFailsWith<IOException> { bare.playlistVideoIds("PLride") }
     }
+
+    @Test
+    fun `a refused write carries the API's status and reason, and a lost connection neither`() = runTest(dispatcher) {
+        fun error(code: Int, reason: String) =
+            YouTubeResponse(code, """{"error":{"code":$code,"errors":[{"reason":"$reason"}]}}""")
+        val answers = listOf(
+            error(409, "SERVICE_UNAVAILABLE"),
+            error(404, "videoNotFound"),
+            error(404, "playlistNotFound"),
+            error(403, "quotaExceeded"),
+            YouTubeResponse(500, "<html>Server Error</html>"),
+        )
+
+        val refusals = answers.map { answer ->
+            assertFailsWith<YouTubeRefused> { gateway { answer }.addToPlaylist("PLride", "opening") }
+        }
+
+        assertEquals(
+            listOf(409 to "SERVICE_UNAVAILABLE", 404 to "videoNotFound", 404 to "playlistNotFound", 403 to "quotaExceeded", 500 to null),
+            refusals.map { it.status to it.reason },
+        )
+        val lost = assertFailsWith<IOException> { gateway { throw IOException("reset") }.addToPlaylist("PLride", "opening") }
+        assertFalse(lost is YouTubeRefused)
+    }
+
+    @Test
+    fun `a playlist's videos are read across pages, the unpublished ones too, and a missing playlist is a failure`() =
+        runTest(dispatcher) {
+            val gateway = gateway { url ->
+                if ("pageToken" !in url) {
+                    ok("""{"nextPageToken":"P2","items":[{"contentDetails":{"videoId":"v1","videoPublishedAt":"2026-12-04T10:00:00Z"}}]}""")
+                } else {
+                    ok("""{"items":[{"contentDetails":{"videoId":"private"}}]}""")
+                }
+            }
+
+            assertEquals(listOf("v1", "private"), gateway.playlistVideoIds("PLride"))
+            val missing = gateway { YouTubeResponse(404, """{"error":{"errors":[{"reason":"playlistNotFound"}]}}""") }
+            assertEquals(404, assertFailsWith<YouTubeRefused> { missing.playlistVideoIds("PLgone") }.status)
+        }
+
+    @Test
+    fun `every failed call is logged with what was asked, the status and the reason, and never the token`() =
+        runTest(dispatcher) {
+            val conflict = YouTubeResponse(409, """{"error":{"errors":[{"reason":"SERVICE_UNAVAILABLE"}]}}""")
+
+            assertFailsWith<IOException> { gateway(token = "s3cret") { conflict }.addToPlaylist("PLride", "opening") }
+            assertFailsWith<IOException> {
+                gateway(token = "s3cret") { throw IOException("reset") }.createPrivatePlaylist("Ride")
+            }
+            assertFailsWith<YouTubeSignInNeeded> { gateway(token = "s3cret") { YouTubeResponse(401, "") }.ownPlaylists() }
+
+            val logged = ShadowLog.getLogsForTag("YouTube").map { it.msg }
+            assertEquals(
+                listOf(
+                    "POST playlistItems failed: HTTP 409, reason SERVICE_UNAVAILABLE",
+                    "POST playlists failed: no answer (java.io.IOException: reset)",
+                    "GET playlists failed: HTTP 401, reason null",
+                ),
+                logged,
+            )
+            assertTrue(ShadowLog.getLogs().none { "s3cret" in it.msg || "Bearer" in it.msg })
+        }
 
     private fun YouTubeRequest.videoIdInserted(): String {
         val snippet = JSONObject(checkNotNull(body)).getJSONObject("snippet")
