@@ -4,7 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.spincyclecast.shared.CurrentStep
@@ -61,7 +62,8 @@ class ScreenshotTest {
         // Beside a right strip the banner's window takes the rest of the width.
         SignalBanner(
             OverlayBanner("Bike Signal Lost · pausing in 7 s", lost = true),
-            Modifier.align(Alignment.TopStart).fillMaxWidth(1f - OverlayWindow.STRIP_WIDTH.toFloat()),
+            OverlaySide.Right,
+            Modifier.align(Alignment.TopStart).width(960.dp - stripWidth()),
         )
     }
 

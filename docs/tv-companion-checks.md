@@ -15,6 +15,11 @@ installed, the two adb grants, and YouTube's TV app signed in.
       that side, as a full-height strip left or right and a full-width band
       top or bottom (the step profile squashed into a thin bar), and the pad
       marks the side the TV reports.
+- [ ] On the bike TV, with the overlay on each side in turn, and again with
+      the Signal Lost banner up (switch the bike off) and then with the overlay
+      hidden: every card and the banner show whole, with a visible gap to the
+      edge of the picture. The bike TV zooms in slightly, which crops the
+      picture's edge (Overscan).
 - [ ] Press the pad's centre: the overlay hides and the button reads "Show
       overlay"; press it again and it comes back on the same side.
 - [ ] End the ride: the overlay goes away. Start another: it starts on the

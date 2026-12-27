@@ -3,6 +3,7 @@ package com.spincyclecast.tv
 import android.content.Context
 import android.graphics.PixelFormat
 import android.provider.Settings
+import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
@@ -11,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -38,7 +40,7 @@ class OverlayWindow(private val context: Context) {
     private var bannerWindow: Window<OverlayBanner>? = null
 
     /** The side [window] is docked to, which the banner keeps clear of; null with no overlay up. */
-    private var dockedSide: OverlaySide? = null
+    private var dockedSide: OverlaySide? by mutableStateOf(null)
 
     fun show(overlay: TelemetryOverlay) {
         val before = dockedSide
@@ -69,7 +71,7 @@ class OverlayWindow(private val context: Context) {
 
     private fun addBannerWindow(): Window<OverlayBanner>? {
         if (!Settings.canDrawOverlays(context)) return null
-        val added = Window<OverlayBanner>(ComposeView(context)) { SignalBanner(it) }
+        val added = Window<OverlayBanner>(ComposeView(context)) { SignalBanner(it, dockedSide) }
         windows.addView(added.view, bannerLayout())
         bannerWindow = added
         return added
@@ -128,9 +130,9 @@ class OverlayWindow(private val context: Context) {
         }
     }
 
-    private fun stripWidthPixels() = (context.resources.displayMetrics.widthPixels * STRIP_WIDTH).roundToInt()
+    private fun stripWidthPixels() = stripWidthPixels(context.resources.displayMetrics)
 
-    private fun bandHeightPixels() = (context.resources.displayMetrics.heightPixels * BAND_HEIGHT).roundToInt()
+    private fun bandHeightPixels() = bandHeightPixels(context.resources.displayMetrics)
 
     /** A window over other apps that never takes focus or touches. */
     private fun overlayParams(width: Int, height: Int) = WindowManager.LayoutParams(
@@ -174,8 +176,24 @@ class OverlayWindow(private val context: Context) {
     }
 
     internal companion object {
-        /** How much of the screen's width a strip takes, and of its height a band. */
-        const val STRIP_WIDTH = 0.2
-        const val BAND_HEIGHT = 0.24
+        /** How much of the screen's width a strip takes, and of its height a band, before Overscan's margin. */
+        private const val STRIP_WIDTH = 0.2
+        private const val BAND_HEIGHT = 0.24
+
+        // Each grows inward by what Overscan's margin adds over the gap, so the cards keep their size.
+        fun stripWidthPixels(screen: DisplayMetrics) =
+            (screen.widthPixels * STRIP_WIDTH + (OVERSCAN_SIDE - CARD_GAP).value * screen.density).roundToInt()
+
+        fun bandHeightPixels(screen: DisplayMetrics) =
+            (screen.heightPixels * BAND_HEIGHT + (OVERSCAN_END - BAND_VIDEO_GAP).value * screen.density).roundToInt()
     }
 }
+
+/**
+ * Overscan: a TV that zooms in crops the picture's outer edge, so everything
+ * drawn over the video keeps this far from the screen's left and right
+ * ([OVERSCAN_SIDE]) and its top and bottom ([OVERSCAN_END]). Wider at the
+ * sides, where a zoom crops more.
+ */
+internal val OVERSCAN_SIDE = 24.dp
+internal val OVERSCAN_END = 16.dp
