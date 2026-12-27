@@ -21,7 +21,7 @@ The outer edge of the picture that a TV crops off by zooming in slightly; the Te
 _Avoid_: zoom, safe area, bezel
 
 **Overlay Frame**:
-Exactly what the Telemetry Overlay shows for one second of a ride, worked out on the Ride Hub and sent to the TV Companion once a second, so the TV never disagrees with the Ride Screen.
+Exactly what the Telemetry Overlay shows at one moment of a ride, worked out on the Ride Hub and sent to the TV Companion on every second of the ride clock, and at once when the ride pauses or resumes or a Signal Lost changes, so the TV never disagrees with the Ride Screen.
 _Avoid_: tick, update, telemetry packet
 
 **Ride Screen**:

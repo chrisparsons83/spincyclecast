@@ -2,6 +2,7 @@ package com.spincyclecast.hub.tv
 
 import com.spincyclecast.hub.RideHubState
 import com.spincyclecast.hub.queue.RidePlaylist
+import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.SignalState
 import com.spincyclecast.hub.settings.RiderSettings
 import com.spincyclecast.hub.workout.StepKind
@@ -15,8 +16,10 @@ import com.spincyclecast.shared.link.Handshake
 import com.spincyclecast.shared.link.LinkClient
 import com.spincyclecast.shared.link.LinkSession
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -30,12 +33,14 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import kotlin.math.pow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -75,8 +80,12 @@ fun interface TvFinder {
  * protocol version, sends a state sync of the whole ride (its playlist, steps,
  * where the Telemetry Overlay goes and the current Overlay Frame), the
  * playlist again if it is written later, each move of the overlay, an Overlay
- * Frame every second, Skip video, the video's pause and resume with the
- * ride's, and the ride end; it hears back what YouTube is playing. When the link drops it retries with
+ * Frame on every second of the ride clock, while paused once a second, and at
+ * once when the ride pauses or resumes or a Signal Lost changes; Skip video,
+ * the video's pause and resume with the ride's, and the ride end; it hears
+ * back what YouTube is playing. A stalled link holds the sender back, so the
+ * frame sent next is the newest; only what the network had already taken
+ * still arrives late. When the link drops it retries with
  * backoff for the rest of the ride and syncs again. The ride never waits for
  * it: with no TV Companion found the ride runs on the Ride Screen alone.
  * Before a ride, wizard step 4 runs a pre-ride [check] that drives the same
@@ -92,6 +101,8 @@ class TvLink(
     private val signalBanner: (SignalState) -> String?,
     private val client: LinkClient = LinkClient(),
     private val retryDelay: (attempt: Int) -> Duration = ::exponentialBackoff,
+    /** How an Overlay Frame goes out; a test slows or stalls the send here. */
+    private val sendFrame: suspend (LinkSession, HubMessage.OverlayFrame) -> Unit = { session, frame -> session.send(frame) },
 ) {
     private val _status = MutableStateFlow(TvStatus.NotFound)
     val status: StateFlow<TvStatus> = _status.asStateFlow()
@@ -258,7 +269,9 @@ class TvLink(
         val sending = launch {
             var sentPlaylist = riding.playlist.value.readyId()
             var sentPlacement = placement.value
-            session.send(HubMessage.StateSync(sentPlaylist, overlaySteps(riding.ride), sentPlacement, overlayFrame(riding.ride, stepName, signalBanner)))
+            val syncSignal = riding.ride.recorder.signal.value
+            val syncFrame = overlayFrame(riding.ride, stepName, signalBanner)
+            session.send(HubMessage.StateSync(sentPlaylist, overlaySteps(riding.ride), sentPlacement, syncFrame))
             launch {
                 placement.collect {
                     if (it != sentPlacement) {
@@ -297,13 +310,51 @@ class TvLink(
                     tvOverlay.value = it?.overlay
                 }
             }
-            while (true) {
-                session.send(overlayFrame(riding.ride, stepName, signalBanner))
-                delay(FRAME_INTERVAL)
-            }
+            sendOverlayFrames(riding.ride, session, syncFrame, syncSignal)
         }
         session.awaitClosed()
         sending.cancel()
+    }
+
+    /**
+     * Sends an Overlay Frame on every second of the ride clock, once a second
+     * while paused, and at once when the ride pauses or resumes or a Signal
+     * Lost changes; anything already newer than the state sync's [syncFrame]
+     * and [syncSignal] is sent straight away.
+     */
+    private fun CoroutineScope.sendOverlayFrames(
+        ride: RideInProgress,
+        session: LinkSession,
+        syncFrame: HubMessage.OverlayFrame,
+        syncSignal: SignalState,
+    ) {
+        // Conflated, so a slow send is followed by one frame of the newest numbers, not a backlog.
+        val triggers = Channel<Unit>(Channel.CONFLATED)
+        launch {
+            ride.recorder.secondsRidden.dropWhile { it == syncFrame.elapsedSeconds }.collect { triggers.trySend(Unit) }
+        }
+        launch {
+            var first = true
+            ride.recorder.paused.collectLatest { paused ->
+                if (!first || paused != syncFrame.paused) triggers.trySend(Unit)
+                first = false
+                if (paused) {
+                    while (true) {
+                        delay(FRAME_INTERVAL)
+                        triggers.trySend(Unit)
+                    }
+                }
+            }
+        }
+        launch { ride.recorder.signal.dropWhile { it == syncSignal }.collect { triggers.trySend(Unit) } }
+        launch {
+            for (trigger in triggers) {
+                // On the main thread a trigger arrives half-way through the ride's change, say a Signal
+                // Lost with the lost device's numbers still up: let the change finish before reading it.
+                yield()
+                sendFrame(session, overlayFrame(ride, stepName, signalBanner))
+            }
+        }
     }
 
     private fun RidePlaylist.readyId(): String? = (this as? RidePlaylist.Ready)?.playlistId

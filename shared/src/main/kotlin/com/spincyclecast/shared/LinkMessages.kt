@@ -34,7 +34,7 @@ sealed interface HubMessage {
         /** The Workout's steps, for the Step card's mini profile; none for a Free Ride. */
         val steps: List<OverlayStep> = emptyList(),
         val overlay: OverlayPlacement = OverlayPlacement(),
-        /** What the overlay shows this second, paused state included. */
+        /** What the overlay shows at this moment, paused state included. */
         val frame: OverlayFrame = OverlayFrame(),
     ) : HubMessage
 
@@ -52,8 +52,10 @@ sealed interface HubMessage {
     data class OpenPlaylist(val playlistId: String) : HubMessage
 
     /**
-     * Exactly what the Telemetry Overlay shows this second, computed on the
-     * Ride Hub, sent once a second during the ride. The TV Companion runs no
+     * Exactly what the Telemetry Overlay shows at one moment of a ride,
+     * computed on the Ride Hub and sent on every second of the ride clock and
+     * at once when the ride pauses or resumes or a Signal Lost changes. While
+     * paused it is still sent about once a second. The TV Companion runs no
      * ride logic of its own, so it never disagrees with the Ride Screen.
      */
     @Serializable
