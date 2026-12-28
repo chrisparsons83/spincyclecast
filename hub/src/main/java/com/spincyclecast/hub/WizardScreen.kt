@@ -45,6 +45,7 @@ import com.spincyclecast.design.GlassButton
 import com.spincyclecast.design.GlassCard
 import com.spincyclecast.design.Palette
 import com.spincyclecast.design.withTabularFigures
+import com.spincyclecast.hub.debug.TelemetrySourceChoice
 import com.spincyclecast.hub.queue.CoverageMeter
 import com.spincyclecast.hub.queue.FallbackNotice
 import com.spincyclecast.hub.queue.QueuedVideo
@@ -100,6 +101,12 @@ fun WizardScreen(
     queueBuilder: @Composable (rideLengthSeconds: Int?, onDone: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     pickedFamily: WorkoutFamily? = null,
+    /** The chosen Telemetry Source; a Sandbox one is warned about on steps 1 and 4. */
+    source: TelemetrySourceChoice = TelemetrySourceChoice.Real,
+    /** Whether the Telemetry Source is being changed, when no ride can start. */
+    switchingSource: Boolean = false,
+    /** Chooses the real Telemetry Source, from the Sandbox warning. */
+    onUseRealBike: () -> Unit = {},
     /** The bike's connection on the real source; null on a Sandbox source, which needs no bike. */
     bike: BikeStatus? = null,
     /** The HR Strap's connection on the real source, which never gates the start; null on a Sandbox source. */
@@ -153,6 +160,9 @@ fun WizardScreen(
                 tvStatus = tvStatus,
                 tvPermissionMissing = tvPermissionMissing,
                 checkTv = checkTv,
+                source = source,
+                switchingSource = switchingSource,
+                onUseRealBike = onUseRealBike,
                 bike = bike,
                 strap = strap,
                 onAllowBluetooth = onAllowBluetooth,
@@ -177,6 +187,9 @@ fun WizardScreen(
                 onOpenSettings = onOpenSettings,
                 onOpenDebugSettings = onOpenDebugSettings,
                 onOpenHistory = onOpenHistory,
+                source = source,
+                switchingSource = switchingSource,
+                onUseRealBike = onUseRealBike,
                 bike = bike,
                 onAllowBluetooth = onAllowBluetooth,
                 bikeSetupDone = bikeSetupDone,
@@ -234,6 +247,9 @@ private fun FamilyStep(
     onOpenSettings: () -> Unit,
     onOpenDebugSettings: () -> Unit,
     onOpenHistory: () -> Unit,
+    source: TelemetrySourceChoice,
+    switchingSource: Boolean,
+    onUseRealBike: () -> Unit,
     bike: BikeStatus?,
     onAllowBluetooth: () -> Unit,
     bikeSetupDone: Boolean,
@@ -246,6 +262,7 @@ private fun FamilyStep(
         }
         if (bike != null && !bikeSetupDone) BikeSetupCard(onDone = onBikeSetupDone)
         BikeStatusCard(bike, onAllowBluetooth)
+        SandboxSourceCard(source, switchingSource, onUseRealBike)
         StartPromptCard(weeklyPlan, onClick = onOpenHistory)
         ChoiceCard(
             title = stringResource(R.string.free_ride),
@@ -550,6 +567,9 @@ private fun VideosStep(
     tvStatus: TvStatus,
     tvPermissionMissing: Boolean,
     checkTv: suspend () -> Unit,
+    source: TelemetrySourceChoice,
+    switchingSource: Boolean,
+    onUseRealBike: () -> Unit,
     bike: BikeStatus?,
     strap: StrapStatus?,
     onAllowBluetooth: () -> Unit,
@@ -609,6 +629,7 @@ private fun VideosStep(
             StatusChip(stringResource(R.string.overlay_starts_on, overlaySideName(overlaySide)))
         }
         BikeStatusCard(bike, onAllowBluetooth)
+        SandboxSourceCard(source, switchingSource, onUseRealBike)
         if (!bike.allowsStart()) {
             Text(
                 stringResource(R.string.bike_needed_to_start),
@@ -616,14 +637,15 @@ private fun VideosStep(
                 color = Palette.LostText,
             )
         }
-        // On the real source the bike is required to start a ride.
+        // On the real source the bike is required to start a ride. A ride started
+        // while the source changes would be stranded on the Ride Hub being replaced.
         PrimaryButton(
             stringResource(R.string.start_ride),
             onClick = {
                 starting = true
                 onStart()
             },
-            enabled = bike.allowsStart(),
+            enabled = bike.allowsStart() && !switchingSource,
         )
     }
 }

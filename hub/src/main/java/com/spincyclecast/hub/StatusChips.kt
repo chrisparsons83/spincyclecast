@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.spincyclecast.design.CardShape
 import com.spincyclecast.design.Palette
 import com.spincyclecast.design.glass
+import com.spincyclecast.hub.debug.TelemetrySourceChoice
 import com.spincyclecast.hub.tv.TvStatus
 import com.spincyclecast.shared.PlaylistStatus
 
@@ -66,6 +67,20 @@ internal fun TvChip(status: TvStatus, playlist: PlaylistStatus? = null, permissi
             else -> ChipState.Connecting
         },
     )
+}
+
+/**
+ * That the numbers aren't the rider's: the Sandbox source a ride is on, for the
+ * whole ride. Shows nothing on the real source.
+ */
+@Composable
+internal fun SandboxSourceChip(source: TelemetrySourceChoice) {
+    val label = when (source) {
+        TelemetrySourceChoice.Real -> return
+        TelemetrySourceChoice.Simulated -> R.string.chip_simulated
+        is TelemetrySourceChoice.Replay -> R.string.chip_replay
+    }
+    StatusChip(stringResource(label), ChipState.Alert, FontWeight.Bold)
 }
 
 /**

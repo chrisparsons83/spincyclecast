@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.spincyclecast.hub.debug.TelemetrySourceChoice
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.settings.DefaultLengths
@@ -55,6 +56,9 @@ class WizardScreenTest {
     private var strap by mutableStateOf<StrapStatus?>(null)
     private var bluetoothAsked = 0
     private var bikeSetupDone by mutableStateOf(false)
+    private var source by mutableStateOf<TelemetrySourceChoice>(TelemetrySourceChoice.Real)
+    private var switchingSource by mutableStateOf(false)
+    private var realBikeAsked = 0
     private var tvStatus by mutableStateOf(TvStatus.NotFound)
     private var tvPermissionMissing by mutableStateOf(false)
 
@@ -78,6 +82,9 @@ class WizardScreenTest {
                     queue = queue,
                     overlaySide = OverlaySide.Left,
                     onStartRide = { started += it },
+                    source = source,
+                    switchingSource = switchingSource,
+                    onUseRealBike = { realBikeAsked++ },
                     onOpenSettings = {},
                     onOpenDebugSettings = {},
                     onOpenHistory = { historyOpened++ },
@@ -272,14 +279,78 @@ class WizardScreenTest {
     }
 
     @Test
-    fun `a Sandbox source shows no bike and starts without one`() {
+    fun `a simulated source warns on steps 1 and 4 that the bike isn't read, and still starts without one`() {
+        source = TelemetrySourceChoice.Simulated
         showWizard(queue = emptyList())
 
+        compose.onNodeWithText(SIMULATED_WARNING).performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("Auto Connect HR", substring = true).assertCountEquals(0)
         tap("Free Ride")
         tap("Next")
+
+        compose.onNodeWithText(SIMULATED_WARNING).performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("Connect the bike", substring = true).assertCountEquals(0)
-        compose.onNodeWithText("Start ride").performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("Start ride").performScrollTo().assertIsEnabled().performClick()
+        assertEquals(listOf<RidePlan>(RidePlan.FreeRide), started)
+    }
+
+    @Test
+    fun `a replay source warns on steps 1 and 4 that a recorded ride is being replayed`() {
+        source = TelemetrySourceChoice.Replay(rideId = 7)
+        showWizard(queue = emptyList())
+
+        compose.onNodeWithText(REPLAY_WARNING).performScrollTo().assertIsDisplayed()
+        tap("Free Ride")
+        tap("Next")
+        compose.onNodeWithText(REPLAY_WARNING).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `the real source shows no Sandbox warning on either step`() {
+        bike = BikeStatus.Connected(ICSE)
+        showWizard(queue = emptyList())
+
+        compose.onAllNodesWithText("Use the real bike").assertCountEquals(0)
+        tap("Free Ride")
+        tap("Next")
+        compose.onAllNodesWithText("Use the real bike").assertCountEquals(0)
+    }
+
+    @Test
+    fun `Use the real bike on step 1 asks for the real source, and the card goes once it is chosen`() {
+        source = TelemetrySourceChoice.Simulated
+        showWizard(queue = emptyList())
+
+        tap("Use the real bike")
+        assertEquals(1, realBikeAsked)
+
+        source = TelemetrySourceChoice.Real
+        compose.onAllNodesWithText(SIMULATED_WARNING).assertCountEquals(0)
+    }
+
+    @Test
+    fun `Use the real bike is on step 4 too`() {
+        source = TelemetrySourceChoice.Replay(rideId = 7)
+        showWizard(queue = emptyList())
+        tap("Free Ride")
+        tap("Next")
+
+        tap("Use the real bike")
+
+        assertEquals(1, realBikeAsked)
+    }
+
+    @Test
+    fun `while the source is changing, neither Use the real bike nor Start ride can be tapped`() {
+        source = TelemetrySourceChoice.Simulated
+        switchingSource = true
+        showWizard(queue = emptyList())
+
+        compose.onNodeWithText("Use the real bike").performScrollTo().assertIsNotEnabled()
+        tap("Free Ride")
+        tap("Next")
+        compose.onNodeWithText("Use the real bike").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Start ride").performScrollTo().assertIsNotEnabled()
     }
 
     @Test
@@ -325,6 +396,7 @@ class WizardScreenTest {
 
     @Test
     fun `a Sandbox source shows no HR Strap`() {
+        source = TelemetrySourceChoice.Simulated
         showWizard(queue = emptyList())
         tap("Free Ride")
         tap("Next")
@@ -333,6 +405,8 @@ class WizardScreenTest {
     }
 
     private companion object {
+        const val SIMULATED_WARNING = "Simulated ride: your bike isn't being read, and this ride won't be in your history."
+        const val REPLAY_WARNING = "Replaying a recorded ride: your bike isn't being read, and this ride won't be in your history."
         val R_PLUS = RememberedStrap("E8:11:22:33:44:55", "R+2.0 2204")
         val ICSE = RememberedBike("C4:7F:51:00:12:34", "ICSE")
     }

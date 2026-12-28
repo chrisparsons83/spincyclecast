@@ -41,9 +41,10 @@ internal fun TelemetrySourceChoice.encode(): String = when (this) {
     is TelemetrySourceChoice.Replay -> "replay:$rideId"
 }
 
+/** Real for anything missing or unreadable, so the bike is read unless the rider chose otherwise. */
 internal fun String?.decodeTelemetrySource(): TelemetrySourceChoice = when {
-    this == "real" -> TelemetrySourceChoice.Real
+    this == "simulated" -> TelemetrySourceChoice.Simulated
     this != null && startsWith("replay:") ->
-        removePrefix("replay:").toLongOrNull()?.let(TelemetrySourceChoice::Replay) ?: TelemetrySourceChoice.Simulated
-    else -> TelemetrySourceChoice.Simulated
+        removePrefix("replay:").toLongOrNull()?.let(TelemetrySourceChoice::Replay) ?: TelemetrySourceChoice.Real
+    else -> TelemetrySourceChoice.Real
 }

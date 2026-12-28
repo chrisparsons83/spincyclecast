@@ -38,8 +38,9 @@ of the gesture bar.
 
 ## 3. Ride Screen, landscape
 
-- [ ] Start a ride (a simulated one from debug settings will do) and turn the
-      phone with the camera on the left: no chip, number or button sits under
+- [ ] Start a ride (a simulated one from debug settings will do; switch back
+      to the real source afterwards) and turn the phone with the camera on the
+      left: no chip, number or button sits under
       the camera cutout or either bar.
 - [ ] Turn the phone the other way, camera on the right: the same.
 - [ ] With the bike off (Signal Lost banner showing), the banner clears the
@@ -55,3 +56,23 @@ Each dialog's buttons clear the bars and tap first time.
 - [ ] Restore backup? (Settings).
 - [ ] Resume your ride? (stop the app mid-ride with `adb shell am force-stop
       com.spincyclecast.hub`, then reopen it).
+
+## 5. Simulated and replayed rides
+
+- [ ] With the real source chosen, launch cold (swipe the app away first): no
+      warning card flashes on the first screen.
+- [ ] Choose **Simulated ride** in debug settings: wizard steps 1 and 4 show a
+      solid red card saying the bike isn't being read, easy to tell from the
+      glass cards around it, and its words and button are readable.
+- [ ] Choose **Replay** of a recorded ride: the card says a recorded ride is
+      being replayed.
+- [ ] Start a ride on each: the first chip reads "Simulated" or "Replay",
+      readable in landscape, and stays while paused. With the camera on either
+      side, every chip stays on one line.
+- [ ] Force-stop the app mid-ride, reopen it and **Resume**: the chip is still
+      there.
+- [ ] Press **Use the real bike** on the card: the card goes, and the normal
+      flow takes over (Steady Watts entry if real history has none, the bike
+      setup card, **Allow Bluetooth**). Swipe the app away and reopen it: it is
+      still on the real source.
+- [ ] Start a ride on the real source: there is no extra chip.

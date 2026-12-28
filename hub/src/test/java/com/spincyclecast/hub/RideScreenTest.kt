@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import com.spincyclecast.hub.debug.TelemetrySourceChoice
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.RidePlaylist
 import com.spincyclecast.hub.ride.Change
@@ -219,6 +220,52 @@ class RideScreenTest {
         compose.onNodeWithText("HR Strap connected").assertDoesNotExist()
     }
 
+    @Test
+    fun `a simulated ride is marked Simulated, paused or not`() {
+        var paused by mutableStateOf(false)
+        show(TvStatus.Connected, source = TelemetrySourceChoice.Simulated, paused = { paused })
+
+        compose.onNodeWithText("Simulated").assertIsDisplayed()
+        paused = true
+        compose.onNodeWithText("Resume").assertIsDisplayed()
+        compose.onNodeWithText("Simulated").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a replayed ride is marked Replay`() {
+        show(TvStatus.Connected, source = TelemetrySourceChoice.Replay(rideId = 7))
+
+        compose.onNodeWithText("Replay").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a ride on the real source carries no Sandbox chip`() {
+        show(TvStatus.Connected)
+
+        compose.onNodeWithText("Simulated").assertDoesNotExist()
+        compose.onNodeWithText("Replay").assertDoesNotExist()
+    }
+
+    // The longest chips beside the Sandbox chip still share one line each.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `on a small phone a Sandbox ride's chips each keep to one line`() {
+        show(
+            TvStatus.Connected,
+            source = TelemetrySourceChoice.Simulated,
+            tvPlaylistStatus = PlaylistStatus.Failed,
+            numbers = LiveNumbers(bike = ConnectionState.Disconnected, hrStrap = ConnectionState.Disconnected),
+        )
+
+        for (chip in listOf("Simulated", "Bike not connected", "HR Strap not connected", "TV couldn't open the Ride Queue")) {
+            val layout = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(chip).assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+            assertEquals(1, layout.single().lineCount, "$chip is one line")
+        }
+    }
+
     // Native graphics measures text as the phone does, so wrapping shows up.
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -267,13 +314,15 @@ class RideScreenTest {
         onDockOverlay: (OverlaySide) -> Unit = {},
         onToggleOverlay: () -> Unit = {},
         onSkipVideo: () -> Unit = {},
+        source: TelemetrySourceChoice = TelemetrySourceChoice.Real,
+        paused: () -> Boolean = { false },
     ) {
         compose.setContent {
             MaterialTheme {
                 RideScreen(
                     numbers = numbers,
                     secondsRidden = secondsRidden,
-                    paused = false,
+                    paused = paused(),
                     signal = signal,
                     steps = steps,
                     cue = cue,
@@ -285,6 +334,7 @@ class RideScreenTest {
                     onDockOverlay = onDockOverlay,
                     onToggleOverlay = onToggleOverlay,
                     onSkipVideo = onSkipVideo,
+                    source = source,
                     onPause = {},
                     onResume = {},
                     onEndRide = {},

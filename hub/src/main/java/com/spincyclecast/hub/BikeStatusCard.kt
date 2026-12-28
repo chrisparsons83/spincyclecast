@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.spincyclecast.design.GlassCard
 import com.spincyclecast.design.GradientButton
 import com.spincyclecast.design.Palette
+import com.spincyclecast.hub.debug.TelemetrySourceChoice
 import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.telemetry.StrapStatus
 
@@ -77,6 +78,32 @@ fun BikeStatusCard(bike: BikeStatus?, onAllowBluetooth: () -> Unit, modifier: Mo
         )
     } else {
         GlassCard(modifier.fillMaxWidth(), content = content)
+    }
+}
+
+/**
+ * On a Sandbox source, stands where the bike's status would and says the
+ * numbers aren't the rider's: a solid card, so it can't be missed. Its button
+ * chooses the real source, and can't be tapped while [switching]. Shows nothing
+ * on the real source, and never stops a ride from starting.
+ */
+@Composable
+fun SandboxSourceCard(
+    source: TelemetrySourceChoice,
+    switching: Boolean,
+    onUseRealBike: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val warning = when (source) {
+        TelemetrySourceChoice.Real -> return
+        TelemetrySourceChoice.Simulated -> R.string.sandbox_warning_simulated
+        is TelemetrySourceChoice.Replay -> R.string.sandbox_warning_replay
+    }
+    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+        Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(warning), style = MaterialTheme.typography.titleMedium)
+            GradientButton(onClick = onUseRealBike, enabled = !switching) { Text(stringResource(R.string.use_the_real_bike)) }
+        }
     }
 }
 

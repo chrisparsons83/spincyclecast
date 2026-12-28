@@ -195,7 +195,11 @@ adb -s "$TV" shell cmd notification allow_listener com.spincyclecast.tv/com.spin
       Queue".
 - [ ] A strip on the right of the TV shows the numbers, changing every second.
 - [ ] YouTube's TV app opens on your two videos and plays them with no ads.
+- [ ] The Ride Screen's first chip reads "Simulated": these numbers are a
+      script, not your bike.
 - [ ] End the ride.
+- [ ] Switch back to **Debug settings → Real bike and HR Strap** (or press
+      **Use the real bike** on the first screen's warning card).
 
 The Ride Screen during a Workout, and the strip it puts on the TV:
 
@@ -243,25 +247,25 @@ adb -s "$TV" uninstall com.spincyclecast.tv
       Choose backup**.
 - [ ] Redo [the two adb grants and open TV Companion](#permissions-and-youtube-on-the-tv)
       (uninstalling cleared them).
-- [ ] On the phone, sign in to YouTube again. Then choose
-      **Debug settings → Real bike and HR Strap** (a fresh install starts on
-      Simulated ride) and press **Allow Bluetooth** on the first screen.
+- [ ] On the phone, sign in to YouTube again. Then press **Allow Bluetooth**
+      on the first screen.
 
 ## First ride
 
-Start with a dry run, no bike needed. A fresh install is already on
-**Debug settings → Simulated ride** (choose it if you have since switched).
-Ride a Workout for a few minutes. A simulated ride uses the **Sandbox**, a
-throwaway copy of your history, so nothing reaches real history.
+Start with a dry run, no bike needed:
+
+- [ ] At the bottom of the first screen open **Debug settings** and choose
+      **Simulated ride**. A simulated ride uses the **Sandbox**, a throwaway
+      copy of your history, so nothing reaches real history.
+- [ ] Ride a Workout for a few minutes, then end it.
+- [ ] Switch back to **Debug settings → Real bike and HR Strap**; it reads
+      "Using real history".
 
 Then set up the Ride Hub for real:
 
-- [ ] Switch to **Debug settings → Real bike and HR Strap**; it reads "Using
-      real history".
-- [ ] Enter your **Steady Watts**: the power you can ride steadily for an hour
-      of Endurance. Every Workout target is scaled from it. (It is asked again
-      because the one you typed earlier went into the Sandbox; after a restored
-      backup it is already there.)
+- [ ] Set your **Steady Watts**: the power you can ride steadily for an hour of
+      Endurance. Every Workout target is scaled from it. If you typed a rough
+      number earlier, change it in **Settings**.
 - [ ] Press **Allow Bluetooth** on the first screen and allow Nearby devices.
       The notification permission is asked for when you first start a ride.
 - [ ] **Settings → Sign in to YouTube**, if it doesn't already read "Signed in".

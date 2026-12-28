@@ -42,6 +42,7 @@ import com.spincyclecast.design.GradientButton
 import com.spincyclecast.design.Palette
 import com.spincyclecast.design.RideHubType
 import com.spincyclecast.design.withTabularFigures
+import com.spincyclecast.hub.debug.TelemetrySourceChoice
 import com.spincyclecast.hub.queue.RidePlaylist
 import com.spincyclecast.hub.ride.Change
 import com.spincyclecast.hub.ride.Direction
@@ -74,6 +75,8 @@ fun RideScreen(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onEndRide: () -> Unit,
+    /** The chosen Telemetry Source, which a ride can't outlive: it only changes between rides. */
+    source: TelemetrySourceChoice,
     modifier: Modifier = Modifier,
 ) {
     val ride = riding.ride
@@ -92,6 +95,7 @@ fun RideScreen(
         onDockOverlay = onDockOverlay,
         onToggleOverlay = onToggleOverlay,
         onSkipVideo = onSkipVideo,
+        source = source,
     )
 }
 
@@ -107,7 +111,8 @@ fun RideScreen(
  * The overlay pad's arrows dock the Telemetry Overlay to their side and its
  * centre shows or hides it, greyed out while the TV lacks the overlay
  * permission. Skip video moves the TV on to the next video while it plays
- * the Ride Queue. Keeps the display on.
+ * the Ride Queue. On a Sandbox source a chip says so for the whole ride.
+ * Keeps the display on.
  */
 @Composable
 fun RideScreen(
@@ -134,6 +139,8 @@ fun RideScreen(
     onToggleOverlay: () -> Unit = {},
     /** Skips to the next video on the TV; enabled only while the TV is playing the Ride Queue. */
     onSkipVideo: () -> Unit = {},
+    /** The chosen Telemetry Source; a Sandbox one is named on a chip. */
+    source: TelemetrySourceChoice = TelemetrySourceChoice.Real,
 ) {
     ScreenOrientation(Orientation.Landscape)
     KeepScreenOn()
@@ -149,6 +156,7 @@ fun RideScreen(
                 // The chips have the header's row to themselves, so the step readout gets the full width.
                 ScreenHeader(title = null, modifier = Modifier.fillMaxWidth()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SandboxSourceChip(source)
                         ConnectionChip(
                             numbers.bike,
                             signal.bikeLost,

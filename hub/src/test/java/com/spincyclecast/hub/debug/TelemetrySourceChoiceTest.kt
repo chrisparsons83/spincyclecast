@@ -18,10 +18,10 @@ class TelemetrySourceChoiceTest {
     }
 
     @Test
-    fun `a missing or broken stored choice means the simulated Telemetry Source`() {
-        assertEquals(TelemetrySourceChoice.Simulated, null.decodeTelemetrySource())
-        assertEquals(TelemetrySourceChoice.Simulated, "".decodeTelemetrySource())
-        assertEquals(TelemetrySourceChoice.Simulated, "something else".decodeTelemetrySource())
-        assertEquals(TelemetrySourceChoice.Simulated, "replay:not-a-number".decodeTelemetrySource())
+    fun `a missing or broken stored choice means the real bike and HR Strap`() {
+        assertEquals(TelemetrySourceChoice.Real, null.decodeTelemetrySource())
+        assertEquals(TelemetrySourceChoice.Real, "".decodeTelemetrySource())
+        assertEquals(TelemetrySourceChoice.Real, "something else".decodeTelemetrySource())
+        assertEquals(TelemetrySourceChoice.Real, "replay:not-a-number".decodeTelemetrySource())
     }
 }
