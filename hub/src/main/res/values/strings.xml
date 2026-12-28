@@ -175,9 +175,11 @@
     <string name="discard_ride_question">Discard this ride?</string>
     <string name="discard">Discard</string>
     <string name="save">Save</string>
-    <string name="ride_chart_with_steps">Step profile with watts and heart rate</string>
-    <string name="ride_chart">Watts and heart rate</string>
+    <string name="watts_chart_with_steps">Watts over the ride, with the step profile</string>
+    <string name="watts_chart">Watts over the ride</string>
+    <string name="heart_rate_chart">Heart rate over the ride</string>
     <string name="chart_watts">Watts · peak %1$d W</string>
+    <string name="chart_watts_no_peak">Watts</string>
     <string name="chart_heart_rate">HR · max %1$d bpm</string>
     <plurals name="signal_lost_bike">
         <item quantity="one">Bike Signal Lost for %2$s in %1$d gap, left empty</item>

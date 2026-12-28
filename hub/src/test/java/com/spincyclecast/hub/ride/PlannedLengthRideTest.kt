@@ -80,6 +80,7 @@ class PlannedLengthRideTest {
         val saved = database.rides().ride(rideId)!!
         assertEquals(RideStatus.Complete, saved.status)
         assertEquals(ended.summary, saved.summary)
+        assertEquals(seconds, ended.traces.watts.size, "the summary has the ride's watts to chart")
         assertEquals(emptyList(), database.rides().pauses(rideId).filter { it.endedAt == null }, "a Pause is left open")
         return ended
     }

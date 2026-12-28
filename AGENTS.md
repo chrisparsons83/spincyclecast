@@ -29,7 +29,8 @@ Navigation for agents working in this repo.
   `youtube/` the YouTube gateway (the only door to the Data API, faked in
   tests) and the rider's sign-in, `queue/` the Ride Queue builder, coverage
   meter, the ride's private YouTube playlist and the Watch Progress tracker, `history/` the History page's and the ride detail's numbers worked out
-  from stored rides and the Steady Watts log, `tv/` the link to the TV Companion (NSD discovery, the
+  from stored rides and the Steady Watts log, and the data and scales of the watts and HR charts that the
+  ride summary and ride detail share, `tv/` the link to the TV Companion (NSD discovery, the
   hello, the Overlay Frames and the status behind the TV chip on wizard step 4 and the Ride Screen), and the screens sit
   at the package root (`Thumbnails.kt` there is the image loader and the video
   thumbnail; a screen test that lists videos holds a `FakeThumbnails` rule, so

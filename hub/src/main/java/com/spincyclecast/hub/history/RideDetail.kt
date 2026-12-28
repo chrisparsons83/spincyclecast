@@ -13,15 +13,6 @@ import com.spincyclecast.hub.workout.localDate
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
-/** The device whose readings went missing in a [SignalLostGap]. */
-enum class SignalDevice { Bike, HrStrap }
-
-/**
- * A stretch of a ride when [device] had no fresh reading: [seconds] empty
- * Samples from [startSecond] on, which the detail screen leaves empty and notes.
- */
-data class SignalLostGap(val device: SignalDevice, val startSecond: Int, val seconds: Int)
-
 /** [seconds] of a Workout's steps held in their watt band, out of the [ofSeconds] ridden in those steps. */
 data class BandTime(val seconds: Int, val ofSeconds: Int)
 
@@ -53,16 +44,12 @@ data class RideDetail(
     /** Null for a Free Ride and for Endurance. */
     val shape: WorkoutShape?,
     val summary: RideSummary,
-    /** The Workout's frozen steps, for the profile behind the traces; none for a Free Ride. */
+    /** The Workout's frozen steps, for the profile behind the watts line; none for a Free Ride. */
     val steps: List<WorkoutStep>,
     /** The Steady Watts the steps were scaled from, nudge included; null for a Free Ride. */
     val nudgedSteadyWatts: Int?,
-    /** Each second's watts as stored, empty where the bike had no fresh reading. */
-    val watts: List<Int?>,
-    /** Each second's heart rate as stored, empty where the strap had no fresh reading. */
-    val heartRates: List<Int?>,
-    /** Where the bike or the strap went quiet, in the order they did. */
-    val signalLostGaps: List<SignalLostGap>,
+    /** The ride second by second, for its watts and HR charts. */
+    val traces: RideTraces,
     /** Seconds held in band across the steps; null for a Free Ride, which has none. */
     val timeInBand: BandTime?,
     /** Against the previous ride of the same family; null for a Free Ride, a first ride and a ride with nothing to compare. */
@@ -86,15 +73,6 @@ fun rideDetail(
     queue: List<QueuedVideo>,
     completed: List<Ride>,
 ): RideDetail {
-    val seconds = (samples.maxOfOrNull { it.secondOffset } ?: -1) + 1
-    val watts = arrayOfNulls<Int>(seconds).toMutableList()
-    val heartRates = arrayOfNulls<Int>(seconds).toMutableList()
-    for (sample in samples) {
-        watts[sample.secondOffset] = sample.watts
-        heartRates[sample.secondOffset] = sample.heartRateBpm
-    }
-    // A strap that never reported was never worn, which is not a gap.
-    val strapGaps = if (heartRates.any { it != null }) emptyGaps(heartRates, SignalDevice.HrStrap) else emptyList()
     return RideDetail(
         rideId = ride.id,
         date = ride.localDate(),
@@ -103,9 +81,7 @@ fun rideDetail(
         summary = summary,
         steps = steps,
         nudgedSteadyWatts = ride.nudgedSteadyWatts(),
-        watts = watts,
-        heartRates = heartRates,
-        signalLostGaps = (emptyGaps(watts, SignalDevice.Bike) + strapGaps).sortedBy { it.startSecond },
+        traces = rideTraces(ride, samples),
         timeInBand = timeInBand(summary, steps),
         comparison = comparison(ride, summary, completed),
         videos = queue.count { !it.fallbackChannel },
@@ -143,19 +119,3 @@ private fun comparison(ride: Ride, summary: RideSummary, completed: List<Ride>):
 }
 
 private fun change(now: Int?, before: Int?): Int? = if (now == null || before == null) null else now - before
-
-/** Each run of empty seconds in [values] as a gap of [device]. */
-private fun emptyGaps(values: List<Int?>, device: SignalDevice): List<SignalLostGap> {
-    val gaps = mutableListOf<SignalLostGap>()
-    var index = 0
-    while (index < values.size) {
-        if (values[index] != null) {
-            index++
-            continue
-        }
-        val start = index
-        while (index < values.size && values[index] == null) index++
-        gaps += SignalLostGap(device, start, index - start)
-    }
-    return gaps
-}
