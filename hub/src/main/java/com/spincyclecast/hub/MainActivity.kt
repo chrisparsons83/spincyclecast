@@ -174,6 +174,7 @@ class MainActivity : ComponentActivity() {
                         subscriptions = queueSources.feed.subscriptions,
                         onFallbackChannelChange = riderViewModel::setFallbackChannel,
                         onBack = { showSettings = false },
+                        version = BuildConfig.VERSION_NAME,
                         rememberedBike = rememberedBike,
                         onForgetBike = riderViewModel::forgetBike,
                         rememberedStrap = rememberedStrap,

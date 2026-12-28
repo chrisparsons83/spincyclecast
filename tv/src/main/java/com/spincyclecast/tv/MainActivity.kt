@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         CompanionService.start(this)
         setContent {
-            SetupScreen(overlayAllowed, listenerAllowed)
+            SetupScreen(overlayAllowed, listenerAllowed, BuildConfig.VERSION_NAME)
         }
     }
 
@@ -51,11 +51,11 @@ class MainActivity : ComponentActivity() {
 
 /** What opening the TV Companion shows: whether each thing it needs is allowed, and how to allow it. */
 @Composable
-internal fun SetupScreen(overlayAllowed: Boolean, listenerAllowed: Boolean) {
+internal fun SetupScreen(overlayAllowed: Boolean, listenerAllowed: Boolean, version: String) {
     SpinCycleTheme {
         GlowBackdrop(Modifier.fillMaxSize()) {
             Column(Modifier.padding(48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(R.string.setup_title, LinkProtocol.VERSION), style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.setup_title, version, LinkProtocol.VERSION), style = MaterialTheme.typography.headlineMedium)
                 Text(
                     stringResource(if (overlayAllowed) R.string.overlay_permission_granted else R.string.overlay_permission_missing),
                     style = MaterialTheme.typography.titleLarge,

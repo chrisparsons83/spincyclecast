@@ -1,0 +1,393 @@
+#!/usr/bin/env bash
+# Puts the current Ride Hub on the phone and the current TV Companion on the
+# bike TV's Onn, over adb.
+#
+#   scripts/update-devices           main's latest green CI build
+#   scripts/update-devices --local   this checkout, built by ./check assembleDebug
+#
+# It ends with a line per device, and exits 0 only if every device is on the
+# wanted build or a newer one. It installs nothing while the Ride Hub records a
+# ride, and never uninstalls.
+#
+# The devices are named by serial in ~/.config/spincyclecast/devices:
+#
+#   phone=<the phone's serial>
+#   bike_tv=<the bike TV Onn's serial>
+#
+# It never waits for input. ADB names the adb to use; UPDATE_DEVICES_WAIT_SECONDS
+# is how long to look for a device (20).
+set -uo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+devices_file=$HOME/.config/spincyclecast/devices
+wait_seconds=${UPDATE_DEVICES_WAIT_SECONDS:-20}
+
+die() {
+  echo "update-devices: $*" >&2
+  exit 1
+}
+
+# ---- the two devices, keyed `phone` and `tv` ----------------------------------
+
+declare -A label=([phone]="Phone" [tv]="Bike TV")
+declare -A module=([phone]=hub [tv]=tv)
+declare -A package=([phone]=com.spincyclecast.hub [tv]=com.spincyclecast.tv)
+declare -A entry=([phone]=phone [tv]=bike_tv)
+declare -A serial name summary
+
+devices_file_help() {
+  {
+    echo "update-devices: $1. It names the two devices by serial, one a line:"
+    echo "    phone=<the phone's serial>"
+    echo "    bike_tv=<the bike TV Onn's serial>"
+    echo "  A serial is what \`adb -s <device> shell getprop ro.serialno\` prints."
+  } >&2
+  exit 1
+}
+
+read_devices_file() {
+  local device
+  [ -r "$devices_file" ] || devices_file_help "there is no $devices_file"
+  for device in phone tv; do
+    serial[$device]=$(sed -n "s/^[[:space:]]*${entry[$device]}[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p" "$devices_file" | tr -d '\r' | head -n 1)
+    [ -n "${serial[$device]}" ] || devices_file_help "$devices_file has no ${entry[$device]} entry"
+  done
+  # Or the Ride Hub and the TV Companion would both go on one device.
+  [ "${serial[phone]}" != "${serial[tv]}" ] || devices_file_help "$devices_file: phone and bike_tv have the same serial"
+}
+
+# ---- adb ----------------------------------------------------------------------
+
+# Under WSL the pairing is held by the Windows SDK's adb.
+find_adb() {
+  if [ -n "${ADB:-}" ]; then
+    echo "$ADB"
+  elif grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
+    compgen -G '/mnt/c/Users/*/AppData/Local/Android/Sdk/platform-tools/adb.exe' | head -n 1 | grep . ||
+      command -v adb.exe
+  else
+    command -v adb
+  fi
+}
+
+# `adb_within <seconds> <adb arguments>`: never waits longer, or for input.
+# Windows' adb.exe ends its lines with CR LF.
+adb_within() {
+  local seconds=$1
+  shift
+  timeout -k 5 "$seconds" "$adb" "$@" </dev/null | tr -d '\r'
+}
+
+adb_path() {
+  case $adb in
+    *.exe) wslpath -w "$1" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+serial_of() {
+  adb_within 15 -s "$1" shell getprop ro.serialno 2>/dev/null
+}
+
+connected() { # the connected devices' names, or with `not`, the offline and unauthorized ones'
+  adb_within 15 devices | awk -F'\t' -v want="${1:-}" 'NF == 2 && ($2 == "device") == (want == "") { print $1 }'
+}
+
+# The addresses mDNS lists under the wanted serial; they change, so ask each time.
+addresses_of() {
+  adb_within 15 mdns services | awk -v serial="$1" \
+    '/_adb-tls-connect/ && ($1 == "adb-" serial || index($1, "adb-" serial "-") == 1) { print $NF }'
+}
+
+# Sets name[$1] to what adb calls the device whose own serial is the one wanted.
+# False if there is none within wait_seconds, after saying what to do.
+find_device() {
+  local device=$1 wanted=${serial[$1]} candidate address refused="" deadline=$((SECONDS + wait_seconds))
+  while :; do
+    while IFS= read -r candidate; do
+      if [ "$(serial_of "$candidate")" = "$wanted" ]; then
+        name[$device]=$candidate
+        return 0
+      fi
+    done < <(connected)
+
+    while IFS= read -r address; do
+      # A connection left offline is reused as it is unless dropped first.
+      if connected not | grep -qxF "$address"; then adb_within 15 disconnect "$address" >/dev/null 2>&1; fi
+      adb_within 20 connect "$address" >/dev/null 2>&1
+      # mDNS can list one device's name at another's address, so ask the device.
+      candidate=$(serial_of "$address")
+      if [ "$candidate" = "$wanted" ]; then
+        name[$device]=$address
+        return 0
+      elif [ -z "$candidate" ]; then
+        refused=$address
+      fi
+    done < <(addresses_of "$wanted")
+
+    [ "$SECONDS" -lt "$deadline" ] || break
+    sleep 1
+  done
+
+  if [ -n "$refused" ]; then
+    {
+      echo "update-devices: the ${label[$device]} refused the connection: its pairing has probably lapsed."
+      echo "  On it: Wireless debugging → Pair device with pairing code. With that dialog open, run:"
+      printf '    %q pair %s:<pairing port> <pairing code>\n' "$adb" "${refused%:*}"
+      echo "    $rerun"
+    } >&2
+  else
+    say_unreachable "$device"
+  fi
+  return 1
+}
+
+say_unreachable() {
+  echo "update-devices: can't reach the ${label[$1]}: wake it, turn on Wireless debugging, and run $rerun again" >&2
+}
+
+# ---- what is installed, and what to install -----------------------------------
+
+apk_of() { echo "$builds/${module[$1]}/build/outputs/apk/debug/${module[$1]}-debug.apk"; }
+
+# `build_of <device> versionCode|versionName`: from AGP's metadata beside the APK.
+build_of() {
+  sed -n "s/.*\"$2\": *\"\{0,1\}\([^\",]*\).*/\1/p" "$(dirname "$(apk_of "$1")")/output-metadata.json" | head -n 1
+}
+
+installed_sha() {
+  local path
+  path=$(adb_within 30 -s "${name[$1]}" shell pm path "${package[$1]}" 2>/dev/null | sed -n 's/^package://p' | head -n 1)
+  [ -n "$path" ] || return 0
+  adb_within 60 -s "${name[$1]}" shell sha256sum "$path" 2>/dev/null | awk '{ print $1 }'
+}
+
+installed_version() { # device, versionCode|versionName
+  adb_within 30 -s "${name[$1]}" shell dumpsys package "${package[$1]}" 2>/dev/null |
+    sed -n "s/^ *$2=\([^ ]*\).*/\1/p" | head -n 1
+}
+
+service_running() { # device, service class
+  adb_within 30 -s "${name[$1]}" shell dumpsys activity services "${package[$1]}" 2>/dev/null |
+    grep -q "ServiceRecord{.* ${package[$1]}/\(${package[$1]}\)\{0,1\}\.$2"
+}
+
+# An update stops the TV Companion's service until it is opened.
+open_tv_companion() {
+  local deadline=$((SECONDS + wait_seconds))
+  adb_within 30 -s "${name[tv]}" shell monkey -p "${package[tv]}" -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1
+  until service_running tv CompanionService; do
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep 1
+  done
+}
+
+# Sets summary[$1] to the device's line; false if it isn't on the wanted build or a newer one.
+update_device() {
+  local device=$1 apk wanted wanted_code before code sha result
+  apk=$(apk_of "$device")
+  wanted=$(build_of "$device" versionName)
+  wanted_code=$(build_of "$device" versionCode)
+  before=$(installed_version "$device" versionName)
+  code=$(installed_version "$device" versionCode)
+  sha=$(sha256sum <"$apk" | awk '{ print $1 }')
+
+  if [ "$(installed_sha "$device")" = "$sha" ]; then
+    summary[$device]="already on $wanted"
+    [ "$device" != tv ] || service_running tv CompanionService || start_tv_companion "$wanted"
+    return
+  fi
+  if [ -n "$code" ] && [ "$code" -gt "$wanted_code" ]; then
+    summary[$device]="on $before, newer than $wanted; left alone"
+    return 0
+  fi
+
+  if ! refuse_during_ride && [ "$device" = phone ]; then
+    say_unreachable phone
+    summary[phone]="not reachable"
+    return 1
+  fi
+  echo "update-devices: installing $wanted on the ${label[$device]}"
+  result=$(adb_within 300 -s "${name[$device]}" install -r "$(adb_path "$apk")" 2>&1)
+  if [ "$(installed_sha "$device")" != "$sha" ]; then
+    install_failed "$device" "$result"
+    return
+  fi
+  if [ -n "$before" ]; then
+    summary[$device]="$before → $wanted"
+  else
+    summary[$device]="installed $wanted"
+  fi
+  [ "$device" != tv ] || start_tv_companion "$wanted"
+}
+
+# Never uninstalls: uninstalling the Ride Hub deletes the ride history.
+install_failed() { # device, what adb printed
+  case $2 in
+    *INSTALL_FAILED_UPDATE_INCOMPATIBLE* | *INSTALL_FAILED_SHARED_USER_INCOMPATIBLE* | *"signatures do not match"*)
+      echo "update-devices: the ${label[$1]}'s app is signed with another key than this APK. See the README's \"Switching to the shared key\"; uninstalling the Ride Hub deletes its ride history." >&2
+      summary[$1]="not updated, signing key mismatch" ;;
+    *)
+      echo "update-devices: installing on the ${label[$1]} failed:" >&2
+      echo "${2:-adb printed nothing}" | sed 's/^/    /' >&2
+      summary[$1]="install failed" ;;
+  esac
+  return 1
+}
+
+# Opens the TV Companion and, if its service still isn't running, says what to do.
+start_tv_companion() {
+  open_tv_companion && return
+  echo "update-devices: TV Companion's service isn't running; open TV Companion on the Onn" >&2
+  summary[tv]="on $1, but TV Companion's service isn't running"
+  return 1
+}
+
+# ---- a ride in progress -------------------------------------------------------
+
+# Ends the run if the Ride Hub is recording a ride: an install on either device
+# would cut it off. False if the phone can't be asked.
+refuse_during_ride() {
+  [ -n "${name[phone]:-}" ] || return 1
+  local services
+  services=$(adb_within 30 -s "${name[phone]}" shell dumpsys activity services "${package[phone]}" 2>/dev/null)
+  grep -q "ACTIVITY MANAGER SERVICES" <<<"$services" || return 1
+  grep -q "ServiceRecord{.*RideService" <<<"$services" || return 0
+
+  echo "update-devices: a ride is in progress on the phone, so nothing is installed; end the ride and run $rerun again" >&2
+  local device
+  for device in phone tv; do
+    summary[$device]=${summary[$device]:-not updated, a ride is in progress}
+  done
+  report
+  exit 1
+}
+
+report() {
+  local device
+  for device in phone tv; do
+    echo "${label[$device]}: ${summary[$device]}"
+  done
+}
+
+# ---- the builds ---------------------------------------------------------------
+
+gh_in_repo() { # seconds, gh arguments
+  local seconds=$1
+  shift
+  (cd "$root" && timeout -k 5 "$seconds" gh "$@" </dev/null)
+}
+
+# Downloads the APKs of main's latest green CI run into $builds.
+fetch_ci_builds() {
+  local run="" sha="" newest latest
+  newest=$(gh_in_repo 60 api 'repos/{owner}/{repo}/commits/main' --jq .sha) || die "couldn't ask GitHub about main"
+  latest=$(gh_in_repo 60 run list --workflow CI --branch main --event push \
+    --status success --limit 1 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"') ||
+    die "couldn't ask GitHub about CI runs"
+  read -r run sha <<<"$latest"
+  [ -n "$run" ] || die "main has no green CI run to install"
+  [ "$sha" = "$newest" ] ||
+    echo "update-devices: main's newest commit, ${newest:0:7}, has no green CI run yet; installing ${sha:0:7} instead"
+  builds=$work/apks
+  mkdir -p "$builds"
+  gh_in_repo 600 run download "$run" -n apks -D "$builds" || die "couldn't download the APKs of CI run $run"
+}
+
+# Every APK to install, with the version AGP wrote beside it.
+check_builds() {
+  local device
+  for device in phone tv; do
+    [ -f "$(apk_of "$device")" ] || die "there is no $(apk_of "$device")"
+    [[ $(build_of "$device" versionCode 2>/dev/null) =~ ^[0-9]+$ ]] ||
+      die "no version beside $(apk_of "$device"): it was built before version numbers. Wait for main's CI, or use --local"
+  done
+}
+
+# Through ./check, so it waits its turn behind another worktree's build.
+build_checkout() {
+  "$root/check" assembleDebug </dev/null || die "the build failed"
+  builds=$root
+}
+
+# ---- the database schema ------------------------------------------------------
+
+# A build that raises the schema would upgrade the rider's real history, which
+# main's Ride Hub then can't open and crashes at start. So it is never installed.
+
+database=hub/src/main/java/com/spincyclecast/hub/storage/RideHubDatabase.kt
+schemas=hub/schemas/com.spincyclecast.hub.storage.RideHubDatabase
+
+declared_version() { sed -n 's/.*const val VERSION *= *\([0-9]*\).*/\1/p' | head -n 1; }
+exported_versions() { sed -n 's|^\(.*/\)\{0,1\}\([0-9]*\)\.json$|\2|p'; }
+highest() { printf '%s\n' "$@" | sort -n | tail -n 1; }
+
+# Sets schema_refusal to why the phone mustn't get this checkout's Ride Hub.
+guard_schema() {
+  local ours mains
+  ours=$(declared_version 2>/dev/null <"$root/$database")
+  mains=$(git -C "$root" show "origin/main:$database" 2>/dev/null | declared_version)
+  if [ -z "$ours" ] || [ -z "$mains" ]; then
+    echo "update-devices: can't read the database schema version here and on origin/main, so the Ride Hub isn't installed" >&2
+    schema_refusal="can't compare the database schema with main's"
+    return
+  fi
+  ours=$(highest "$ours" $(ls "$root/$schemas" 2>/dev/null | exported_versions))
+  mains=$(highest "$mains" $(git -C "$root" ls-tree --name-only origin/main "$schemas/" 2>/dev/null | exported_versions))
+  [ "$ours" -gt "$mains" ] || return 0
+  echo "update-devices: this checkout raises the Ride Hub's database schema from $mains to $ours; main's Ride Hub couldn't open the history afterwards, so the Ride Hub isn't installed" >&2
+  schema_refusal="this checkout raises the database schema"
+}
+
+# -------------------------------------------------------------------------------
+
+local_build=0
+case "$#:${1:-}" in
+  0:) ;;
+  1:--local) local_build=1 ;;
+  *)
+    echo "usage: scripts/update-devices [--local]" >&2
+    exit 2
+    ;;
+esac
+rerun="scripts/update-devices${*:+ $*}"
+export GH_PROMPT_DISABLED=1
+read_devices_file
+adb=$(find_adb)
+command -v "$adb" >/dev/null 2>&1 || die "no adb at ${adb:-its usual place}; set ADB to the one to use"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+schema_refusal=""
+if [ "$local_build" -eq 1 ]; then
+  build_checkout
+  guard_schema
+else
+  fetch_ci_builds
+fi
+check_builds
+
+# Started apart, as the server it leaves running would hold a capture open.
+adb_within 30 start-server >/dev/null 2>&1
+
+status=0
+for device in phone tv; do
+  find_device "$device" || summary[$device]="not reachable"
+done
+if ! refuse_during_ride; then
+  echo "update-devices: can't ask the phone, so can't rule out a ride; updating the Bike TV all the same" >&2
+  unset 'name[phone]'
+  summary[phone]="not reachable"
+fi
+for device in phone tv; do
+  [ -n "${name[$device]:-}" ] || { status=1; continue; }
+  if [ "$device" = phone ] && [ -n "$schema_refusal" ]; then
+    summary[phone]="not updated, $schema_refusal"
+    status=1
+    continue
+  fi
+  update_device "$device" || status=1
+done
+
+report
+exit "$status"
