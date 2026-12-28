@@ -11,10 +11,17 @@ installed, the two adb grants, and YouTube's TV app signed in.
       The Ride Screen's chip reads "TV: connected" within a few seconds.
 - [ ] A strip on the right of the TV shows the Step, Watts, Bike and Body
       cards, and the numbers change every second.
+- [ ] Watch the overlay's clock for 10 minutes: no second is skipped. Pause
+      the ride for over 3 s: the overlay stays undimmed.
 - [ ] Press each arrow on the Ride Screen's overlay pad: the overlay docks to
       that side, as a full-height strip left or right and a full-width band
       top or bottom (the step profile squashed into a thin bar), and the pad
       marks the side the TV reports.
+- [ ] On the bike TV, with the overlay on each side in turn, and again with
+      the Signal Lost banner up (switch the bike off) and then with the overlay
+      hidden: every card and the banner show whole, with a visible gap to the
+      edge of the picture. The bike TV zooms in slightly, which crops the
+      picture's edge (Overscan).
 - [ ] Press the pad's centre: the overlay hides and the button reads "Show
       overlay"; press it again and it comes back on the same side.
 - [ ] End the ride: the overlay goes away. Start another: it starts on the
@@ -46,6 +53,10 @@ installed, the two adb grants, and YouTube's TV app signed in.
       Ride Queue".
 - [ ] It plays with no ads (Premium), and each video follows the last in the
       order queued.
+- [ ] Start a ride with a Ride Queue of one video: it plays on the TV within
+      about 30 seconds. If it doesn't, the Ride Screen says why beside **Try
+      again**, and `adb logcat -s YouTube` on the phone shows each call that
+      failed with its status and reason.
 - [ ] Start the next ride with a queue: its playlist replaces the last one,
       which is gone from the library.
 - [ ] Start a ride with no queue: YouTube isn't opened and no playlist is made.

@@ -175,9 +175,11 @@
     <string name="discard_ride_question">Discard this ride?</string>
     <string name="discard">Discard</string>
     <string name="save">Save</string>
-    <string name="ride_chart_with_steps">Step profile with watts and heart rate</string>
-    <string name="ride_chart">Watts and heart rate</string>
+    <string name="watts_chart_with_steps">Watts over the ride, with the step profile</string>
+    <string name="watts_chart">Watts over the ride</string>
+    <string name="heart_rate_chart">Heart rate over the ride</string>
     <string name="chart_watts">Watts · peak %1$d W</string>
+    <string name="chart_watts_no_peak">Watts</string>
     <string name="chart_heart_rate">HR · max %1$d bpm</string>
     <plurals name="signal_lost_bike">
         <item quantity="one">Bike Signal Lost for %2$s in %1$d gap, left empty</item>
@@ -325,10 +327,18 @@
     <string name="tv_update_needed">Update the TV Companion</string>
     <string name="tv_playing_queue">TV: playing the Ride Queue</string>
     <string name="tv_queue_failed">TV couldn\'t open the Ride Queue</string>
-    <string name="ride_queue_not_saved">Couldn\'t save the Ride Queue to YouTube</string>
+    <string name="ride_queue_sign_in_needed">Sign in to YouTube again</string>
+    <string name="ride_queue_quota_used_up">YouTube\'s daily limit is used up</string>
+    <string name="ride_queue_unreachable">Couldn\'t reach YouTube</string>
+    <string name="ride_queue_refused">YouTube refused (%1$d)</string>
+    <string name="try_again">Try again</string>
     <plurals name="ride_queue_dropped">
         <item quantity="one">Dropped %1$d video YouTube no longer plays: %2$s</item>
         <item quantity="other">Dropped %1$d videos YouTube no longer plays: %2$s</item>
+    </plurals>
+    <plurals name="ride_queue_not_added">
+        <item quantity="one">Couldn\'t add %1$d video: %2$s</item>
+        <item quantity="other">Couldn\'t add %1$d videos: %2$s</item>
     </plurals>
     <string name="forget_bike_description">Forget bike</string>
     <!-- The HR Strap, connected straight to the Ride Hub -->

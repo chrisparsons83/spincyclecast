@@ -117,6 +117,14 @@ class PaletteContrastTest {
     }
 
     @Test
+    fun `a thumbnail's length reads on its backing over white and black pictures`() {
+        for (picture in listOf(Color.White, Color.Black)) {
+            val backing = Palette.ThumbnailLabelFill.compositeOver(picture)
+            assertContrast("length over $picture", Palette.TextPrimary, backing, TEXT)
+        }
+    }
+
+    @Test
     fun `banner text reads on the lost and in-band colours`() {
         assertContrast("Signal Lost banner", Palette.Base, Palette.Lost, TEXT)
         assertContrast("back banner", Palette.Base, Palette.BandIn, TEXT)

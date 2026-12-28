@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,6 +46,8 @@ import com.spincyclecast.design.Palette
 import com.spincyclecast.design.RideHubType
 import com.spincyclecast.design.withTabularFigures
 import com.spincyclecast.hub.debug.TelemetrySourceChoice
+import com.spincyclecast.hub.queue.PlaylistFailure
+import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.RidePlaylist
 import com.spincyclecast.hub.ride.Change
 import com.spincyclecast.hub.ride.Direction
@@ -72,6 +77,7 @@ fun RideScreen(
     onDockOverlay: (OverlaySide) -> Unit,
     onToggleOverlay: () -> Unit,
     onSkipVideo: () -> Unit,
+    onTryPlaylistAgain: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onEndRide: () -> Unit,
@@ -91,6 +97,7 @@ fun RideScreen(
         plannedLengthSeconds = ride.plannedLengthSeconds,
         tvPlaylistStatus = tvPlaylistStatus,
         playlist = playlist,
+        onTryPlaylistAgain = onTryPlaylistAgain,
         overlay = overlay,
         onDockOverlay = onDockOverlay,
         onToggleOverlay = onToggleOverlay,
@@ -133,6 +140,8 @@ fun RideScreen(
     tvPlaylistStatus: PlaylistStatus? = null,
     /** Where writing the Ride Queue to YouTube has got to. */
     playlist: RidePlaylist = RidePlaylist.NoQueue(),
+    /** Writes the Ride Queue to YouTube again, offered once writing it has failed. */
+    onTryPlaylistAgain: () -> Unit = {},
     /** Where the Telemetry Overlay is, for the overlay pad. */
     overlay: TvOverlay = TvOverlay(OverlaySide.Right, visible = true),
     onDockOverlay: (OverlaySide) -> Unit = {},
@@ -154,7 +163,13 @@ fun RideScreen(
                 verticalArrangement = Arrangement.spacedBy(CARD_GAP),
             ) {
                 // The chips have the header's row to themselves, so the step readout gets the full width.
-                ScreenHeader(title = null, modifier = Modifier.fillMaxWidth()) {
+                ScreenHeader(
+                    title = null,
+                    modifier = Modifier.fillMaxWidth(),
+                    inTitlePlace = {
+                        if (playlist is RidePlaylist.Failed) RideQueueFailure(playlist.reason, onTryPlaylistAgain)
+                    },
+                ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SandboxSourceChip(source)
                         ConnectionChip(
@@ -228,11 +243,16 @@ fun RideScreen(
                         GlassButton(
                             onClick = onSkipVideo,
                             enabled = tvStatus == TvStatus.Connected && tvPlaylistStatus == PlaylistStatus.Opened,
+                            contentPadding = SHRINKING_PADDING,
                             modifier = Modifier.fillMaxWidth().weight(1f),
                         ) {
                             Text(stringResource(R.string.skip_video), style = RideHubType.BigButtonLabel)
                         }
-                        GlassButton(onClick = { confirmingEnd = true }, modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        GlassButton(
+                            onClick = { confirmingEnd = true },
+                            contentPadding = SHRINKING_PADDING,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        ) {
                             Text(stringResource(R.string.end_ride), style = RideHubType.BigButtonLabel)
                         }
                     }
@@ -342,27 +362,62 @@ private fun changeText(change: Change): String = when (change) {
     }
 }
 
-/** What became of the Ride Queue on its way to YouTube, when there is anything to tell. */
+/**
+ * The videos of the Ride Queue that didn't make it to YouTube, when there are
+ * any. A long list scrolls, to leave the height to the controls.
+ */
 @Composable
 private fun RideQueueNotice(playlist: RidePlaylist) {
     val lines = buildList {
-        if (playlist.dropped.isNotEmpty()) {
-            val count = playlist.dropped.size
-            add(
-                pluralStringResource(
-                    R.plurals.ride_queue_dropped, count, count, playlist.dropped.joinToString(", ") { it.title },
-                ),
-            )
-        }
-        if (playlist is RidePlaylist.Failed) add(stringResource(R.string.ride_queue_not_saved))
+        if (playlist.dropped.isNotEmpty()) add(videosLine(R.plurals.ride_queue_dropped, playlist.dropped))
+        if (playlist.notAdded.isNotEmpty()) add(videosLine(R.plurals.ride_queue_not_added, playlist.notAdded))
     }
     if (lines.isEmpty()) return
-    Column {
+    Column(Modifier.heightIn(max = NOTICE_HEIGHT).verticalScroll(rememberScrollState())) {
         lines.forEach { line ->
             Text(line, style = MaterialTheme.typography.bodyMedium, color = Palette.LostText)
         }
     }
 }
+
+/**
+ * Why writing the Ride Queue failed, beside a button to try it again. It sits
+ * in the header, level with the chips, to leave the height to the controls.
+ */
+@Composable
+private fun RideQueueFailure(failure: PlaylistFailure, onTryAgain: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            failureMessage(failure),
+            Modifier.weight(1f, fill = false),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Palette.LostText,
+        )
+        GlassButton(onClick = onTryAgain) {
+            Text(stringResource(R.string.try_again), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** A line naming [videos], counted by [line]. */
+@Composable
+private fun videosLine(line: Int, videos: List<QueuedVideo>): String =
+    pluralStringResource(line, videos.size, videos.size, videos.joinToString(", ") { it.title })
+
+/** Why the Ride Queue couldn't be written, in the rider's words. */
+@Composable
+private fun failureMessage(failure: PlaylistFailure): String = when (failure) {
+    PlaylistFailure.SignInNeeded -> stringResource(R.string.ride_queue_sign_in_needed)
+    PlaylistFailure.QuotaUsedUp -> stringResource(R.string.ride_queue_quota_used_up)
+    PlaylistFailure.Unreachable -> stringResource(R.string.ride_queue_unreachable)
+    is PlaylistFailure.Refused -> stringResource(R.string.ride_queue_refused, failure.status)
+}
+
+/** No padding above or below, so a button the notices have squeezed keeps its label whole. */
+private val SHRINKING_PADDING = PaddingValues(horizontal = 16.dp)
+
+/** The most height the videos named take: a line and the top of the next, which shows there is more. */
+private val NOTICE_HEIGHT = 28.dp
 
 /** Above and below the text on the Ride Screen's cards: tighter than [CARD_PADDING], to leave the height to the buttons. */
 private val STRIP_PADDING = 10.dp

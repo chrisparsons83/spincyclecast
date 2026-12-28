@@ -161,7 +161,7 @@ class MainActivity : ComponentActivity() {
                         onBack = { showDebugSettings = false },
                     )
                 } else if (showSettings && state == RideHubState.Start && steadyWattsChanges != null) {
-                    LaunchedEffect(Unit) { youTubeAccount.accessToken() }
+                    LaunchedEffect(Unit) { youTubeAccount.checkSignedIn() }
                     SettingsScreen(
                         steadyWattsChanges = steadyWattsChanges.orEmpty(),
                         hrBand = hrBand,
@@ -288,6 +288,7 @@ class MainActivity : ComponentActivity() {
                             onDockOverlay = tvLink::dock,
                             onToggleOverlay = tvLink::toggleOverlay,
                             onSkipVideo = tvLink::skipVideo,
+                            onTryPlaylistAgain = viewModel::retryPlaylist,
                             onPause = viewModel::pause,
                             onResume = viewModel::resume,
                             onEndRide = viewModel::endRide,

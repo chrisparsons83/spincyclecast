@@ -89,19 +89,19 @@ class SimulatedCueRideTest {
     }
 
     @Test
-    fun `Endurance HR cues wait for the warm-up plus three minutes, then respect the 90-second lockout`() = runTest(dispatcher) {
+    fun `Endurance HR cues wait for minute 10, then respect the 90-second lockout`() = runTest(dispatcher) {
         val rideHub = rideHub(watts = 200, cadenceRpm = 85.0, resistance = 40, heartRateBpm = 150)
 
         rideHub.startRide(RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = 0, shape = null), backgroundScope)
         val riding = assertIs<RideHubState.Riding>(rideHub.state.value)
 
-        advanceTimeBy(9.minutes)
+        advanceTimeBy(9.minutes + 59.seconds)
         runCurrent()
-        assertNull(riding.ride.cue.value?.change, "9:00 is the first cue second, not before")
+        assertNull(riding.ride.cue.value?.change, "no HR cue at 9:59")
 
         advanceTimeBy(1.seconds)
         runCurrent()
-        assertIs<Change.HeartRate>(riding.ride.cue.value?.change, "the first HR cue at 9:00")
+        assertIs<Change.HeartRate>(riding.ride.cue.value?.change, "the first HR cue at 10:00")
 
         advanceTimeBy(14.seconds)
         runCurrent()

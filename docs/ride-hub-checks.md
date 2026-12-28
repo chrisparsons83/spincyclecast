@@ -57,7 +57,42 @@ Each dialog's buttons clear the bars and tap first time.
 - [ ] Resume your ride? (stop the app mid-ride with `adb shell am force-stop
       com.spincyclecast.hub`, then reopen it).
 
-## 5. Simulated and replayed rides
+## 5. Video thumbnails
+
+Sign in to YouTube first. The tests use a fake image loader, so only the phone
+shows real pictures arriving.
+
+- [ ] Ride Queue builder: every video in the Feed, a channel's page, a playlist,
+      Liked, Search and the Queued section shows its picture, with the length
+      (or "Live") readable over it.
+- [ ] Wizard step 4: every queued video shows its picture.
+- [ ] Fling up and down a long source (a channel's page after a few pages): the
+      scrolling stays smooth.
+- [ ] Drag a queued video past its neighbour, and swipe one away.
+- [ ] With TalkBack on, a source row reads its title and length, and its button
+      reads "Add" or "Queued"; the picture is not a separate stop.
+- [ ] Turn on airplane mode, swipe the app away and reopen it: rows keep their
+      size, with a glass box where a picture never arrived and the length still
+      on it. Turn airplane mode off, scroll the rows away and back: the
+      pictures arrive.
+
+## 6. A Workout ending itself
+
+The tests use a fake alerter, so only the phone shows the alert being felt and
+heard. Ride the shortest Workout on a simulated source, with media and
+notification volume up.
+
+- [ ] At 0:00 left the summary shows by itself, and the phone vibrates (three
+      pulses, the last one long) and plays a short tone, both unlike the Signal
+      Lost warning.
+- [ ] Lock the phone a minute before the end: the vibration and tone still come
+      as the Workout finishes, and unlocking shows the summary.
+- [ ] The same with another app in front.
+- [ ] Open End the ride? just before the end and leave it: the dialog goes away
+      and the summary shows.
+- [ ] End ride on a Workout before its end: no vibration or tone.
+
+## 7. Simulated and replayed rides
 
 - [ ] With the real source chosen, launch cold (swipe the app away first): no
       warning card flashes on the first screen.

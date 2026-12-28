@@ -24,12 +24,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Clock
+import java.time.Instant
 
 /**
  * A ride in progress: its Ride row is written when it starts, a Sample every
  * second while it runs, a Pause whenever the ride clock stops (the rider's own
  * pause, or the bike's Signal Lost auto-pause), and its summary when it ends.
- * A Workout's steps are generated and frozen on the ride as it starts.
+ * A Workout's steps are generated and frozen on the ride as it starts, and it
+ * stops recording at its Planned Length.
  */
 class RideInProgress private constructor(
     val rideId: Long,
@@ -37,7 +39,7 @@ class RideInProgress private constructor(
     val recorder: RideRecorder,
     /** The Workout's frozen steps; none for a Free Ride. */
     val steps: List<WorkoutStep>,
-    /** How long the ride is meant to last; null for a Free Ride, which has no length. */
+    /** The Workout's Planned Length; null for a Free Ride, which has none. */
     val plannedLengthSeconds: Int?,
     /** The Steady Watts the steps were scaled from, nudge included; null for a Free Ride. */
     val nudgedSteadyWatts: Int?,
@@ -100,12 +102,22 @@ class RideInProgress private constructor(
     }
 
     /**
-     * Closes any open pause and stops recording, then works out the summary
+     * Suspends until recording stops; true when it stopped because the Planned
+     * Length had been ridden, so the ride is due to end.
+     */
+    suspend fun awaitPlannedLength(): Boolean {
+        recording.join()
+        return !recording.isCancelled
+    }
+
+    /**
+     * Stops recording and closes any open pause, then works out the summary
      * from the stored Samples and saves it on the ride.
      */
     suspend fun end(): RideSummary {
-        pausing.withLock { closeOpenPause() }
         recording.cancelAndJoin()
+        // Read back rather than from [openPause]: recording can stop with an auto-pause stored but not yet held.
+        rides.closeStoredPause(rideId) { wallClock.instant() }
         return saveSummary(checkNotNull(rides.ride(rideId)) { "ride $rideId is missing" }, rides)
     }
 
@@ -194,7 +206,7 @@ class RideInProgress private constructor(
                 steps,
                 queue,
             )
-            val recorder = RideRecorder(source, clock, alerter)
+            val recorder = RideRecorder(source, clock, alerter, plannedLengthSeconds = plannedLengthSeconds)
             return RideInProgress(
                 rideId = rideId,
                 recorder = recorder,
@@ -230,15 +242,12 @@ class RideInProgress private constructor(
             val secondsRidden = rides.sampleCount(rideId)
             val samples = rides.samples(rideId)
             val pauses = rides.pauses(rideId)
-            val openPause = pauses.openPause()
-            if (openPause != null) {
-                rides.update(openPause.copy(endedAt = wallClock.instant()))
-            } else {
+            if (!rides.closeStoredPause(rideId) { wallClock.instant() }) {
                 val stoppedAt = stoppedAt(ride, secondsRidden, pauses)
                 val now = wallClock.instant()
                 if (now > stoppedAt) rides.insert(Pause(rideId = rideId, startedAt = stoppedAt, endedAt = now))
             }
-            val recorder = RideRecorder(source, clock, alerter, startingSecond = secondsRidden)
+            val recorder = RideRecorder(source, clock, alerter, secondsRidden, ride.plannedLengthSeconds)
             val steps = rides.workoutSteps(rideId)
             val band = HrBand(ride.hrBandLowBpm ?: HrBand.Default.lowBpm, ride.hrBandHighBpm ?: HrBand.Default.highBpm)
             val cueEngine = if (steps.isEmpty()) null else CueEngine(steps, ride.workoutFamily, band, knobHints)
@@ -264,7 +273,7 @@ class RideInProgress private constructor(
          * summary saved on the ride.
          */
         suspend fun endInterrupted(ride: Ride, rides: RideDao): RideSummary {
-            rides.pauses(ride.id).openPause()?.let { open -> rides.update(open.copy(endedAt = open.startedAt)) }
+            rides.closeStoredPause(ride.id) { open -> open.startedAt }
             return saveSummary(ride, rides)
         }
 
@@ -277,4 +286,11 @@ class RideInProgress private constructor(
             return summary
         }
     }
+}
+
+/** Ends the Pause left open on the stored ride [rideId] at [endedAt]; false when none is open. */
+private suspend fun RideDao.closeStoredPause(rideId: Long, endedAt: (Pause) -> Instant): Boolean {
+    val open = pauses(rideId).openPause() ?: return false
+    update(open.copy(endedAt = endedAt(open)))
+    return true
 }

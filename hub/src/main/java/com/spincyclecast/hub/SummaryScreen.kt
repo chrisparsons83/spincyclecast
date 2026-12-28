@@ -24,7 +24,9 @@ import com.spincyclecast.design.GlassButton
 import com.spincyclecast.design.GradientButton
 import com.spincyclecast.design.Palette
 import com.spincyclecast.design.withTabularFigures
+import com.spincyclecast.hub.history.RideTraces
 import com.spincyclecast.hub.ride.RideSummary
+import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.workout.CadenceBand
 import com.spincyclecast.hub.workout.EVIDENCE_RIDES
@@ -54,6 +56,7 @@ fun SummaryScreen(
     nudgedSteadyWatts = ended.nudgedSteadyWatts,
     steadyWattsOffer = ended.steadyWattsOffer,
     notEvidence = ended.notEvidence,
+    traces = ended.traces,
     onAnswerSteadyWattsOffer = onAnswerSteadyWattsOffer,
     onDone = onDone,
     onDelete = onDelete,
@@ -62,8 +65,8 @@ fun SummaryScreen(
 /**
  * How the ride just ended went (portrait); Done goes back to the start. A ride
  * under five minutes is offered for discard first, and any ride can be deleted.
- * A Workout adds its step profile and each step's time in band, and an
- * Endurance ride its Watts at Target HR. A Steady Watts offer leads, and
+ * Its watts and HR charts ([RideCharts]) follow the stats. A Workout adds each
+ * step's time in band, and an Endurance ride its Watts at Target HR. A Steady Watts offer leads, and
  * becomes a one-line confirmation once answered; a ride that can't change
  * Steady Watts says so quietly.
  */
@@ -77,6 +80,7 @@ fun SummaryScreen(
     nudgedSteadyWatts: Int?,
     steadyWattsOffer: SteadyWattsOffer?,
     notEvidence: NotEvidence?,
+    traces: RideTraces,
     onAnswerSteadyWattsOffer: (SteadyWattsOfferAnswer) -> Unit,
     onDone: () -> Unit,
     onDelete: () -> Unit,
@@ -126,10 +130,9 @@ fun SummaryScreen(
                     )
                 }
             }
-            if (steps.isNotEmpty() && nudgedSteadyWatts != null) {
-                SectionCard {
-                    StepProfile(steps, nudgedSteadyWatts, Modifier.fillMaxWidth().height(80.dp))
-                    Text(stringResource(R.string.time_in_band), style = MaterialTheme.typography.titleMedium)
+            RideCharts(traces, steps, nudgedSteadyWatts)
+            if (steps.isNotEmpty()) {
+                SectionCard(stringResource(R.string.time_in_band)) {
                     steps.forEachIndexed { index, step ->
                         val inBand = summary.stepSecondsInBand.getOrNull(index) ?: 0
                         Stat(
@@ -246,23 +249,28 @@ private fun SummaryScreenPreview() {
     RideHubTheme {
         SummaryScreen(
             RideSummary(
-                secondsRidden = 2735, kilojoules = 342.0, kilocalories = 340.6, averageWatts = 125.2, peakWatts = 151,
+                secondsRidden = 2700, kilojoules = 342.0, kilocalories = 340.6, averageWatts = 125.2, peakWatts = 151,
                 averageHeartRateBpm = 123.6, maxHeartRateBpm = 131, averageCadenceRpm = 86.4,
-                estimatedSeconds = 12, stepSecondsInBand = listOf(470, 2700, 295), wattsAtTargetHr = 131.4,
+                estimatedSeconds = 12, stepSecondsInBand = listOf(110, 2350, 105), wattsAtTargetHr = 131.4,
             ),
             offersDiscard = false,
             workoutFamily = WorkoutFamily.Endurance,
             workoutShape = null,
             steps = listOf(
-                WorkoutStep(0, 480, StepKind.WarmUp, WattBand(77, 91), CadenceBand(80, 95)),
-                WorkoutStep(480, 3300, StepKind.EnduranceBlock, WattBand(133, 147), CadenceBand(80, 95)),
-                WorkoutStep(3300, 3600, StepKind.CoolDown, WattBand(77, 91), CadenceBand(80, 95)),
+                WorkoutStep(0, 120, StepKind.WarmUp, WattBand(84, 98), CadenceBand(60, 70)),
+                WorkoutStep(120, 2580, StepKind.EnduranceBlock, WattBand(133, 147), CadenceBand(80, 95)),
+                WorkoutStep(2580, 2700, StepKind.CoolDown, WattBand(84, 98), CadenceBand(60, 70)),
             ),
             nudgedSteadyWatts = 140,
             steadyWattsOffer = SteadyWattsOffer(
                 fromWatts = 140, toWatts = 135, reason = SteadyWattsOfferReason.Evidence, evidenceWatts = 133.1,
             ),
             notEvidence = null,
+            traces = RideTraces(
+                watts = List(2700) { 130 + it % 20 },
+                heartRates = List(2700) { 118 + it % 12 },
+                hrBand = HrBand(120, 130),
+            ),
             onAnswerSteadyWattsOffer = {},
             onDone = {},
             onDelete = {},

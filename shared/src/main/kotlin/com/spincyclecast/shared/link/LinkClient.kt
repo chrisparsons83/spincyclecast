@@ -104,8 +104,15 @@ class LinkSession internal constructor(private val socket: DefaultClientWebSocke
         }
     }
 
-    /** Sends [message]; throws once the link has closed. */
-    suspend fun send(message: HubMessage) = socket.sendMessage(message)
+    /**
+     * Sends [message], returning once it has been written to the socket; throws
+     * once the link has closed. Ktor queues without limit, so without the wait
+     * a sender would never feel a stalled link and messages would pile up.
+     */
+    suspend fun send(message: HubMessage) {
+        socket.sendMessage(message)
+        socket.flush()
+    }
 
     /** Returns once the link has closed, from either end. */
     suspend fun awaitClosed() = reading.join()

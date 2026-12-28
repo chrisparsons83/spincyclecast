@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,9 +64,7 @@ fun TelemetryCards(overlay: TelemetryOverlay.Showing, modifier: Modifier = Modif
     val frame = overlay.frame
     val strip = overlay.side.isStrip
     val spacing = Arrangement.spacedBy(CARD_GAP)
-    // A band is short: it gives up some of its top and bottom edge to fit the Step card's lines.
-    val edge = if (strip) CARD_GAP else CARD_GAP / 4
-    Box(modifier.fillMaxSize().padding(horizontal = CARD_GAP, vertical = edge)) {
+    Box(modifier.fillMaxSize().padding(cardsPadding(overlay.side))) {
         CompositionLocalProvider(LocalContentAlpha provides if (overlay.disconnected) DIMMED else 1f) {
             if (strip) {
                 // The Step card takes the height the others leave.
@@ -270,7 +269,7 @@ private fun Card(strip: Boolean, modifier: Modifier, content: @Composable Column
     // Every card is short of width, and a band's Step card of height.
     // The alpha goes inside the glass: over bright video a faded card leaves its numbers unreadable.
     Column(
-        modifier.tvGlass().alpha(LocalContentAlpha.current).padding(horizontal = 8.dp, vertical = if (strip) 3.dp else 1.dp),
+        modifier.testTag(CARD).tvGlass().alpha(LocalContentAlpha.current).padding(horizontal = 8.dp, vertical = if (strip) 3.dp else 1.dp),
         verticalArrangement = Arrangement.Center,
         content = content,
     )
@@ -283,10 +282,10 @@ private fun LostMark() {
 }
 
 @Composable
-private fun Big(text: String, color: Color = Palette.TextPrimary) = Line(text, 44.sp, color, bold = true)
+private fun Big(text: String, color: Color = Palette.TextPrimary) = Line(text, 39.sp, color, bold = true)
 
 @Composable
-private fun Medium(text: String, color: Color = Palette.TextPrimary) = Line(text, 30.sp, color, bold = true)
+private fun Medium(text: String, color: Color = Palette.TextPrimary) = Line(text, 28.sp, color, bold = true)
 
 @Composable
 private fun Small(text: String, bold: Boolean = false, style: TextStyle = OverlayText) =
@@ -294,7 +293,7 @@ private fun Small(text: String, bold: Boolean = false, style: TextStyle = Overla
 
 @Composable
 private fun Small(text: AnnotatedString, bold: Boolean, style: TextStyle) =
-    Line(text, 17.sp, Palette.TextSecondary, bold, style)
+    Line(text, 16.sp, Palette.TextSecondary, bold, style)
 
 @Composable
 private fun Line(text: String, size: TextUnit, color: Color, bold: Boolean) =
@@ -341,23 +340,38 @@ private const val DIMMED = 0.35f
 
 private val LocalContentAlpha = compositionLocalOf { 1f }
 
-/** The gap between the cards, and between them and the screen's edge. */
+/** The gap between the cards, and between them and the video. */
 internal val CARD_GAP = 8.dp
+
+/** A band is short: it gives up most of the gap between its cards and the video to fit the Step card's lines. */
+internal val BAND_VIDEO_GAP = CARD_GAP / 4
+
+/** The room around the cards of an overlay docked to [side]: Overscan's margin at the screen's edges, a gap facing the video. */
+private fun cardsPadding(side: OverlaySide): PaddingValues = when (side) {
+    OverlaySide.Left -> PaddingValues(start = OVERSCAN_SIDE, end = CARD_GAP, top = OVERSCAN_TOP_BOTTOM, bottom = OVERSCAN_TOP_BOTTOM)
+    OverlaySide.Right -> PaddingValues(start = CARD_GAP, end = OVERSCAN_SIDE, top = OVERSCAN_TOP_BOTTOM, bottom = OVERSCAN_TOP_BOTTOM)
+    OverlaySide.Top -> PaddingValues(start = OVERSCAN_SIDE, end = OVERSCAN_SIDE, top = OVERSCAN_TOP_BOTTOM, bottom = BAND_VIDEO_GAP)
+    OverlaySide.Bottom -> PaddingValues(start = OVERSCAN_SIDE, end = OVERSCAN_SIDE, top = BAND_VIDEO_GAP, bottom = OVERSCAN_TOP_BOTTOM)
+}
 
 /** The mini profile's height: as much of this as the Step card's lines leave. */
 private val PROFILE_MAX = 40.dp
 private val PROFILE_MIN = 8.dp
+
+/** The test tag of each card. */
+internal const val CARD = "card"
 
 /** The test tag of the Step card's mini profile. */
 internal const val MINI_PROFILE = "mini-profile"
 
 /** The Workout the previews and the screenshots draw. */
 internal val previewSteps = listOf(
-    previewStep(0, 480, WattRange(80, 95), ofSteadyWatts = 0.65),
-    previewStep(480, 600, WattRange(160, 175), ofSteadyWatts = 1.25),
-    previewStep(600, 720, WattRange(95, 110), ofSteadyWatts = 0.8),
-    previewStep(720, 840, WattRange(160, 175), ofSteadyWatts = 1.25),
-    previewStep(840, 1140, WattRange(80, 95), ofSteadyWatts = 0.65),
+    previewStep(0, 120, WattRange(80, 95), ofSteadyWatts = 0.65),
+    previewStep(120, 300, WattRange(125, 140), ofSteadyWatts = 1.0),
+    previewStep(300, 420, WattRange(160, 175), ofSteadyWatts = 1.25),
+    previewStep(420, 540, WattRange(95, 110), ofSteadyWatts = 0.8),
+    previewStep(540, 660, WattRange(160, 175), ofSteadyWatts = 1.25),
+    previewStep(660, 780, WattRange(80, 95), ofSteadyWatts = 0.65),
 )
 
 private fun previewStep(start: Int, end: Int, watts: WattRange, ofSteadyWatts: Double) =
@@ -365,10 +379,10 @@ private fun previewStep(start: Int, end: Int, watts: WattRange, ofSteadyWatts: D
 
 private val previewFrame = HubMessage.OverlayFrame(
     watts = 168, wattsFit = Fit.In, averageWatts = 131,
-    step = CurrentStep("Interval 2/2", index = 3, WattRange(160, 175), secondsLeft = 8),
-    nextStep = NextStep("Cool-down", WattRange(80, 95), lengthSeconds = 300),
+    step = CurrentStep("Interval 2/2", index = 4, WattRange(160, 175), secondsLeft = 8),
+    nextStep = NextStep("Cool-down", WattRange(80, 95), lengthSeconds = 120),
     knob = 36, knobHint = 38, knobFit = Fit.Under, cadenceRpm = 92, cadenceHintRpm = 90, cadenceFit = Fit.In,
-    heartRateBpm = 151, kcal = 212, elapsedSeconds = 832, remainingSeconds = 308,
+    heartRateBpm = 151, kcal = 212, elapsedSeconds = 652, remainingSeconds = 128,
 )
 
 @Preview(widthDp = 192, heightDp = 540)

@@ -1,20 +1,44 @@
 package com.spincyclecast.hub
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyChild
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.size
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.ColorImage
 import com.spincyclecast.hub.settings.FallbackChannel
 import com.spincyclecast.hub.storage.WatchProgress
 import com.spincyclecast.hub.youtube.Broadcast
@@ -23,6 +47,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -37,6 +63,9 @@ class RideQueueBuilderScreenTest {
     @get:Rule
     val compose = createComposeRule()
 
+    @get:Rule
+    val thumbnails = FakeThumbnails()
+
     private val now = Instant.parse("2026-12-05T18:00:00Z")
     private val gateway = FakeYouTubeGateway()
     private val chess = gateway.addChannel("chess", "Chess Club")
@@ -49,6 +78,7 @@ class RideQueueBuilderScreenTest {
     private fun showBuilder(
         gateway: FakeYouTubeGateway = this.gateway,
         fallbackChannel: FallbackChannel? = null,
+        fontScale: Float = 1f,
     ): RideQueueViewModel {
         val viewModel = RideQueueViewModel(
             gateway, Clock.fixed(now, ZoneOffset.UTC), region = "US", fallbackChannel = { fallbackChannel }, watchProgress = watchProgress,
@@ -60,12 +90,14 @@ class RideQueueBuilderScreenTest {
             val queue by viewModel.queue.collectAsStateWithLifecycle()
             val notice by viewModel.fallbackNotice.collectAsStateWithLifecycle()
             val progress by viewModel.watchProgress.collectAsStateWithLifecycle()
-            MaterialTheme {
-                RideQueueBuilderScreen(
-                    sources, queue, rideLengthSeconds = 45 * 60, actions = viewModel, onSignIn = {}, onDone = {},
-                    fallbackNotice = notice,
-                    watchProgress = progress,
-                )
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                MaterialTheme {
+                    RideQueueBuilderScreen(
+                        sources, queue, rideLengthSeconds = 45 * 60, actions = viewModel, onSignIn = {}, onDone = {},
+                        fallbackNotice = notice,
+                        watchProgress = progress,
+                    )
+                }
             }
         }
         return viewModel
@@ -87,6 +119,42 @@ class RideQueueBuilderScreenTest {
     /** Whether the builder lists [text] anywhere, scrolling to find it. */
     private fun listed(text: String): Boolean = runCatching { scrollTo(text) }.isSuccess
 
+    private fun tapAdd() {
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Add"))
+        compose.onNodeWithContentDescription("Add").performClick()
+    }
+
+    /** A line that reads exactly [parts], such as a channel and its mark. */
+    private fun reads(vararg parts: String) = SemanticsMatcher("reads ${parts.toList()}") { node ->
+        node.config.getOrNull(SemanticsProperties.Text)?.map { it.text } == parts.toList()
+    }
+
+    /** That the source row titled [title] has the channel line [line]. */
+    private fun assertRow(title: String, vararg line: String) {
+        scrollTo(title)
+        compose.onNode(hasText(title) and hasAnyChild(reads(*line))).assertExists()
+    }
+
+    /** How the first [text] on screen is laid out: a queued row's, as those come above the sources. */
+    private fun firstLayout(text: String): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onAllNodesWithText(text, useUnmergedTree = true)[0]
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.single()
+    }
+
+    /**
+     * Taps the picture, left of the length in its corner, of the last row on
+     * screen [length] long, or of the first when [queuedRow], as queued rows
+     * come above the sources.
+     */
+    private fun tapThumbnail(length: String, queuedRow: Boolean = false) {
+        val lengths = compose.onAllNodesWithText(length, useUnmergedTree = true)
+        (if (queuedRow) lengths.onFirst() else lengths.onLast()).performTouchInput {
+            click(Offset(-40.dp.toPx(), centerY))
+        }
+    }
+
     @Test
     fun `tapping a feed video's channel opens its page with its older uploads, and Back returns to the feed`() {
         gateway.upload(chess, "new", daysAgo(1), title = "Rook endgames")
@@ -94,7 +162,7 @@ class RideQueueBuilderScreenTest {
         showBuilder()
         assertEquals(false, listed("Lecture from last year"))
 
-        tap("Chess Club ·")
+        tap("Chess Club")
         assertEquals(true, listed("Lecture from last year"))
 
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Back"))
@@ -133,16 +201,16 @@ class RideQueueBuilderScreenTest {
         val viewModel = showBuilder()
 
         tap("Liked")
-        tap("Add")
+        tapAdd()
         tap("Playlists")
         tap("Ride favourites")
-        tap("Add")
+        tapAdd()
         tap("Search")
         compose.onNode(hasSetTextAction()).performTextInput("biathlon")
         compose.onNode(hasSetTextAction()).performImeAction()
         assertEquals(true, listed("Biathlon puzzle special"))
         assertEquals(false, listed("Biathlon puzzle in 40 seconds"))
-        tap("Add")
+        tapAdd()
 
         assertEquals(listOf("liked", "listed", "found"), viewModel.queue.value.map { it.videoId })
     }
@@ -174,14 +242,16 @@ class RideQueueBuilderScreenTest {
         watchProgress.value = progress(seen = 18 * 60 to 20 * 60, started = 20 * 60 to 30 * 60)
         showBuilder()
 
-        assertEquals(true, listed("Chess Club · 20:00 · Watched"))
-        assertEquals(true, listed("Chess Club · 30:00 · Partly watched, 10:00 left"))
-        assertEquals(true, listed("Chess Club · 10:00"))
-        assertEquals(false, listed("Chess Club · 10:00 ·"))
+        fun assertMarks() {
+            assertRow("Rook endgames", "Chess Club", "· Watched")
+            assertRow("Opening traps", "Chess Club", "· Partly watched, 10:00 left")
+            assertRow("Ten minute tactics", "Chess Club")
+        }
+        assertMarks()
 
-        tap("Chess Club · 10:00")
-        assertEquals(true, listed("Chess Club · 20:00 · Watched"))
-        assertEquals(true, listed("Chess Club · 30:00 · Partly watched, 10:00 left"))
+        scrollTo("Ten minute tactics")
+        compose.onNode(reads("Chess Club")).performClick() // the only channel line with no mark
+        assertMarks()
     }
 
     @Test
@@ -198,6 +268,171 @@ class RideQueueBuilderScreenTest {
         assertEquals(true, shown("15:00 shorter than the ride"))
     }
 
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `each video's thumbnail is asked for by its video ID, with the length, or Live, on it and not on the channel line`() {
+        gateway.upload(chess, "endgames", daysAgo(1), durationSeconds = 20 * 60, title = "Rook endgames")
+        gateway.upload(chess, "race", daysAgo(2), durationSeconds = 0, title = "Biathlon race", broadcast = Broadcast.Live)
+        showBuilder()
+        compose.waitForIdle()
+
+        assertEquals(true, "https://i.ytimg.com/vi/endgames/mqdefault.jpg" in thumbnails.requested)
+        assertEquals(true, "https://i.ytimg.com/vi/race/mqdefault.jpg" in thumbnails.requested)
+        compose.onNode(hasText("Rook endgames") and hasText("20:00")).assertExists()
+        compose.onNode(hasText("Biathlon race") and hasText("Live")).assertExists()
+        assertEquals(false, shown("Chess Club ·"))
+    }
+
+    @Test
+    fun `a channel's page, Liked, a playlist and search show each video's thumbnail too`() {
+        gateway.upload(chess, "older", daysAgo(400), title = "Lecture from last year")
+        gateway.like(gateway.upload(puzzles, "liked", daysAgo(50), title = "Puzzle marathon"))
+        gateway.upload(puzzles, "listed", daysAgo(80), title = "Ride favourite")
+        gateway.addPlaylist("Ride favourites", listOf("listed"))
+        gateway.upload(puzzles, "found", daysAgo(90), title = "Biathlon special")
+        showBuilder()
+
+        fun assertThumbnail(videoId: String, title: String) {
+            scrollTo(title)
+            compose.waitForIdle()
+            assertEquals(true, thumbnailUrl(videoId) in thumbnails.requested, videoId)
+        }
+        tap("Channels")
+        tap("Chess Club")
+        assertThumbnail("older", "Lecture from last year")
+        tap("Liked")
+        assertThumbnail("liked", "Puzzle marathon")
+        tap("Playlists")
+        tap("Ride favourites")
+        assertThumbnail("listed", "Ride favourite")
+        tap("Search")
+        compose.onNode(hasSetTextAction()).performTextInput("biathlon")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        assertThumbnail("found", "Biathlon special")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `a queued video whose picture fails keeps its row's height, with the length on it`() {
+        gateway.upload(chess, "endgames", daysAgo(1), durationSeconds = 20 * 60, title = "Rook endgames")
+        thumbnails.picture = { null }
+        val viewModel = showBuilder()
+        viewModel.add(viewModel.sources.value.feed.videos.single())
+        compose.waitForIdle()
+
+        val row = compose.onNode(hasText("≡") and hasText("Rook endgames") and hasText("20:00"))
+        assertEquals(72.dp, row.getUnclippedBoundsInRoot().height)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `tapping a source row's thumbnail queues the video, tapping it again takes it out, and the button says which`() {
+        gateway.upload(chess, "endgames", daysAgo(1), durationSeconds = 20 * 60, title = "Rook endgames")
+        val viewModel = showBuilder()
+
+        scrollTo("Rook endgames")
+        tapThumbnail("20:00")
+        assertEquals(listOf("endgames"), viewModel.queue.value.map { it.videoId })
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Queued"))
+        compose.onNodeWithContentDescription("Add").assertDoesNotExist()
+
+        tapThumbnail("20:00")
+        assertEquals(emptyList(), viewModel.queue.value.map { it.videoId })
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Add"))
+        compose.onNodeWithContentDescription("Queued").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `a picture that fails leaves its row the same size with the length on it, and is asked for again when the row next appears`() {
+        gateway.upload(chess, "endgames", daysAgo(1), durationSeconds = 20 * 60, title = "Rook endgames")
+        thumbnails.picture = { null }
+        showBuilder()
+
+        fun rowBounds(): List<DpRect> {
+            scrollTo("Rook endgames")
+            val title = compose.onNodeWithText("Rook endgames", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val row = compose.onNode(hasText("Rook endgames") and hasText("20:00")).getUnclippedBoundsInRoot()
+            return listOf(title, row)
+        }
+        val failed = rowBounds()
+        thumbnails.requested.clear()
+
+        thumbnails.picture = { ColorImage(width = 320, height = 180) }
+        tap("Channels")
+        tap("Feed")
+        val arrived = rowBounds()
+
+        assertEquals(true, thumbnailUrl("endgames") in thumbnails.requested)
+        assertEquals(failed.map { it.size }, arrived.map { it.size })
+        assertEquals(failed.map { it.left }, arrived.map { it.left })
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `queued rows are one height however long the title, and dragging past half a row moves a video one place`() {
+        val long = "Every rook endgame you will ever need to know, explained slowly from the very first move to the last"
+        gateway.upload(chess, "short", daysAgo(1), durationSeconds = 20 * 60, title = "Opening traps")
+        gateway.upload(chess, "long", daysAgo(2), durationSeconds = 30 * 60, title = long)
+        val viewModel = showBuilder()
+        viewModel.sources.value.feed.videos.forEach(viewModel::add)
+        compose.waitForIdle()
+
+        fun queuedRow(title: String) = compose.onNode(hasText(title) and hasText("≡")).getUnclippedBoundsInRoot()
+        assertEquals(listOf(72.dp, 72.dp), listOf("Opening traps", long).map { queuedRow(it).height })
+        val title = firstLayout(long)
+        assertEquals(2, title.lineCount)
+        assertEquals(true, title.isLineEllipsized(1))
+
+        fun dragFirstDown(distance: Dp) {
+            compose.onAllNodesWithText("≡", useUnmergedTree = true)[0].performTouchInput {
+                down(center)
+                moveBy(Offset(0f, viewConfiguration.touchSlop))
+                moveBy(Offset(0f, distance.toPx()))
+                up()
+            }
+            compose.waitForIdle()
+        }
+        dragFirstDown(30.dp)
+        assertEquals(listOf("short", "long"), viewModel.queue.value.map { it.videoId })
+        dragFirstDown(40.dp)
+        assertEquals(listOf("long", "short"), viewModel.queue.value.map { it.videoId })
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `at the largest font size queued rows are still one height, with room for a long title and the watch mark`() {
+        val long = "Every rook endgame you will ever need to know, explained slowly from the very first move to the last"
+        gateway.upload(chess, "short", daysAgo(1), durationSeconds = 20 * 60, title = "Opening traps")
+        gateway.upload(chess, "seen", daysAgo(2), durationSeconds = 20 * 60, title = long)
+        watchProgress.value = progress(seen = 18 * 60 to 20 * 60, started = 20 * 60 to 30 * 60)
+        val viewModel = showBuilder(fontScale = 2f)
+        viewModel.sources.value.feed.videos.reversed().forEach(viewModel::add)
+        compose.waitForIdle()
+
+        val heights = listOf("Opening traps", long).map { title ->
+            compose.onNode(hasText(title) and hasText("≡")).getUnclippedBoundsInRoot().height
+        }
+        assertEquals(1, heights.distinct().size)
+        assertEquals(2, firstLayout(long).lineCount)
+        assertEquals(false, firstLayout("· Watched").didOverflowHeight)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `tapping a queued video's thumbnail does nothing`() {
+        gateway.upload(chess, "endgames", daysAgo(1), durationSeconds = 20 * 60, title = "Rook endgames")
+        val viewModel = showBuilder()
+        viewModel.add(viewModel.sources.value.feed.videos.single())
+        compose.waitForIdle()
+
+        compose.onNode(hasText("≡") and hasText("Rook endgames")).assertHasNoClickAction()
+        tapThumbnail("20:00", queuedRow = true)
+        assertEquals(listOf("endgames"), viewModel.queue.value.map { it.videoId })
+    }
+
     /** Watch Progress for the videos "seen" and "started", each as furthest to duration, in seconds. */
     private fun progress(seen: Pair<Int, Int>, started: Pair<Int, Int>) = mapOf(
         "seen" to WatchProgress("seen", seen.first, seen.second, now),
@@ -210,10 +445,11 @@ class RideQueueBuilderScreenTest {
         gateway.upload(news, "news-live", daysAgo(0), durationSeconds = 0, title = "BBC News Live", broadcast = Broadcast.Live)
         gateway.upload(chess, "short-one", daysAgo(1), durationSeconds = 10 * 60, title = "Ten minute tactics")
         val viewModel = showBuilder(fallbackChannel = FallbackChannel("news", "BBC News"))
-        tap("Add")
+        tapAdd()
 
         assertEquals(listOf("short-one", "news-live"), viewModel.queue.value.map { it.videoId })
-        assertEquals(true, listed("BBC News · Live · Fallback Channel"))
+        scrollTo("BBC News Live")
+        compose.onNode(hasText("BBC News Live") and hasText("Live") and hasText("BBC News") and hasText("· Fallback Channel")).assertExists()
         assertEquals(false, shown("shorter than the ride"))
 
         viewModel.remove("news-live") // what swiping its row away does
@@ -230,10 +466,13 @@ class RideQueueBuilderScreenTest {
         showBuilder(fallbackChannel = FallbackChannel("news", "BBC News"))
 
         assertEquals(true, shown("BBC News isn't live right now"))
-        scrollTo("Add")
-        compose.onAllNodesWithText("Add")[0].performClick() // the newest: the live race
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Add"))
+        compose.onAllNodesWithContentDescription("Add")[0].performClick() // the newest: the live race
         assertEquals(false, shown("won't play unless the stream ends"))
-        tap("Add") // the only one left, now queued after it
+        tapAdd() // the only one left, now queued after it
         assertEquals(true, shown("won't play unless the stream ends: Ten minute tactics"))
     }
 }
+
+/** A phone-sized screen, so the lazy list lays out the source rows below the meter and the queue. */
+private const val PHONE = "w411dp-h891dp"

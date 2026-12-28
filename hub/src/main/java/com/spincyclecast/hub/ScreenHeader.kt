@@ -35,8 +35,8 @@ fun RideHubTheme(content: @Composable () -> Unit) {
 
 /**
  * The header every Ride Hub screen opens with: Back (when there is somewhere to
- * go back to), the [title] (none on the Ride Screen, whose chips need the
- * room) with an optional [subtitle], and the screen's [actions], mostly icon
+ * go back to), the [title] with an optional [subtitle] (none on the Ride
+ * Screen, whose chips need the room, so [inTitlePlace] uses what they leave), and the screen's [actions], mostly icon
  * buttons. It pads itself clear of the status bar and the
  * camera cutout above it.
  */
@@ -47,6 +47,7 @@ fun ScreenHeader(
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     backEnabled: Boolean = true,
+    inTitlePlace: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -62,6 +63,7 @@ fun ScreenHeader(
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            inTitlePlace()
         }
         actions()
     }

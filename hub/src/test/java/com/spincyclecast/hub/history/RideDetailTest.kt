@@ -1,6 +1,7 @@
 package com.spincyclecast.hub.history
 
 import com.spincyclecast.hub.queue.QueuedVideo
+import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.storage.Ride
 import com.spincyclecast.hub.storage.Sample
 import com.spincyclecast.hub.storage.WorkoutFamily
@@ -141,7 +142,7 @@ class RideDetailTest {
         val gaps = detail(
             withStrap,
             samples = samples(100 to 120, 100 to 121, 100 to null, 100 to null, 100 to 122, null to 122),
-        ).signalLostGaps
+        ).traces.signalLostGaps
 
         assertEquals(
             listOf(SignalLostGap(SignalDevice.HrStrap, startSecond = 2, seconds = 2), SignalLostGap(SignalDevice.Bike, 5, 1)),
@@ -149,6 +150,17 @@ class RideDetailTest {
         )
 
         val strapless = detail(withStrap, samples = samples(100 to null, 100 to null, null to null, 100 to null))
-        assertEquals(listOf(SignalLostGap(SignalDevice.Bike, startSecond = 2, seconds = 1)), strapless.signalLostGaps)
+        assertEquals(listOf(SignalLostGap(SignalDevice.Bike, startSecond = 2, seconds = 1)), strapless.traces.signalLostGaps)
+    }
+
+    @Test
+    fun `only an Endurance ride that stored an HR band has one to shade`() {
+        val endurance = completedRide(monday, id = 1).copy(hrBandLowBpm = 118, hrBandHighBpm = 128)
+        val hills = completedRide(monday, WorkoutFamily.Hills, id = 2).copy(hrBandLowBpm = 118, hrBandHighBpm = 128)
+        val unstored = completedRide(monday, id = 3).copy(hrBandLowBpm = null, hrBandHighBpm = null)
+
+        assertEquals(HrBand(118, 128), detail(endurance).traces.hrBand)
+        assertNull(detail(hills).traces.hrBand)
+        assertNull(detail(unstored).traces.hrBand)
     }
 }

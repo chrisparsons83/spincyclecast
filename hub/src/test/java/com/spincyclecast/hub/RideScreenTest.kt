@@ -5,17 +5,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import com.spincyclecast.hub.debug.TelemetrySourceChoice
+import com.spincyclecast.hub.queue.PlaylistFailure
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.RidePlaylist
 import com.spincyclecast.hub.ride.Change
@@ -41,6 +48,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The Ride Screen's status chips, time left, Ride Queue notices, overlay pad and fit on a small phone. */
 // The Ride Screen is landscape only; on a phone-sized landscape screen every control has room.
@@ -96,10 +104,52 @@ class RideScreenTest {
     }
 
     @Test
-    fun `a playlist YouTube wouldn't take says so`() {
-        show(TvStatus.NotFound, playlist = RidePlaylist.Failed())
+    fun `a write that failed for want of a sign-in says to sign in again`() =
+        assertFailureSays(PlaylistFailure.SignInNeeded, "Sign in to YouTube again")
 
-        compose.onNodeWithText("Couldn't save the Ride Queue to YouTube").assertIsDisplayed()
+    @Test
+    fun `a write that failed on the quota says the daily limit is used up`() =
+        assertFailureSays(PlaylistFailure.QuotaUsedUp, "YouTube's daily limit is used up")
+
+    @Test
+    fun `a write that never reached YouTube says so`() =
+        assertFailureSays(PlaylistFailure.Unreachable, "Couldn't reach YouTube")
+
+    @Test
+    fun `a write YouTube refused gives the status`() =
+        assertFailureSays(PlaylistFailure.Refused(409), "YouTube refused (409)")
+
+    @Test
+    fun `Try again writes a failed Ride Queue again`() {
+        var tries = 0
+        show(TvStatus.Connected, playlist = RidePlaylist.Failed(PlaylistFailure.SignInNeeded), onTryPlaylistAgain = { tries++ })
+
+        compose.onNodeWithText("Try again").performClick()
+
+        assertEquals(1, tries)
+    }
+
+    @Test
+    fun `Try again is gone while writing and once the playlist is ready`() {
+        var playlist by mutableStateOf<RidePlaylist>(RidePlaylist.Writing())
+        show(TvStatus.Connected, playlistNow = { playlist })
+
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+        playlist = RidePlaylist.Ready("PLride")
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+    }
+
+    @Test
+    fun `videos YouTube wouldn't take into the playlist are named`() {
+        show(TvStatus.Connected, playlist = RidePlaylist.Ready("PLride", notAdded = listOf(video("Endgame drills"))))
+
+        compose.onNodeWithText("Couldn't add 1 video: Endgame drills").assertIsDisplayed()
+    }
+
+    private fun assertFailureSays(reason: PlaylistFailure, message: String) {
+        show(TvStatus.NotFound, playlist = RidePlaylist.Failed(reason))
+
+        compose.onNodeWithText(message).assertIsDisplayed()
     }
 
     @Test
@@ -293,6 +343,67 @@ class RideScreenTest {
         compose.onNodeWithText("Hide overlay").assertIsDisplayed()
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `on a small phone a failed write's message and Try again fit and leave every control its room`() {
+        showWorkout { RidePlaylist.Failed(PlaylistFailure.QuotaUsedUp) }
+
+        compose.onNodeWithText("YouTube's daily limit is used up").assertIsDisplayed()
+        compose.onNodeWithText("Try again").assertIsDisplayed()
+        controls().forEach { it.assertIsDisplayed().assertHeightIsAtLeast(32.dp) }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `on a small phone a dropped video named as well pushes no control off screen`() {
+        showWorkout { RidePlaylist.Failed(PlaylistFailure.QuotaUsedUp, dropped = listOf(video("Opening traps"))) }
+
+        compose.onNodeWithText("Try again").assertIsDisplayed()
+        assertControlsFit()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `on a small phone a long list of videos pushes no control off screen, and scrolls to its end`() {
+        val many = (1..12).map { video("A long video title, number $it") }
+        var playlist by mutableStateOf<RidePlaylist>(RidePlaylist.Failed(PlaylistFailure.QuotaUsedUp, dropped = many))
+        showWorkout { playlist }
+        assertControlsFit()
+
+        playlist = RidePlaylist.Ready("PLride", dropped = many, notAdded = many)
+
+        assertControlsFit()
+        compose.onNodeWithText("Couldn't add 12 videos", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    private fun assertControlsFit() = controls().forEach {
+        it.assertIsDisplayed().assertHeightIsAtLeast(20.dp)
+        assertTrue(it.getUnclippedBoundsInRoot().bottom <= 360.dp)
+    }
+
+    /** A Workout, with no bike or HR Strap so their chips are at their widest, whose queue is [playlist]. */
+    private fun showWorkout(playlist: () -> RidePlaylist) {
+        val watts = WattBand(133, 147)
+        show(
+            TvStatus.NotFound,
+            playlistNow = playlist,
+            steps = listOf(WorkoutStep(0, 1800, StepKind.EnduranceBlock, watts, CadenceBand(80, 95))),
+            cue = StepCue(
+                StepReadout(StepKind.EnduranceBlock, watts, secondsLeft = 1200),
+                KnobHint(knob = 38, cadenceRpm = 85),
+                secondsInBand = 240,
+                change = Change.Knob(Direction.Up, 38),
+            ),
+        )
+    }
+
+    private fun controls() =
+        listOf("left", "top", "right", "bottom").map { compose.onNodeWithContentDescription("Dock the overlay $it") } +
+            listOf("Hide overlay", "Pause", "Skip video", "End ride").map { compose.onNode(hasClickAction() and hasText(it)) }
+
     private fun show(
         tvStatus: TvStatus,
         overlay: TvOverlay,
@@ -304,6 +415,8 @@ class RideScreenTest {
         tvStatus: TvStatus,
         tvPlaylistStatus: PlaylistStatus? = null,
         playlist: RidePlaylist = RidePlaylist.NoQueue(),
+        playlistNow: () -> RidePlaylist = { playlist },
+        onTryPlaylistAgain: () -> Unit = {},
         overlay: () -> TvOverlay = { TvOverlay(OverlaySide.Right, visible = true) },
         numbers: LiveNumbers = LiveNumbers(),
         secondsRidden: Int = 0,
@@ -329,7 +442,8 @@ class RideScreenTest {
                     tvStatus = tvStatus,
                     plannedLengthSeconds = plannedLengthSeconds,
                     tvPlaylistStatus = tvPlaylistStatus,
-                    playlist = playlist,
+                    playlist = playlistNow(),
+                    onTryPlaylistAgain = onTryPlaylistAgain,
                     overlay = overlay(),
                     onDockOverlay = onDockOverlay,
                     onToggleOverlay = onToggleOverlay,

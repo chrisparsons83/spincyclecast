@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -599,16 +600,19 @@ private fun VideosStep(
                 )
             }
             for ((index, video) in queue.withIndex()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         "${index + 1}",
                         Modifier.width(24.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Palette.TextSecondary,
                     )
-                    VideoText(
-                        video.title, video.channelTitle, video.durationSeconds, Modifier.weight(1f),
-                        live = video.live, fallbackChannel = video.fallbackChannel, progress = watchProgress[video.videoId],
+                    VideoEntry(
+                        video.videoId, video.title, video.channelTitle, video.durationSeconds, video.live, Modifier.weight(1f),
+                        fallbackChannel = video.fallbackChannel, progress = watchProgress[video.videoId],
                     )
                 }
             }

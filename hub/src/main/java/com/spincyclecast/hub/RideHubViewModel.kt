@@ -135,6 +135,9 @@ class RideHubViewModel(
 
     fun endRide() = rideHub.value?.endRide()
 
+    /** Writes the ride's Ride Queue to YouTube again after it failed. */
+    fun retryPlaylist() = rideHub.value?.retryPlaylist()
+
     /** Discards or deletes a ride, along with its Samples and pauses. */
     fun deleteRide(rideId: Long) = rideHub.value?.deleteRide(rideId)
 

@@ -27,8 +27,8 @@ suspend fun recomputeSummaries(rides: RideDao): Int {
 internal suspend fun summarise(ride: Ride, rides: RideDao): RideSummary =
     rideSummary(rides.samples(ride.id), rides.workoutSteps(ride.id), ride.targetHrBand())
 
-/** The Endurance HR band an Endurance ride was ridden to, for its Watts at Target HR; null for any other ride. */
-private fun Ride.targetHrBand(): HrBand? {
+/** The Endurance HR band an Endurance ride was ridden to, for its Watts at Target HR and its HR chart; null for any other ride. */
+internal fun Ride.targetHrBand(): HrBand? {
     if (workoutFamily != WorkoutFamily.Endurance) return null
     return HrBand(hrBandLowBpm ?: return null, hrBandHighBpm ?: return null)
 }

@@ -22,6 +22,7 @@ import com.spincyclecast.hub.telemetry.simulatedRide
 import com.spincyclecast.hub.youtube.Broadcast
 import com.spincyclecast.hub.youtube.FakeYouTubeGateway
 import com.spincyclecast.hub.youtube.YouTubeGateway
+import com.spincyclecast.hub.youtube.YouTubeSignInNeeded
 import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.LinkProtocol
 import com.spincyclecast.shared.OverlayPlacement
@@ -166,6 +167,25 @@ class TvLinkRideTest {
     }
 
     @Test
+    fun `a playlist written by Try again is sent to the TV Companion`() = runBlocking {
+        youTube.addsFailWith = YouTubeSignInNeeded()
+        val tv = tvCompanion()
+        val link = tvLink(TvFinder { flowOf(tv) })
+        scope.launch { link.follow(rideHub.state) }
+
+        rideHub.startRide(RidePlan.FreeRide, scope, queue = listOf(opening))
+        val riding = assertIs<RideHubState.Riding>(rideHub.state.value)
+        await { messages -> messages.any { it is HubMessage.StateSync } }
+        withTimeout(WAIT) { riding.playlist.first { it is RidePlaylist.Failed } }
+        assertTrue(received.value.none { it.opens() != null }, "nothing to open yet: ${received.value}")
+        youTube.addsFailWith = null
+        rideHub.retryPlaylist()
+
+        await { HubMessage.OpenPlaylist("PLride1") in it }
+        rideHub.endRide()
+    }
+
+    @Test
     fun `a TV Companion found late is told the playlist with the state sync`() = runBlocking {
         val found = MutableStateFlow<TvAddress?>(null)
         val link = tvLink(TvFinder { found })
@@ -220,9 +240,9 @@ class TvLinkRideTest {
         await { it.firstOrNull() is HubMessage.StateSync }
         val started = received.value.first() as HubMessage.StateSync
         assertEquals(OverlayPlacement(OverlaySide.Left, visible = true), started.overlay)
-        assertEquals(listOf(0, 120, 240, 360, 1500), started.steps.map { it.startSecond })
+        assertEquals(listOf(0, 120, 1680), started.steps.map { it.startSecond })
         assertEquals(1800, started.steps.last().endSecond)
-        await { messages -> messages.any { it is HubMessage.OverlayFrame && it.step?.name == "Warm-up 1/3" } }
+        await { messages -> messages.any { it is HubMessage.OverlayFrame && it.step?.name == "Warm-up" } }
         rideHub.endRide()
     }
 
@@ -320,7 +340,7 @@ class TvLinkRideTest {
         await { it.firstOrNull() is HubMessage.StateSync }
         val sync = received.value.first() as HubMessage.StateSync
         assertEquals(OverlayPlacement(OverlaySide.Top, visible = true), sync.overlay)
-        assertEquals(listOf(0, 120, 240, 360, 1500), sync.steps.map { it.startSecond })
+        assertEquals(listOf(0, 120, 1680), sync.steps.map { it.startSecond })
         assertTrue(sync.frame.paused, "the sync carries the ride's status: $sync")
         assertEquals(ridden, sync.frame.elapsedSeconds)
         assertEquals(TvStatus.Connected, link.status.value)
@@ -408,7 +428,7 @@ class TvLinkRideTest {
         await { it.firstOrNull() is HubMessage.StateSync }
         val sync = received.value.first() as HubMessage.StateSync
         assertEquals(OverlayPlacement(OverlaySide.Left, visible = true), sync.overlay)
-        assertEquals(5, sync.steps.size)
+        assertEquals(3, sync.steps.size)
         assertTrue(sync.frame.elapsedSeconds >= 2, "the current frame, not the first second: $sync")
         assertEquals(150, sync.frame.watts)
         rideHub.endRide()

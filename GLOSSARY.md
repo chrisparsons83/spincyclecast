@@ -16,8 +16,12 @@ _Avoid_: receiver, TV app, Cast receiver
 The live ride numbers drawn on top of the TV's full-screen video, grouped into cards and docked to one side of the screen (a strip on the left or right, a band on the top or bottom); the rider moves it to another side, shows it or hides it from the Ride Hub mid-ride.
 _Avoid_: sidebar, HUD, panel
 
+**Overscan**:
+The outer edge of the picture that a TV crops off by zooming in slightly; the Telemetry Overlay and the Signal Lost banner keep clear of it.
+_Avoid_: zoom, safe area, bezel
+
 **Overlay Frame**:
-Exactly what the Telemetry Overlay shows for one second of a ride, worked out on the Ride Hub and sent to the TV Companion once a second, so the TV never disagrees with the Ride Screen.
+Exactly what the Telemetry Overlay shows at one moment of a ride, worked out on the Ride Hub and sent to the TV Companion on every second of the ride clock, and at once when the ride pauses or resumes or a Signal Lost changes, so the TV never disagrees with the Ride Screen.
 _Avoid_: tick, update, telemetry packet
 
 **Ride Screen**:
@@ -83,8 +87,12 @@ A ride with no targets: telemetry is recorded and shown, and it counts toward th
 _Avoid_: just ride, open ride, manual mode
 
 **Workout**:
-A generated ride made of timed steps, each with an intensity target the rider tries to hold.
+A generated ride made of timed steps, each with an intensity target the rider tries to hold; it ends itself at its Planned Length.
 _Avoid_: program, session, class
+
+**Planned Length**:
+How long a Workout is set to last, chosen before it starts and counted in time ridden, so Pauses don't use it up; the Workout ends itself when it is reached. A Free Ride has none.
+_Avoid_: time limit, duration, target time
 
 **Workout Family**:
 The kind of Workout: Endurance, Intervals, Hills or Variance.
@@ -105,6 +113,10 @@ _Avoid_: banner, suggestion card, prompt card
 **Steady Watts**:
 The rider's own standing number for the power they can ride steadily, set by the rider, that every step's watt target is scaled from; it changes only when the rider accepts a change.
 _Avoid_: Fitness Baseline, FTP, threshold, target watts
+
+**Endurance HR band**:
+The range of heart rates the rider aims to stay in on an Endurance ride, set by the rider; each ride keeps the band it was ridden to.
+_Avoid_: HR zone, target zone, Zone 2
 
 **Watts at Target HR**:
 The average power a rider holds while their heart rate sits in their Endurance HR band, recorded per Endurance ride as its measure of progress and the evidence for changing Steady Watts.

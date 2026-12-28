@@ -8,6 +8,9 @@ Navigation for agents working in this repo.
   A test that fails on CI only: `scripts/repeat-test <module> <filter>`
   reruns it pinned to one CPU.
   `./check recordRoborazziDebug` re-records the README's screenshots.
+  One test class: `./check :hub:testDebugUnitTest --tests '*RideRecorderTest'`.
+  `./check` queues behind another worktree's build, which can outlast a
+  10-minute command, so run it in the background.
 - Domain terms: `GLOSSARY.md` — use them exactly.
 - Trade-offs: `docs/adr/`.
 - Research: one `research/*` branch per topic (device quirks, captured
@@ -26,9 +29,12 @@ Navigation for agents working in this repo.
   `youtube/` the YouTube gateway (the only door to the Data API, faked in
   tests) and the rider's sign-in, `queue/` the Ride Queue builder, coverage
   meter, the ride's private YouTube playlist and the Watch Progress tracker, `history/` the History page's and the ride detail's numbers worked out
-  from stored rides and the Steady Watts log, `tv/` the link to the TV Companion (NSD discovery, the
+  from stored rides and the Steady Watts log, and the data and scales of the watts and HR charts that the
+  ride summary and ride detail share, `tv/` the link to the TV Companion (NSD discovery, the
   hello, the Overlay Frames and the status behind the TV chip on wizard step 4 and the Ride Screen), and the screens sit
-  at the package root. Tests mirror the source tree.
+  at the package root (`Thumbnails.kt` there is the image loader and the video
+  thumbnail; a screen test that lists videos holds a `FakeThumbnails` rule, so
+  no test fetches a picture). Tests mirror the source tree.
 - `design` (Android library, Compose; ADR 0006) holds the look both apps
   share: the palette tokens (`Palette`, guarded by `PaletteContrastTest`),
   the card shape, bundled Inter and the Ride Hub type scale, the dark Material
