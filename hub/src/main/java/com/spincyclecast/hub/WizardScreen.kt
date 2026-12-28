@@ -128,8 +128,10 @@ fun WizardScreen(
     checkTv: suspend () -> Unit = {},
 ) {
     ScreenOrientation(Orientation.Portrait)
-    // Null is Free Ride; the family picked in History, else the Weekly Plan's, starts selected.
-    var family by rememberSaveable { mutableStateOf<WorkoutFamily?>(pickedFamily ?: weeklyPlan.suggestedFamily) }
+    // Null is Free Ride. The family picked in History or tapped on step 1 is selected; until then, the Weekly Plan's.
+    var familyPicked by rememberSaveable { mutableStateOf(pickedFamily != null) }
+    var pick by rememberSaveable { mutableStateOf(pickedFamily) }
+    val family = if (familyPicked) pick else weeklyPlan.suggestedFamily
     var step by rememberSaveable { mutableStateOf(if (pickedFamily == null) WizardStep.Family else pickedFamily.stepAfterFamily()) }
     // Null until the rider swaps: the next shape in the family's rotation.
     var chosenShape by rememberSaveable { mutableStateOf<WorkoutShape?>(null) }
@@ -149,6 +151,16 @@ fun WizardScreen(
         queueBuilder(rideLengthSeconds) { buildingQueue = false }
         return
     }
+    // As coming back from debug settings does: the wizard starts over at step 1,
+    // where the bike setup is asked for, keeping nothing picked on the Sandbox.
+    val useRealBike = {
+        step = WizardStep.Family
+        familyPicked = false
+        chosenShape = null
+        lengthMinutes = null
+        nudgeWatts = 0
+        onUseRealBike()
+    }
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         when {
             step == WizardStep.Videos -> VideosStep(
@@ -163,7 +175,7 @@ fun WizardScreen(
                 checkTv = checkTv,
                 source = source,
                 switchingSource = switchingSource,
-                onUseRealBike = onUseRealBike,
+                onUseRealBike = useRealBike,
                 bike = bike,
                 strap = strap,
                 onAllowBluetooth = onAllowBluetooth,
@@ -182,7 +194,8 @@ fun WizardScreen(
                         chosenShape = null
                         lengthMinutes = null
                     }
-                    family = it
+                    pick = it
+                    familyPicked = true
                 },
                 onNext = { step = chosen.stepAfterFamily() },
                 onOpenSettings = onOpenSettings,
@@ -190,7 +203,7 @@ fun WizardScreen(
                 onOpenHistory = onOpenHistory,
                 source = source,
                 switchingSource = switchingSource,
-                onUseRealBike = onUseRealBike,
+                onUseRealBike = useRealBike,
                 bike = bike,
                 onAllowBluetooth = onAllowBluetooth,
                 bikeSetupDone = bikeSetupDone,

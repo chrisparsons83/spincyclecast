@@ -66,6 +66,7 @@ class WizardScreenTest {
     private var source by mutableStateOf<TelemetrySourceChoice>(TelemetrySourceChoice.Real)
     private var switchingSource by mutableStateOf(false)
     private var realBikeAsked = 0
+    private var suggestedFamily by mutableStateOf(WorkoutFamily.Endurance)
     private var tvStatus by mutableStateOf(TvStatus.NotFound)
     private var tvPermissionMissing by mutableStateOf(false)
 
@@ -80,7 +81,7 @@ class WizardScreenTest {
                     defaultLengths = DefaultLengths(enduranceMinutes = 30),
                     shapeRotation = ShapeRotation(emptyMap()),
                     weeklyPlan = WeeklyPlan(
-                        suggestedFamily = WorkoutFamily.Endurance,
+                        suggestedFamily = suggestedFamily,
                         status = WeekStatus.OnPace,
                         ridesThisWeek = emptyList(),
                         daysLeft = 7,
@@ -357,15 +358,37 @@ class WizardScreenTest {
     }
 
     @Test
-    fun `Use the real bike is on step 4 too`() {
+    fun `Use the real bike on step 4 goes back to step 1, where the bike is set up`() {
         source = TelemetrySourceChoice.Replay(rideId = 7)
         showWizard(queue = emptyList())
         tap("Free Ride")
         tap("Next")
 
         tap("Use the real bike")
-
         assertEquals(1, realBikeAsked)
+        source = TelemetrySourceChoice.Real
+        bike = BikeStatus.PermissionNeeded
+
+        compose.onNodeWithText("Choose a ride").assertIsDisplayed()
+        compose.onNodeWithText("Auto Connect HR", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Allow Bluetooth").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `Use the real bike drops what was picked on the Sandbox for the real history's suggestion`() {
+        source = TelemetrySourceChoice.Simulated
+        showWizard(queue = emptyList())
+        tap("Variance")
+
+        tap("Use the real bike")
+        source = TelemetrySourceChoice.Real
+        // The real history's week arrives after the choice does.
+        suggestedFamily = WorkoutFamily.Hills
+        bike = BikeStatus.Connected(ICSE)
+        tap("Next")
+
+        compose.onNodeWithText("Hills").assertIsDisplayed()
+        compose.onNodeWithText("Choose a shape").assertIsDisplayed()
     }
 
     @Test

@@ -106,8 +106,8 @@ notification volume up.
       side, every chip stays on one line.
 - [ ] Force-stop the app mid-ride, reopen it and **Resume**: the chip is still
       there.
-- [ ] Press **Use the real bike** on the card: the card goes, and the normal
-      flow takes over (Steady Watts entry if real history has none, the bike
-      setup card, **Allow Bluetooth**). Swipe the app away and reopen it: it is
+- [ ] Press **Use the real bike** on the card, from step 4: the card goes, and
+      the normal flow takes over from step 1 (Steady Watts entry if real history
+      has none, the bike setup card, **Allow Bluetooth**). Swipe the app away and reopen it: it is
       still on the real source.
 - [ ] Start a ride on the real source: there is no extra chip.
