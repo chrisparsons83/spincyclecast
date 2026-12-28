@@ -47,7 +47,8 @@ import java.util.Locale
 /**
  * Settings (portrait): Steady Watts with its change log and a manual edit, the
  * Endurance HR band, the default ride lengths, the Fallback Channel, the remembered bike and HR
- * Strap each with "Forget device", backup and restore, and the YouTube sign-in.
+ * Strap each with "Forget device", backup and restore, the YouTube sign-in, and
+ * the build's version.
  */
 @Composable
 fun SettingsScreen(
@@ -61,6 +62,8 @@ fun SettingsScreen(
     youTubeSignedIn: Boolean?,
     onSignInToYouTube: () -> Unit,
     onBack: () -> Unit,
+    /** This build's version name, in small text at the bottom. */
+    version: String,
     modifier: Modifier = Modifier,
     /** The channel whose live stream ends every Ride Queue; null when none is chosen. */
     fallbackChannel: FallbackChannel? = null,
@@ -193,6 +196,13 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            Text(
+                stringResource(R.string.version, version),
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.TextSecondary,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
         }
     }
 }
@@ -335,6 +345,7 @@ private fun SettingsScreenPreview() {
             youTubeSignedIn = true,
             onSignInToYouTube = {},
             onBack = {},
+            version = "0.1.151",
             rememberedBike = RememberedBike("C4:7F:51:00:12:34", "ICSE"),
         )
     }

@@ -2,7 +2,9 @@ import com.android.build.api.dsl.ApplicationExtension
 import io.github.takahirom.roborazzi.RoborazziExtension
 import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import java.io.ByteArrayOutputStream
 import java.time.Duration
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application) apply false
@@ -50,6 +52,59 @@ spotless {
     }
 }
 
+// Both apps share one version, worked out from git; only this prefix is edited by hand.
+val versionPrefix = "0.1"
+
+/**
+ * The checkout's build number, and what its version name carries after it: the
+ * number of commits in the `main` commit it is based on, then the short commit of
+ * a HEAD that isn't on `main` and `-dirty` for uncommitted changes. Null when git
+ * can't tell, as in a shallow clone or a source zip. A ValueSource, so the
+ * configuration cache asks git again on every build.
+ */
+abstract class GitVersion : ValueSource<Pair<Int, String>, GitVersion.Parameters> {
+    interface Parameters : ValueSourceParameters {
+        val checkout: DirectoryProperty
+    }
+
+    @get:Inject
+    abstract val exec: ExecOperations
+
+    override fun obtain(): Pair<Int, String>? {
+        // Not a repo of its own (a source zip unpacked inside another one), or cut short.
+        if (git("rev-parse", "--show-prefix") != "") return null
+        if (git("rev-parse", "--is-shallow-repository") != "false") return null
+        val base = git("merge-base", "HEAD", "origin/main") ?: return null
+        val head = git("rev-parse", "HEAD") ?: return null
+        val count = git("rev-list", "--count", base)?.toIntOrNull() ?: return null
+        val commit = if (head == base) "" else "-" + head.take(7)
+        // --no-optional-locks: don't take the index lock from a git command running beside the build.
+        val changes = git("--no-optional-locks", "status", "--porcelain", "--untracked-files=no") ?: return null
+        val dirty = if (changes.isEmpty()) "" else "-dirty"
+        return count to "$commit$dirty"
+    }
+
+    /** What `git [args]` prints, or null if it fails or there is no git. */
+    private fun git(vararg args: String): String? = runCatching {
+        val output = ByteArrayOutputStream()
+        val result = exec.exec {
+            workingDir = parameters.checkout.get().asFile
+            commandLine("git", *args)
+            standardOutput = output
+            errorOutput = ByteArrayOutputStream()
+            isIgnoreExitValue = true
+        }
+        output.toString().trim().takeIf { result.exitValue == 0 }
+    }.getOrNull()
+}
+
+val gitVersion = providers.of(GitVersion::class) { parameters.checkout.set(layout.projectDirectory) }.orNull
+if (gitVersion == null) {
+    logger.warn("Can't work out the version from git (a shallow clone, or no origin/main?): building as $versionPrefix.0-unknown.")
+}
+val appVersionCode = gitVersion?.first ?: 1
+val appVersionName = gitVersion?.let { (count, suffix) -> "$versionPrefix.$count$suffix" } ?: "$versionPrefix.0-unknown"
+
 // The one debug key both apps sign with, kept outside the repo (ADR 0005). CI
 // writes it here from a secret.
 val sharedDebugKeystore = File(System.getProperty("user.home"), ".config/spincyclecast/debug.keystore")
@@ -57,6 +112,10 @@ val sharedDebugKeystore = File(System.getProperty("user.home"), ".config/spincyc
 subprojects {
     plugins.withId("com.android.application") {
         extensions.configure<ApplicationExtension> {
+            defaultConfig {
+                versionCode = appVersionCode
+                versionName = appVersionName
+            }
             if (sharedDebugKeystore.isFile) {
                 // The standard Android debug passwords: the file itself is the secret.
                 signingConfigs.getByName("debug") {

@@ -2,7 +2,8 @@
 
 Navigation for agents working in this repo.
 
-- Check: `./check` runs `spotlessCheck test lint assembleDebug`; it picks the
+- Check: `./check` runs `spotlessCheck test lint assembleDebug` and
+  `scripts/update-devices-test`; it picks the
   JDK and Android SDK and creates the gitignored `local.properties` a fresh
   worktree lacks. `./check spotlessApply` fixes formatting and import order.
   A test that fails on CI only: `scripts/repeat-test <module> <filter>`
@@ -11,6 +12,8 @@ Navigation for agents working in this repo.
   One test class: `./check :hub:testDebugUnitTest --tests '*RideRecorderTest'`.
   `./check` queues behind another worktree's build, which can outlast a
   10-minute command, so run it in the background.
+  `scripts/update-devices [--local]` installs on the maintainer's real phone and
+  TV, so run it only when asked; `scripts/update-devices-test` tests it on fakes.
 - Domain terms: `GLOSSARY.md` — use them exactly.
 - Trade-offs: `docs/adr/`.
 - Research: one `research/*` branch per topic (device quirks, captured

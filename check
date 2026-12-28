@@ -80,3 +80,6 @@ fi
 # 9>&-: a Gradle daemon outlives the build, and would hold the lock with it.
 "$root/gradlew" "$@" 9>&-
 "$root/scripts/leaked-exceptions"
+if [ "$has_task" -eq 0 ]; then
+  "$root/scripts/update-devices-test"
+fi

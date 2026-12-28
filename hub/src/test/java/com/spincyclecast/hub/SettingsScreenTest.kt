@@ -23,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The devices section of settings: the remembered bike and HR Strap, each forgotten on its own. */
+/** Settings: the remembered bike and HR Strap, each forgotten on its own, backup, and the version. */
 @RunWith(RobolectricTestRunner::class)
 class SettingsScreenTest {
 
@@ -48,6 +48,7 @@ class SettingsScreenTest {
                     youTubeSignedIn = true,
                     onSignInToYouTube = {},
                     onBack = {},
+                    version = "0.1.151-a1b2c3d",
                     rememberedBike = bike,
                     onForgetBike = {
                         forgotten += "bike"
@@ -79,6 +80,13 @@ class SettingsScreenTest {
         compose.onNodeWithText("Bike: ICSE", substring = true).assertIsDisplayed()
         compose.onAllNodesWithContentDescription("Forget HR Strap").assertCountEquals(0)
         compose.onNodeWithContentDescription("Forget bike").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the version of this build is at the bottom`() {
+        showSettings()
+
+        compose.onNodeWithText("Version 0.1.151-a1b2c3d").performScrollTo().assertIsDisplayed()
     }
 
     @Test

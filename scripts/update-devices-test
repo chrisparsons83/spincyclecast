@@ -1,0 +1,628 @@
+#!/usr/bin/env bash
+# Tests scripts/update-devices against a fake adb, gh and ./check, in a
+# throwaway repo and HOME: no real device or adb server is ever involved.
+#
+#   scripts/update-devices-test [test name...]
+set -uo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+
+hub=com.spincyclecast.hub
+tv=com.spincyclecast.tv
+schemas=hub/schemas/com.spincyclecast.hub.storage.RideHubDatabase
+database=hub/src/main/java/com/spincyclecast/hub/storage/RideHubDatabase.kt
+
+# ---- the fakes ----------------------------------------------------------------
+
+# A fake device is a folder of $FAKE/devices: its `serial`, the `address` it
+# answers at, the serial mDNS lists that address under (`listed`, none when it
+# isn't listed), and what it has installed (pkg/<package>/base.apk). Marker
+# files make it misbehave. A fake APK is a line of "package code name build".
+write_fake_adb() {
+  cat > "$1" <<'FAKE'
+#!/usr/bin/env bash
+crlf() { sed 's/$/\r/'; }
+[ /proc/self/fd/0 -ef /dev/null ] || echo "stdin is not /dev/null: $*" >> "$FAKE/violations"
+echo "$*" >> "$FAKE/calls"
+
+by_name() { # the device folder a -s argument names
+  for d in "$FAKE"/devices/*; do
+    if [ "$(cat "$d/address")" = "$1" ] && [ -e "$d/connected" ]; then echo "$d"; return; fi
+    if [ -e "$d/usb" ] && [ "$(cat "$d/serial")" = "$1" ]; then echo "$d"; return; fi
+  done
+}
+
+case $1 in
+  start-server)
+    # The real server stays running with whatever start-server was writing to.
+    if [ -e "$FAKE/server_stays" ]; then sleep 45 & echo $! > "$FAKE/server_pid"; fi
+    exit 0 ;;
+  devices)
+    { echo "List of devices attached"
+      for d in "$FAKE"/devices/*; do
+        [ -e "$d/usb" ] && printf '%s\tdevice\n' "$(cat "$d/serial")"
+        [ -e "$d/connected" ] && printf '%s\tdevice\n' "$(cat "$d/address")"
+      done; } | crlf
+    exit 0 ;;
+  mdns)
+    # Empty for the first $FAKE/mdns_delay calls, as just after the server starts.
+    calls=$(grep -c '^mdns services' "$FAKE/calls")
+    { echo "List of discovered mdns services"
+      if [ "$calls" -gt "$(cat "$FAKE/mdns_delay" 2>/dev/null || echo 0)" ]; then
+        for d in "$FAKE"/devices/*; do
+          [ -e "$d/listed" ] && printf 'adb-%s-AbC123\t_adb-tls-connect._tcp\t%s\n' "$(cat "$d/listed")" "$(cat "$d/address")"
+        done
+      fi; } | crlf
+    exit 0 ;;
+  connect)
+    for d in "$FAKE"/devices/*; do
+      [ "$(cat "$d/address")" = "$2" ] || continue
+      if [ -e "$d/unpaired" ]; then echo "failed to authenticate to $2" | crlf; exit 0; fi
+      touch "$d/connected"; echo "connected to $2" | crlf; exit 0
+    done
+    echo "failed to connect to $2" | crlf; exit 0 ;;
+  disconnect) exit 0 ;;
+  -s) ;;
+  *) echo "fake adb: unknown command $*" >&2; exit 1 ;;
+esac
+
+d=$(by_name "$2")
+if [ -z "$d" ]; then echo "adb: device '$2' not found" >&2; exit 1; fi
+id=$(basename "$d")
+shift 2
+case $1 in
+  install)
+    shift
+    [ "$1" = -r ] && [ $# -eq 2 ] || echo "unexpected install arguments: $*" >> "$FAKE/violations"
+    case $0:$2 in
+      *.exe:WIN:*) ;;
+      *) echo "adb.exe was given a path without wslpath: $2" >> "$FAKE/violations" ;;
+    esac
+    apk=${2#WIN:}
+    if [ -e "$d/drops_on_install" ]; then
+      rm -f "$d/connected" "$d/listed"
+      echo "adb: device offline" >&2
+      exit 1
+    fi
+    read -r package code name build < "$apk"
+    echo "$id $package" >> "$FAKE/installs"
+    if [ -e "$d/signature_mismatch" ]; then
+      echo "adb: failed to install $2: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package $package signatures do not match newer version; ignoring!]" | crlf >&2
+      exit 1
+    fi
+    if [ -e "$d/install_refused" ]; then
+      echo "Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]" | crlf >&2
+      exit 1
+    fi
+    if [ -e "$d/install_does_nothing" ]; then echo "Success" | crlf; exit 0; fi
+    mkdir -p "$d/pkg/$package"
+    cp "$apk" "$d/pkg/$package/base.apk"
+    rm -f "$d/running_$package"
+    echo "Success" | crlf ;;
+  shell)
+    shift
+    case "$1 ${2:-}" in
+      "getprop ro.serialno") crlf < "$d/serial" ;;
+      "pm path")
+        [ -f "$d/pkg/$3/base.apk" ] || exit 1
+        echo "package:/data/app/~~x==/$3-y==/base.apk" | crlf ;;
+      sha256sum\ *)
+        package=${2#/data/app/~~x==/}; package=${package%-y==/base.apk}
+        sha256sum < "$d/pkg/$package/base.apk" | sed "s| -| $2|" | crlf ;;
+      "dumpsys package")
+        read -r package code name build < "$d/pkg/$3/base.apk"
+        printf 'Packages:\n  Package [%s] (1a2b):\n    versionCode=%s minSdk=31 targetSdk=36\n    versionName=%s\n' "$3" "$code" "$name" | crlf ;;
+      "dumpsys activity")
+        package=$4
+        if [ "$package" = com.spincyclecast.hub ] && [ -e "$d/stops_answering" ]; then exit 1; fi
+        [ ! -e "$d/stops_answering_after_check" ] || touch "$d/stops_answering"
+        { echo "ACTIVITY MANAGER SERVICES (dumpsys activity services)"
+          if [ -e "$d/running_$package" ]; then
+            echo "  * ServiceRecord{9f u0 $package/.$(cat "$d/running_$package")}"
+          else
+            echo "  (nothing)"
+          fi
+          [ ! -e "$d/long_dumpsys" ] || seq 20000; } | crlf
+        # Lets a test start a ride between two checks.
+        if [ "$package" = com.spincyclecast.hub ] && [ -e "$d/ride_starts_after_check" ]; then
+          echo RideService > "$d/running_$package"
+        fi ;;
+      "monkey -p")
+        echo "$id $3 $5" >> "$FAKE/opened"
+        [ -e "$d/service_fails" ] || echo CompanionService > "$d/running_$3"
+        echo "Events injected: 1" | crlf ;;
+      *) echo "fake adb: unknown shell command $*" >&2; exit 1 ;;
+    esac ;;
+  *) echo "fake adb: unknown device command $*" >&2; echo "$*" >> "$FAKE/violations"; exit 1 ;;
+esac
+FAKE
+  chmod +x "$1"
+}
+
+# `gh`: main's newest commit is $FAKE/main_sha; its latest green run is
+# $FAKE/green ("run-id sha"), whose artifact holds the APKs of $FAKE/artifact.
+write_fake_gh() {
+  cat > "$1" <<'FAKE'
+#!/usr/bin/env bash
+echo "gh $*" >> "$FAKE/calls"
+[ ! -e "$FAKE/gh_fails" ] || { echo "fake gh: not signed in" >&2; exit 4; }
+case "$1 $2" in
+  "api repos/{owner}/{repo}/commits/main") cat "$FAKE/main_sha" ;;
+  "run list")
+    case "$*" in
+      *"--workflow CI"*"--branch main"*"--event push"*"--status success"*) [ ! -f "$FAKE/green" ] || cat "$FAKE/green" ;;
+      *) echo "fake gh: the run list isn't narrowed to green pushes to main: $*" >&2; exit 1 ;;
+    esac ;;
+  "run download")
+    while [ $# -gt 0 ]; do [ "$1" = -D ] && to=$2; shift; done
+    cp -r "$FAKE/artifact/." "$to" ;;
+  *) echo "fake gh: unknown command $*" >&2; exit 1 ;;
+esac
+FAKE
+  chmod +x "$1"
+}
+
+# ---- the world of one test ----------------------------------------------------
+
+# Writes the APKs, and AGP's metadata beside them, of build $2 (named $3) under $1.
+apks() {
+  local at=$1 code=$2 name=$3 module package
+  for module in hub tv; do
+    package=com.spincyclecast.$module
+    mkdir -p "$at/$module/build/outputs/apk/debug"
+    echo "$package $code $name fresh" > "$at/$module/build/outputs/apk/debug/$module-debug.apk"
+    printf '{\n  "elements": [\n    {\n      "versionCode": %s,\n      "versionName": "%s",\n      "outputFile": "%s-debug.apk"\n    }\n  ]\n}\n' \
+      "$code" "$name" "$module" > "$at/$module/build/outputs/apk/debug/output-metadata.json"
+  done
+}
+
+# $1 is phone or tv; it starts paired, listed and with build 149 installed.
+device() {
+  local d=$FAKE/devices/$1 package
+  mkdir -p "$d"
+  case $1 in
+    phone) echo FAKEPHONE > "$d/serial"; echo 192.0.2.10:40001 > "$d/address"; package=$hub ;;
+    tv) echo FAKETV > "$d/serial"; echo 192.0.2.20:40002 > "$d/address"; package=$tv ;;
+    *) echo "OTHERTV" > "$d/serial"; echo 192.0.2.30:5555 > "$d/address"; return ;;
+  esac
+  cp "$d/serial" "$d/listed"
+  installed "$1" 149 0.1.149
+  [ "$1" = tv ] && echo CompanionService > "$d/running_$package"
+}
+
+installed() { # device code name [build]
+  local package=$hub
+  [ "$1" = phone ] || package=$tv
+  mkdir -p "$FAKE/devices/$1/pkg/$package"
+  echo "$package $2 $3 ${4:-old}" > "$FAKE/devices/$1/pkg/$package/base.apk"
+}
+
+git_in_repo() {
+  git -C "$repo" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false "$@"
+}
+
+schema() { # version
+  printf 'class RideHubDatabase {\n    companion object {\n        const val VERSION = %s\n    }\n}\n' "$1" > "$repo/$database"
+  echo '{}' > "$repo/$schemas/$1.json"
+}
+
+setup() {
+  local at=$work/$1
+  repo=$at/repo
+  export FAKE=$at/fake HOME=$at/home
+  mkdir -p "$repo/scripts" "$repo/$schemas" "$repo/$(dirname "$database")" "$FAKE/devices" "$at/bin" "$HOME/.config/spincyclecast"
+
+  cp "$root/scripts/update-devices" "$repo/scripts/" 2>/dev/null
+  # ./check in the throwaway repo "builds" build 152 of a branch.
+  cat > "$repo/check" <<CHECK
+#!/usr/bin/env bash
+echo "check \$*" >> "\$FAKE/calls"
+cp -r "\$FAKE/built/." "$repo"
+CHECK
+  chmod +x "$repo/check"
+  apks "$FAKE/built" 152 0.1.152-abc1234
+  schema 8
+  git init -q -b main "$repo"
+  git_in_repo add -A
+  git_in_repo commit -qm main
+  git_in_repo update-ref refs/remotes/origin/main HEAD
+
+  write_fake_adb "$at/bin/adb.exe"
+  write_fake_gh "$at/bin/gh"
+  printf '#!/bin/sh\necho "WIN:$2"\n' > "$at/bin/wslpath"
+  chmod +x "$at/bin/wslpath"
+  bin=$at/bin
+
+  apks "$FAKE/artifact" 151 0.1.151
+  echo 1111111aaaa > "$FAKE/main_sha"
+  echo "900 1111111aaaa" > "$FAKE/green"
+  : > "$FAKE/calls"
+  device phone
+  device tv
+  printf '# Serials.\nphone=FAKEPHONE\nbike_tv=FAKETV\n' > "$HOME/.config/spincyclecast/devices"
+}
+
+# Runs the script; leaves what it printed in $output and its exit code in $status.
+# ADB is always set, so that the real adb is never found.
+update() {
+  output=$(PATH="$bin:$PATH" ADB="${fake_adb:-$bin/adb.exe}" UPDATE_DEVICES_WAIT_SECONDS=2 \
+    timeout 60 "$repo/scripts/update-devices" "$@" <<<"not for adb" 2>&1)
+  status=$?
+}
+
+# ---- assertions ---------------------------------------------------------------
+
+fail() {
+  echo "  $*" >&2
+  failed=1
+}
+exits() { [ "$status" -eq "$1" ] || fail "exit $status, wanted $1"; }
+says() { grep -qF -- "$1" <<<"$output" || fail "output lacks: $1"; }
+# The one line per device that ends the output.
+ends_with() {
+  local want got
+  want=$(printf '%s\n' "$@")
+  got=$(tail -n $# <<<"$output")
+  [ "$got" = "$want" ] || fail "output ends with:
+$got
+  wanted:
+$want"
+}
+recorded() { cat "$FAKE/$1" 2>/dev/null; }
+installs() { # which app went on which device, in any order
+  local want got
+  want=$(printf '%s\n' "$@" | sort)
+  got=$(recorded installs | sort)
+  [ "$got" = "$want" ] || fail "installed [$got], wanted [$want]"
+}
+opened() {
+  local want got
+  want=$(printf '%s\n' "$@")
+  got=$(recorded opened)
+  [ "$got" = "$want" ] || fail "opened [$got], wanted [$want]"
+}
+
+# ---- tests --------------------------------------------------------------------
+
+test_updates_each_device_with_its_own_app() {
+  update
+  exits 0
+  installs "phone $hub" "tv $tv"
+  opened "tv $tv android.intent.category.LEANBACK_LAUNCHER"
+  ends_with "Phone: 0.1.149 → 0.1.151" "Bike TV: 0.1.149 → 0.1.151"
+}
+
+test_skips_a_device_whose_apk_has_the_same_checksum() {
+  installed phone 151 0.1.151 fresh
+  installed tv 151 0.1.151 fresh
+  update
+  exits 0
+  installs ""
+  opened ""
+  ends_with "Phone: already on 0.1.151" "Bike TV: already on 0.1.151"
+}
+
+test_opens_an_up_to_date_tv_companion_whose_service_is_stopped() {
+  installed tv 151 0.1.151 fresh
+  rm "$FAKE/devices/tv/running_$tv"
+  update
+  exits 0
+  installs "phone $hub"
+  opened "tv $tv android.intent.category.LEANBACK_LAUNCHER"
+  ends_with "Phone: 0.1.149 → 0.1.151" "Bike TV: already on 0.1.151"
+}
+
+test_installs_a_different_build_of_the_same_number() {
+  installed phone 151 0.1.151-dirty
+  update
+  exits 0
+  installs "phone $hub" "tv $tv"
+}
+
+test_says_when_a_device_had_no_app_yet() {
+  rm -r "$FAKE/devices/phone/pkg"
+  update
+  exits 0
+  ends_with "Phone: installed 0.1.151" "Bike TV: 0.1.149 → 0.1.151"
+}
+
+test_leaves_a_newer_build_alone() {
+  installed phone 160 0.1.160
+  update
+  exits 0
+  installs "tv $tv"
+  ends_with "Phone: on 0.1.160, newer than 0.1.151; left alone" "Bike TV: 0.1.149 → 0.1.151"
+}
+
+test_sees_a_running_service_in_a_long_dumpsys() {
+  installed tv 151 0.1.151 fresh
+  touch "$FAKE/devices/tv/long_dumpsys"
+  update
+  exits 0
+  opened ""
+  ends_with "Phone: 0.1.149 → 0.1.151" "Bike TV: already on 0.1.151"
+}
+
+test_reports_a_tv_companion_that_does_not_start_again() {
+  touch "$FAKE/devices/tv/service_fails"
+  update
+  exits 1
+  says "open TV Companion on the Onn"
+  ends_with "Phone: 0.1.149 → 0.1.151" "Bike TV: on 0.1.151, but TV Companion's service isn't running"
+}
+
+test_updates_the_other_when_one_cannot_be_reached() {
+  rm "$FAKE/devices/tv/listed"
+  update
+  exits 1
+  installs "phone $hub"
+  says "Wireless debugging"
+  says "wake"
+  ends_with "Phone: 0.1.149 → 0.1.151" "Bike TV: not reachable"
+}
+
+test_waits_for_discovery_to_find_anything() {
+  echo 1 > "$FAKE/mdns_delay"
+  update
+  exits 0
+  installs "phone $hub" "tv $tv"
+}
+
+test_says_what_to_do_about_a_device_that_drops_before_its_install() {
+  touch "$FAKE/devices/tv/drops_on_install"
+  update
+  exits 1
+  installs "phone $hub"
+  says "can't reach the Bike TV: wake it, turn on Wireless debugging"
+  ends_with "Phone: 0.1.149 → 0.1.151" "Bike TV: not reachable"
+}
+
+test_does_not_wait_for_the_adb_server_it_starts() {
+  touch "$FAKE/server_stays"
+  update
+  exits 0
+  kill "$(recorded server_pid)" 2>/dev/null || fail "waited until the adb server ended"
+}
+
+test_uses_a_device_already_connected_by_usb() {
+  rm "$FAKE/devices/phone/listed"
+  touch "$FAKE/devices/phone/usb"
+  update
+  exits 0
+  installs "phone $hub" "tv $tv"
+}
+
+test_never_installs_on_another_device_listed_under_the_name_wanted() {
+  # The second Onn, listed by mDNS under the bike TV's name.
+  rm "$FAKE/devices/tv/listed"
+  device other
+  echo FAKETV > "$FAKE/devices/other/listed"
+  update
+  exits 1
+  installs "phone $hub"
+  opened ""
+  ends_with "Phone: 0.1.149 → 0.1.151" "Bike TV: not reachable"
+}
+
+test_says_how_to_pair_again_when_the_pairing_has_lapsed() {
+  touch "$FAKE/devices/tv/unpaired"
+  update
+  exits 1
+  installs "phone $hub"
+  says "Wireless debugging → Pair device with pairing code"
+  says "$bin/adb.exe pair 192.0.2.20:<pairing port> <pairing code>"
+  says "scripts/update-devices"
+  ends_with "Phone: 0.1.149 → 0.1.151" "Bike TV: not reachable"
+}
+
+test_installs_nothing_while_a_ride_is_in_progress() {
+  echo RideService > "$FAKE/devices/phone/running_$hub"
+  update
+  exits 1
+  installs ""
+  opened ""
+  says "a ride is in progress"
+  ends_with "Phone: not updated, a ride is in progress" "Bike TV: not updated, a ride is in progress"
+}
+
+test_checks_for_a_ride_again_just_before_installing() {
+  touch "$FAKE/devices/phone/ride_starts_after_check"
+  update
+  exits 1
+  installs ""
+  ends_with "Phone: not updated, a ride is in progress" "Bike TV: not updated, a ride is in progress"
+}
+
+test_updates_the_tv_when_the_phone_cannot_be_asked_about_a_ride() {
+  rm "$FAKE/devices/phone/listed"
+  update
+  exits 1
+  installs "tv $tv"
+  says "can't rule out a ride"
+  ends_with "Phone: not reachable" "Bike TV: 0.1.149 → 0.1.151"
+}
+
+test_reports_a_signing_key_mismatch_and_uninstalls_nothing() {
+  touch "$FAKE/devices/phone/signature_mismatch"
+  update
+  exits 1
+  says "signed with another key"
+  says "Switching to the shared key"
+  ends_with "Phone: not updated, signing key mismatch" "Bike TV: 0.1.149 → 0.1.151"
+  ! grep -q uninstall "$FAKE/calls" || fail "uninstalled something"
+}
+
+test_shows_why_an_install_failed() {
+  touch "$FAKE/devices/phone/install_refused"
+  update
+  exits 1
+  says "INSTALL_FAILED_INSUFFICIENT_STORAGE"
+  ends_with "Phone: install failed" "Bike TV: 0.1.149 → 0.1.151"
+}
+
+test_confirms_the_installed_apk_is_the_one_sent() {
+  touch "$FAKE/devices/phone/install_does_nothing"
+  update
+  exits 1
+  ends_with "Phone: install failed" "Bike TV: 0.1.149 → 0.1.151"
+}
+
+test_says_what_to_put_in_a_missing_devices_file() {
+  rm "$HOME/.config/spincyclecast/devices"
+  update
+  exits 1
+  says "$HOME/.config/spincyclecast/devices"
+  says "phone=<the phone's serial>"
+  says "bike_tv=<the bike TV Onn's serial>"
+  installs ""
+}
+
+test_says_what_to_put_in_for_a_missing_entry() {
+  echo "phone=FAKEPHONE" > "$HOME/.config/spincyclecast/devices"
+  update
+  exits 1
+  says "no bike_tv entry"
+  says "bike_tv=<the bike TV Onn's serial>"
+  installs ""
+}
+
+test_names_the_commit_installed_when_the_newest_one_has_no_green_run() {
+  echo 2222222bbbb > "$FAKE/main_sha"
+  update
+  exits 0
+  says "main's newest commit, 2222222, has no green CI run yet; installing 1111111 instead"
+  installs "phone $hub" "tv $tv"
+}
+
+test_stops_when_there_is_no_green_run() {
+  rm "$FAKE/green"
+  update
+  exits 1
+  says "no green CI run"
+  installs ""
+}
+
+test_stops_at_a_run_from_before_version_numbers() {
+  rm "$FAKE"/artifact/*/build/outputs/apk/debug/output-metadata.json
+  update
+  exits 1
+  says "no version"
+  installs ""
+}
+
+test_rejects_an_argument_it_does_not_know() {
+  update --force
+  exits 2
+  says "usage:"
+  installs ""
+}
+
+test_local_builds_the_checkout_and_installs_that() {
+  update --local
+  exits 0
+  grep -qx "check assembleDebug" "$FAKE/calls" || fail "didn't build through ./check assembleDebug"
+  ! grep -q "^gh " "$FAKE/calls" || fail "asked GitHub"
+  installs "phone $hub" "tv $tv"
+  ends_with "Phone: 0.1.149 → 0.1.152-abc1234" "Bike TV: 0.1.149 → 0.1.152-abc1234"
+}
+
+test_local_stops_when_the_build_fails() {
+  printf '#!/bin/sh\nexit 1\n' > "$repo/check"
+  update --local
+  exits 1
+  says "the build failed"
+  installs ""
+}
+
+test_local_keeps_a_raised_schema_off_the_phone() {
+  schema 9
+  update --local
+  exits 1
+  installs "tv $tv"
+  says "raises the Ride Hub's database schema from 8 to 9"
+  ends_with "Phone: not updated, this checkout raises the database schema" "Bike TV: 0.1.149 → 0.1.152-abc1234"
+}
+
+test_local_sees_a_raised_schema_before_it_is_exported() {
+  schema 9
+  rm "$repo/$schemas/9.json"
+  update --local
+  exits 1
+  installs "tv $tv"
+}
+
+test_local_keeps_the_ride_hub_off_when_it_cannot_compare_schemas() {
+  git_in_repo update-ref -d refs/remotes/origin/main
+  update --local
+  exits 1
+  installs "tv $tv"
+  ends_with "Phone: not updated, can't compare the database schema with main's" "Bike TV: 0.1.149 → 0.1.152-abc1234"
+}
+
+test_ci_build_of_main_is_installed_whatever_the_checkout_holds() {
+  schema 9
+  update
+  exits 0
+  installs "phone $hub" "tv $tv"
+}
+
+test_says_so_when_there_is_no_adb() {
+  fake_adb=$bin/missing-adb
+  update
+  unset fake_adb
+  exits 1
+  says "no adb at $bin/missing-adb"
+  installs ""
+}
+
+test_says_so_when_github_cannot_be_asked() {
+  touch "$FAKE/gh_fails"
+  update
+  exits 1
+  says "couldn't ask GitHub"
+  installs ""
+}
+
+test_refuses_one_serial_for_both_devices() {
+  printf 'phone=FAKETV\nbike_tv=FAKETV\n' > "$HOME/.config/spincyclecast/devices"
+  update
+  exits 1
+  says "phone and bike_tv have the same serial"
+  installs ""
+}
+
+test_says_what_to_do_when_the_phone_cannot_answer_before_its_install() {
+  touch "$FAKE/devices/phone/stops_answering_after_check"
+  update
+  exits 1
+  installs "tv $tv"
+  says "can't reach the Phone: wake it, turn on Wireless debugging"
+  says "can't rule out a ride"
+  ends_with "Phone: not reachable" "Bike TV: 0.1.149 → 0.1.151"
+}
+
+# ---- runner -------------------------------------------------------------------
+
+tests=("$@")
+[ ${#tests[@]} -gt 0 ] || mapfile -t tests < <(declare -F | awk '{print $3}' | grep '^test_')
+
+failures=0
+for name in "${tests[@]}"; do
+  failed=0
+  setup "$name"
+  "$name"
+  [ -z "$(recorded violations)" ] || fail "fake adb saw: $(recorded violations)"
+  if [ "$failed" -ne 0 ]; then
+    echo "FAILED $name" >&2
+    sed 's/^/    | /' <<<"$output" >&2
+    failures=$((failures + 1))
+  fi
+done
+if [ "$failures" -ne 0 ]; then
+  echo "update-devices-test: $failures of ${#tests[@]} tests failed" >&2
+  exit 1
+fi
+echo "update-devices-test: ${#tests[@]} tests passed"

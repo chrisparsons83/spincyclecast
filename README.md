@@ -105,7 +105,9 @@ happens:
 
 ## Getting the apps
 
-Either one gives you `hub-debug.apk` and `tv-debug.apk`, under
+Once the devices are [paired](#wireless-adb), `scripts/update-devices` gets the
+apps and [installs them](#install-both-apps) in one go. To get them yourself,
+either of these gives you `hub-debug.apk` and `tv-debug.apk`, under
 `hub/build/outputs/apk/debug/` and `tv/build/outputs/apk/debug/`.
 
 **From CI:** on GitHub, **Actions → CI**, branch `main`, the latest green run,
@@ -155,6 +157,38 @@ PHONE=<the phone's serial>
 ```
 
 ### Install both apps
+
+`scripts/update-devices` puts the current Ride Hub on the phone and the current
+TV Companion on the bike TV's Onn, and opens TV Companion again. It needs a
+clone of the repo, the [GitHub CLI](https://cli.github.com) signed in, and a
+file naming your two devices by serial, `~/.config/spincyclecast/devices`:
+
+```
+phone=<the phone's serial>
+bike_tv=<the bike TV Onn's serial>
+```
+
+`adb -s "$PHONE" shell getprop ro.serialno` prints a serial (`"$TV"` for the
+Onn). Then, from the repo:
+
+```sh
+scripts/update-devices           # main's latest green CI build
+scripts/update-devices --local   # this checkout, built here
+```
+
+It finds each device by its serial, so changed addresses don't matter; only a
+lapsed pairing needs you, and it prints the steps. Under WSL it uses the Windows
+SDK's `adb.exe`; set `ADB` to use another. It ends with a line per device, such
+as `Phone: 0.1.149 → 0.1.151`. It installs nothing while a ride is in progress,
+never uninstalls, and with `--local` keeps a Ride Hub that raises the database
+schema off the phone. If it can't reach the phone it can't tell whether a ride is
+on, so it warns you and still updates the Onn.
+
+The version is at the bottom of the Ride Hub's **Settings** and in the title of
+TV Companion. Its last number counts the commits of `main` the build came from;
+a build off `main` adds its commit, and `-dirty` for uncommitted changes.
+
+**By hand,** if the script won't do:
 
 ```sh
 adb -s "$TV" install -r tv/build/outputs/apk/debug/tv-debug.apk
