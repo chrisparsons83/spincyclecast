@@ -114,6 +114,25 @@ class SummaryScreenTest {
     }
 
     @Test
+    fun `the two charts share one time axis, even when one's labels are wider than the other's`() {
+        // A gentle Free Ride: the watts lines are labelled in two digits, the HR lines in three.
+        show(freeRide, samples(watts = { 90 }))
+
+        val starts = compose.onAllNodesWithText("0:00").fetchSemanticsNodes().map { it.positionInRoot.x }
+        assertEquals(2, starts.size)
+        assertEquals(starts.first(), starts.last())
+    }
+
+    @Test
+    fun `a Free Ride with no readings at all has no charts`() {
+        show(freeRide, emptyList())
+
+        shows("Done")
+        compose.onNodeWithContentDescription("Watts over the ride").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Heart rate over the ride").assertDoesNotExist()
+    }
+
+    @Test
     fun `a bike gap is noted with the watts chart and a strap gap with the HR chart`() {
         show(
             endurance,

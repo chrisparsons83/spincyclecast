@@ -45,45 +45,75 @@ import com.spincyclecast.hub.workout.WorkoutStep
  */
 @Composable
 internal fun RideCharts(traces: RideTraces, steps: List<WorkoutStep>, nudgedSteadyWatts: Int?) {
-    val totalSeconds = maxOf(traces.watts.size, steps.lastOrNull()?.endSecond ?: 0, 1)
-    WattsChart(traces, steps, nudgedSteadyWatts, totalSeconds)
-    HeartRateChart(traces, totalSeconds)
+    val peakWatts = traces.watts.filterNotNull().maxOrNull()
+    // The Steady Watts the step blocks are coloured against; null when there are none to draw.
+    val blocksSteadyWatts = nudgedSteadyWatts?.takeIf { steps.isNotEmpty() }
+    val wattsChartScale = if (peakWatts == null && blocksSteadyWatts == null) {
+        null
+    } else {
+        wattsScale(peakWatts, blocksSteadyWatts?.let { steps.maxOf { step -> step.watts.high } })
+    }
+    val heartRates = traces.heartRates.filterNotNull()
+    val maxHeartRate = heartRates.maxOrNull()
+    val heartRateChartScale = maxHeartRate?.let { heartRateScale(heartRates.min(), it, traces.hrBand) }
+
+    // Both plots start after the widest label on either, so a second sits at the same place on each.
+    val measurer = rememberTextMeasurer()
+    val labelStyle = axisLabelStyle()
+    val widestLabel = listOfNotNull(wattsChartScale, heartRateChartScale)
+        .flatMap { it.lines }
+        .maxOfOrNull { measurer.measure(it.toString(), labelStyle).size.width } ?: 0
+    val axis = TimeAxis(
+        totalSeconds = maxOf(traces.watts.size, steps.lastOrNull()?.endSecond ?: 0, 1),
+        startPx = widestLabel + with(LocalDensity.current) { LABEL_GAP.toPx() },
+    )
+
+    if (wattsChartScale != null) WattsChart(traces, steps, blocksSteadyWatts, peakWatts, wattsChartScale, axis)
+    if (maxHeartRate != null && heartRateChartScale != null) HeartRateChart(traces, maxHeartRate, heartRateChartScale, axis)
 }
+
+/** The time axis the two charts share: how long it runs, and how far in from a chart's left edge it starts. */
+private data class TimeAxis(val totalSeconds: Int, val startPx: Float)
+
+@Composable
+private fun axisLabelStyle() = MaterialTheme.typography.labelMedium.withTabularFigures().copy(color = Palette.TextSecondary)
 
 /** Watts over the ride, drawn over a Workout's step blocks, which show even when the bike never reported. */
 @Composable
-private fun WattsChart(traces: RideTraces, steps: List<WorkoutStep>, nudgedSteadyWatts: Int?, totalSeconds: Int) {
-    val peak = traces.watts.filterNotNull().maxOrNull()
-    val showsSteps = steps.isNotEmpty() && nudgedSteadyWatts != null
-    if (peak == null && !showsSteps) return
-    val scale = wattsScale(peak, if (showsSteps) steps.maxOf { it.watts.high } else null)
+private fun WattsChart(
+    traces: RideTraces,
+    steps: List<WorkoutStep>,
+    blocksSteadyWatts: Int?,
+    peakWatts: Int?,
+    scale: ChartScale,
+    axis: TimeAxis,
+) {
     val lineColor = Palette.TextPrimary
     ChartCard(
-        title = peak?.let { stringResource(R.string.chart_watts, it) } ?: stringResource(R.string.chart_watts_no_peak),
-        description = stringResource(if (showsSteps) R.string.watts_chart_with_steps else R.string.watts_chart),
+        title = peakWatts?.let { stringResource(R.string.chart_watts, it) } ?: stringResource(R.string.chart_watts_no_peak),
+        description = stringResource(if (blocksSteadyWatts != null) R.string.watts_chart_with_steps else R.string.watts_chart),
         scale = scale,
-        totalSeconds = totalSeconds,
+        axis = axis,
         gaps = traces.signalLostGaps.filter { it.device == SignalDevice.Bike },
         gapNote = R.plurals.signal_lost_bike,
     ) { heightOf ->
-        if (showsSteps) drawStepBlocks(steps, nudgedSteadyWatts, totalSeconds, scale.high.toDouble(), STEP_BLOCK_ALPHA)
-        drawTrace(traces.watts, totalSeconds, lineColor, heightOf)
+        if (blocksSteadyWatts != null) {
+            drawStepBlocks(steps, blocksSteadyWatts, axis.totalSeconds, scale.high.toDouble(), STEP_BLOCK_ALPHA)
+        }
+        drawTrace(traces.watts, axis.totalSeconds, lineColor, heightOf)
     }
 }
 
-/** HR over the ride, over an Endurance ride's HR band; none when the HR Strap never reported. */
+/** HR over the ride, over an Endurance ride's HR band. */
 @Composable
-private fun HeartRateChart(traces: RideTraces, totalSeconds: Int) {
-    val heartRates = traces.heartRates.filterNotNull()
-    if (heartRates.isEmpty()) return
-    val max = heartRates.max()
+private fun HeartRateChart(traces: RideTraces, maxHeartRate: Int, scale: ChartScale, axis: TimeAxis) {
     val band = traces.hrBand
     val lineColor = Palette.HeartRate
     ChartCard(
-        title = stringResource(R.string.chart_heart_rate, max),
+        title = stringResource(R.string.chart_heart_rate, maxHeartRate),
         description = stringResource(R.string.heart_rate_chart),
-        scale = heartRateScale(heartRates.min(), max, band),
-        totalSeconds = totalSeconds,
+        scale = scale,
+        axis = axis,
         gaps = traces.signalLostGaps.filter { it.device == SignalDevice.HrStrap },
         gapNote = R.plurals.signal_lost_strap,
     ) { heightOf ->
@@ -91,7 +121,7 @@ private fun HeartRateChart(traces: RideTraces, totalSeconds: Int) {
             val top = heightOf(band.highBpm)
             drawRect(lineColor, Offset(0f, top), Size(size.width, heightOf(band.lowBpm) - top), alpha = HR_BAND_ALPHA)
         }
-        drawTrace(traces.heartRates, totalSeconds, lineColor, heightOf)
+        drawTrace(traces.heartRates, axis.totalSeconds, lineColor, heightOf)
     }
 }
 
@@ -106,16 +136,15 @@ private fun ChartCard(
     title: String,
     description: String,
     scale: ChartScale,
-    totalSeconds: Int,
+    axis: TimeAxis,
     gaps: List<SignalLostGap>,
     @PluralsRes gapNote: Int,
     plot: DrawScope.(heightOf: (Int) -> Float) -> Unit,
 ) {
     val measurer = rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelMedium.withTabularFigures().copy(color = Palette.TextSecondary)
+    val labelStyle = axisLabelStyle()
     val labels = scale.lines.map { it to measurer.measure(it.toString(), labelStyle) }
     val density = LocalDensity.current
-    val gutter = with(density) { labels.maxOf { (_, label) -> label.size.width } + LABEL_GAP.toPx() }
     // Half a label above and below the plot, so a line at either edge keeps its whole label.
     val margin = labels.maxOf { (_, label) -> label.size.height } / 2f
     val lineColor = Palette.TextPrimary.copy(alpha = GRID_LINE_ALPHA)
@@ -127,15 +156,15 @@ private fun ChartCard(
                 val heightOf = { value: Int -> plotHeight * (1 - (value - scale.low) / (scale.high - scale.low).toFloat()) }
                 // A label's middle sits on its line: the plot starts half a label down.
                 for ((value, label) in labels) drawText(label, topLeft = Offset(0f, heightOf(value)))
-                inset(left = gutter, top = margin, right = 0f, bottom = margin) {
+                inset(left = axis.startPx, top = margin, right = 0f, bottom = margin) {
                     for ((value, _) in labels) {
                         drawLine(lineColor, Offset(0f, heightOf(value)), Offset(size.width, heightOf(value)), 1.dp.toPx())
                     }
                     for (gap in gaps) {
                         drawRect(
                             gapColor,
-                            topLeft = Offset(size.width * gap.startSecond / totalSeconds, 0f),
-                            size = Size((size.width * gap.seconds / totalSeconds).coerceAtLeast(2f), size.height),
+                            topLeft = Offset(size.width * gap.startSecond / axis.totalSeconds, 0f),
+                            size = Size((size.width * gap.seconds / axis.totalSeconds).coerceAtLeast(2f), size.height),
                             alpha = GAP_SHADE_ALPHA,
                         )
                     }
@@ -143,11 +172,11 @@ private fun ChartCard(
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(start = with(density) { gutter.toDp() }),
+                Modifier.fillMaxWidth().padding(start = with(density) { axis.startPx.toDp() }),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text("0:00", style = labelStyle)
-                Text(formatDuration(totalSeconds), style = labelStyle)
+                Text(formatDuration(axis.totalSeconds), style = labelStyle)
             }
         }
         if (gaps.isNotEmpty()) {
