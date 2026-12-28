@@ -71,14 +71,20 @@ fun BikeStatusCard(bike: BikeStatus?, onAllowBluetooth: () -> Unit, modifier: Mo
     }
     // A problem the rider must fix stays a solid red card, so it can't be mistaken for an ordinary one.
     if (problem) {
-        Card(
-            modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-            content = content,
-        )
+        AlertCard(modifier, content)
     } else {
         GlassCard(modifier.fillMaxWidth(), content = content)
     }
+}
+
+/** A solid red card, for what the rider must not mistake for an ordinary card. */
+@Composable
+private fun AlertCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        content = content,
+    )
 }
 
 /**
@@ -94,12 +100,8 @@ fun SandboxSourceCard(
     onUseRealBike: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val warning = when (source) {
-        TelemetrySourceChoice.Real -> return
-        TelemetrySourceChoice.Simulated -> R.string.sandbox_warning_simulated
-        is TelemetrySourceChoice.Replay -> R.string.sandbox_warning_replay
-    }
-    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+    val warning = source.sandboxFlag?.warning ?: return
+    AlertCard(modifier) {
         Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(warning), style = MaterialTheme.typography.titleMedium)
             GradientButton(onClick = onUseRealBike, enabled = !switching) { Text(stringResource(R.string.use_the_real_bike)) }

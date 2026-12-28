@@ -405,6 +405,18 @@ class WizardScreenTest {
     }
 
     @Test
+    fun `once Start ride is tapped, Use the real bike can't be`() {
+        source = TelemetrySourceChoice.Simulated
+        showWizard(queue = emptyList())
+        tap("Free Ride")
+        tap("Next")
+
+        tap("Start ride")
+
+        compose.onNodeWithText("Use the real bike").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
     fun `the HR Strap shows its battery once connected, and Start never waits for it`() {
         bike = BikeStatus.Connected(ICSE)
         strap = StrapStatus.Searching

@@ -1,5 +1,6 @@
 package com.spincyclecast.hub
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +32,7 @@ internal enum class ChipState(val color: Color, val tint: Color) {
     /** Being looked for or connected to. */
     Connecting(Palette.Connecting, Palette.ConnectingTint),
 
-    /** What the rider should notice: Signal Lost, a problem to fix, or a paused ride. */
+    /** What the rider should notice: Signal Lost, a problem to fix, a paused ride, or numbers that aren't theirs. */
     Alert(Palette.Lost, Palette.LostTint),
 }
 
@@ -69,17 +70,24 @@ internal fun TvChip(status: TvStatus, playlist: PlaylistStatus? = null, permissi
     )
 }
 
+/** What flags a Sandbox source: the wizard's [warning] and the Ride Screen's [chip]. */
+internal data class SandboxFlag(@StringRes val warning: Int, @StringRes val chip: Int)
+
+/** How this source is flagged; null on the real source, which is not. */
+internal val TelemetrySourceChoice.sandboxFlag: SandboxFlag?
+    get() = when (this) {
+        TelemetrySourceChoice.Real -> null
+        TelemetrySourceChoice.Simulated -> SandboxFlag(R.string.sandbox_warning_simulated, R.string.chip_simulated)
+        is TelemetrySourceChoice.Replay -> SandboxFlag(R.string.sandbox_warning_replay, R.string.chip_replay)
+    }
+
 /**
  * That the numbers aren't the rider's: the Sandbox source a ride is on, for the
  * whole ride. Shows nothing on the real source.
  */
 @Composable
 internal fun SandboxSourceChip(source: TelemetrySourceChoice) {
-    val label = when (source) {
-        TelemetrySourceChoice.Real -> return
-        TelemetrySourceChoice.Simulated -> R.string.chip_simulated
-        is TelemetrySourceChoice.Replay -> R.string.chip_replay
-    }
+    val label = source.sandboxFlag?.chip ?: return
     StatusChip(stringResource(label), ChipState.Alert, FontWeight.Bold)
 }
 

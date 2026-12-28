@@ -29,7 +29,10 @@ import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.youtube.FakeYouTubeGateway
 import com.spincyclecast.shared.TvMessage
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -186,6 +189,26 @@ class RideHubEnvironmentTest {
 
         assertEquals(TelemetrySourceChoice.Replay(sourceRideId), environment.debug.value.choice)
         assertEquals(TelemetrySourceChoice.Replay(sourceRideId), settings.telemetrySource.first())
+    }
+
+    // The Ride Screen marks a ride from the chosen source, so a resumed ride is marked too.
+    @Test
+    fun `a simulated ride cut short by the app dying is resumed with the simulated source still chosen`() = runTest(dispatcher) {
+        settings.setTelemetrySource(TelemetrySourceChoice.Simulated)
+        val dying = CoroutineScope(coroutineContext + Job())
+        currentHub(ready()).startRide(RidePlan.FreeRide, dying)
+        advanceTimeBy(3.seconds)
+        runCurrent()
+        dying.cancel()
+
+        val environment = ready()
+        val offer = assertIs<RideHubState.ResumeOffer>(currentHub(environment).state.value)
+        currentHub(environment).resumeRide(offer.ride.rideId, this)
+        runCurrent()
+
+        assertIs<RideHubState.Riding>(currentHub(environment).state.value)
+        assertEquals(TelemetrySourceChoice.Simulated, environment.debug.value.choice)
+        endRide(environment)
     }
 
     @Test

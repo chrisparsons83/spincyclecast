@@ -161,6 +161,10 @@ fun WizardScreen(
         nudgeWatts = 0
         onUseRealBike()
     }
+    // Its button is also off while a ride is starting, which a change of source would strand.
+    val sandboxWarning: @Composable (rideStarting: Boolean) -> Unit = { rideStarting ->
+        SandboxSourceCard(source, switching = switchingSource || rideStarting, onUseRealBike = useRealBike)
+    }
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         when {
             step == WizardStep.Videos -> VideosStep(
@@ -173,9 +177,8 @@ fun WizardScreen(
                 tvStatus = tvStatus,
                 tvPermissionMissing = tvPermissionMissing,
                 checkTv = checkTv,
-                source = source,
+                sandboxWarning = sandboxWarning,
                 switchingSource = switchingSource,
-                onUseRealBike = useRealBike,
                 bike = bike,
                 strap = strap,
                 onAllowBluetooth = onAllowBluetooth,
@@ -201,9 +204,7 @@ fun WizardScreen(
                 onOpenSettings = onOpenSettings,
                 onOpenDebugSettings = onOpenDebugSettings,
                 onOpenHistory = onOpenHistory,
-                source = source,
-                switchingSource = switchingSource,
-                onUseRealBike = useRealBike,
+                sandboxWarning = { sandboxWarning(false) },
                 bike = bike,
                 onAllowBluetooth = onAllowBluetooth,
                 bikeSetupDone = bikeSetupDone,
@@ -261,9 +262,7 @@ private fun FamilyStep(
     onOpenSettings: () -> Unit,
     onOpenDebugSettings: () -> Unit,
     onOpenHistory: () -> Unit,
-    source: TelemetrySourceChoice,
-    switchingSource: Boolean,
-    onUseRealBike: () -> Unit,
+    sandboxWarning: @Composable () -> Unit,
     bike: BikeStatus?,
     onAllowBluetooth: () -> Unit,
     bikeSetupDone: Boolean,
@@ -276,7 +275,7 @@ private fun FamilyStep(
         }
         if (bike != null && !bikeSetupDone) BikeSetupCard(onDone = onBikeSetupDone)
         BikeStatusCard(bike, onAllowBluetooth)
-        SandboxSourceCard(source, switchingSource, onUseRealBike)
+        sandboxWarning()
         StartPromptCard(weeklyPlan, onClick = onOpenHistory)
         ChoiceCard(
             title = stringResource(R.string.free_ride),
@@ -581,9 +580,8 @@ private fun VideosStep(
     tvStatus: TvStatus,
     tvPermissionMissing: Boolean,
     checkTv: suspend () -> Unit,
-    source: TelemetrySourceChoice,
+    sandboxWarning: @Composable (rideStarting: Boolean) -> Unit,
     switchingSource: Boolean,
-    onUseRealBike: () -> Unit,
     bike: BikeStatus?,
     strap: StrapStatus?,
     onAllowBluetooth: () -> Unit,
@@ -646,7 +644,7 @@ private fun VideosStep(
             StatusChip(stringResource(R.string.overlay_starts_on, overlaySideName(overlaySide)))
         }
         BikeStatusCard(bike, onAllowBluetooth)
-        SandboxSourceCard(source, switchingSource, onUseRealBike)
+        sandboxWarning(starting)
         if (!bike.allowsStart()) {
             Text(
                 stringResource(R.string.bike_needed_to_start),
