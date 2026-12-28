@@ -137,6 +137,29 @@ class RideDetailScreenTest {
         compose.onNodeWithText("vs your last", substring = true).assertDoesNotExist()
     }
 
+    private fun showFreeRide(samples: List<Sample>) {
+        val ride = completedRide(monday, null, id = 8)
+        show(rideDetail(ride, summary.copy(stepSecondsInBand = emptyList()), samples, emptyList(), emptyList(), listOf(ride)))
+    }
+
+    @Test
+    fun `a ride with no HR readings has no HR chart`() {
+        showFreeRide(samples.map { it.copy(heartRateBpm = null) })
+
+        compose.onNodeWithContentDescription("Watts over the ride").assertExists()
+        compose.onNodeWithContentDescription("Heart rate over the ride").assertDoesNotExist()
+        compose.onNodeWithText("HR Strap Signal Lost", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a Free Ride with no watts has no watts chart`() {
+        showFreeRide(samples.map { it.copy(watts = null) })
+
+        compose.onNodeWithContentDescription("Heart rate over the ride").assertExists()
+        compose.onNodeWithContentDescription("Watts over the ride").assertDoesNotExist()
+        compose.onNodeWithText("Bike Signal Lost", substring = true).assertDoesNotExist()
+    }
+
     @Test
     fun `another family's comparison is average watts and max HR`() {
         val previous = completedRide(monday.minusDays(3), WorkoutFamily.Hills, id = 3)

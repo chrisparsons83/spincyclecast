@@ -75,7 +75,7 @@ sealed interface RideHubState {
         val workoutFamily: WorkoutFamily? = null,
         /** Null for a Free Ride and for Endurance. */
         val workoutShape: WorkoutShape? = null,
-        /** The Workout's frozen steps, for the step profile; none for a Free Ride. */
+        /** The Workout's frozen steps, for the profile behind the watts line and the time in band list; none for a Free Ride. */
         val steps: List<WorkoutStep> = emptyList(),
         /** The Steady Watts the steps were scaled from, nudge included; null for a Free Ride. */
         val nudgedSteadyWatts: Int? = null,
