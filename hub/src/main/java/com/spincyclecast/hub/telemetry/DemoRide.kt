@@ -2,7 +2,7 @@ package com.spincyclecast.hub.telemetry
 
 import kotlin.time.Duration.Companion.minutes
 
-/** The simulated ride the Ride Hub plays until real Telemetry Sources can be chosen. */
+/** The ride the simulated Telemetry Source plays. */
 val DemoRide: SimulatedRide = simulatedRide {
     segment(3.minutes, watts = 85, cadenceRpm = 78.0, resistance = 18, heartRateBpm = 102)
     segment(3.minutes, watts = 100, cadenceRpm = 82.0, resistance = 22, heartRateBpm = 110)

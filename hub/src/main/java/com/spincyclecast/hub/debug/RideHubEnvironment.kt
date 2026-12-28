@@ -53,7 +53,12 @@ data class ReplayRide(
     val secondsRidden: Int,
 )
 
-/** What debug settings shows: the chosen source, the real rides to replay, and whether it is busy. */
+/**
+ * What debug settings shows: the chosen source, the real rides to replay, and
+ * whether it is busy. Until the first [RideHub] is published the saved choice
+ * is still loading, and [choice] stands for no source: it is not Real, so the
+ * bike isn't looked for before the rider's choice is known.
+ */
 data class DebugState(
     val choice: TelemetrySourceChoice = TelemetrySourceChoice.Simulated,
     val replayRides: List<ReplayRide> = emptyList(),
@@ -208,9 +213,14 @@ class RideHubEnvironment(
     private suspend fun open(requested: TelemetrySourceChoice, persist: Boolean) {
         val choice = replayableOrSimulated(requested)
         val database = if (choice.usesSandbox) sandbox() else databases.real()
+        val replayRides = replayRides()
         activeDatabase.value = database
         val steadyWatts = SteadyWattsLog(database.steadyWatts(), wallClock)
         _steadyWatts.value = steadyWatts
+        // The choice goes out before its Ride Hub, so no screen ever shows a
+        // Ride Hub beside the choice it replaced: a Sandbox warning on a real
+        // ride, or none on a simulated one.
+        _debug.value = _debug.value.copy(choice = choice, replayRides = replayRides)
         _rideHub.value = RideHub(
             newTelemetrySource(choice), clock, wallClock, database.rides(), scope, alerter,
             steadyWatts = steadyWatts::current,
@@ -220,7 +230,6 @@ class RideHubEnvironment(
             ridePlaylists = ridePlaylists,
             watchProgress = database.watchProgress(),
         )
-        _debug.value = DebugState(choice = choice, replayRides = replayRides())
         if (persist) settings.setTelemetrySource(choice)
     }
 

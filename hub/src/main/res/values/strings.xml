@@ -204,6 +204,11 @@
     <string name="telemetry_source_simulated">Simulated ride</string>
     <string name="telemetry_source_replay">Replay a recorded ride</string>
     <string name="telemetry_source_note">Simulated and replayed rides record into the Sandbox, never real history.</string>
+    <string name="sandbox_warning_simulated">Simulated ride: your bike isn\'t being read, and this ride won\'t be in your history.</string>
+    <string name="sandbox_warning_replay">Replaying a recorded ride: your bike isn\'t being read, and this ride won\'t be in your history.</string>
+    <string name="use_the_real_bike">Use the real bike</string>
+    <string name="chip_simulated">Simulated</string>
+    <string name="chip_replay">Replay</string>
     <string name="using_real_database">Using real history</string>
     <string name="using_sandbox">Using the Sandbox</string>
     <string name="replay_ride">Replay this ride</string>

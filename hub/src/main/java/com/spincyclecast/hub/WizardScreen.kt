@@ -46,6 +46,7 @@ import com.spincyclecast.design.GlassButton
 import com.spincyclecast.design.GlassCard
 import com.spincyclecast.design.Palette
 import com.spincyclecast.design.withTabularFigures
+import com.spincyclecast.hub.debug.TelemetrySourceChoice
 import com.spincyclecast.hub.queue.CoverageMeter
 import com.spincyclecast.hub.queue.FallbackNotice
 import com.spincyclecast.hub.queue.QueuedVideo
@@ -101,6 +102,12 @@ fun WizardScreen(
     queueBuilder: @Composable (rideLengthSeconds: Int?, onDone: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     pickedFamily: WorkoutFamily? = null,
+    /** The chosen Telemetry Source; a Sandbox one is warned about on steps 1 and 4. */
+    source: TelemetrySourceChoice = TelemetrySourceChoice.Real,
+    /** Whether the Telemetry Source is being changed, when no ride can start. */
+    switchingSource: Boolean = false,
+    /** Chooses the real Telemetry Source, from the Sandbox warning. */
+    onUseRealBike: () -> Unit = {},
     /** The bike's connection on the real source; null on a Sandbox source, which needs no bike. */
     bike: BikeStatus? = null,
     /** The HR Strap's connection on the real source, which never gates the start; null on a Sandbox source. */
@@ -121,8 +128,10 @@ fun WizardScreen(
     checkTv: suspend () -> Unit = {},
 ) {
     ScreenOrientation(Orientation.Portrait)
-    // Null is Free Ride; the family picked in History, else the Weekly Plan's, starts selected.
-    var family by rememberSaveable { mutableStateOf<WorkoutFamily?>(pickedFamily ?: weeklyPlan.suggestedFamily) }
+    // Null is Free Ride. The family picked in History or tapped on step 1 is selected; until then, the Weekly Plan's.
+    var familyPicked by rememberSaveable { mutableStateOf(pickedFamily != null) }
+    var pick by rememberSaveable { mutableStateOf(pickedFamily) }
+    val family = if (familyPicked) pick else weeklyPlan.suggestedFamily
     var step by rememberSaveable { mutableStateOf(if (pickedFamily == null) WizardStep.Family else pickedFamily.stepAfterFamily()) }
     // Null until the rider swaps: the next shape in the family's rotation.
     var chosenShape by rememberSaveable { mutableStateOf<WorkoutShape?>(null) }
@@ -142,6 +151,20 @@ fun WizardScreen(
         queueBuilder(rideLengthSeconds) { buildingQueue = false }
         return
     }
+    // As coming back from debug settings does: the wizard starts over at step 1,
+    // where the bike setup is asked for, keeping nothing picked on the Sandbox.
+    val useRealBike = {
+        step = WizardStep.Family
+        familyPicked = false
+        chosenShape = null
+        lengthMinutes = null
+        nudgeWatts = 0
+        onUseRealBike()
+    }
+    // Its button is also off while a ride is starting, which a change of source would strand.
+    val sandboxWarning: @Composable (rideStarting: Boolean) -> Unit = { rideStarting ->
+        SandboxSourceCard(source, switching = switchingSource || rideStarting, onUseRealBike = useRealBike)
+    }
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
         when {
             step == WizardStep.Videos -> VideosStep(
@@ -154,6 +177,8 @@ fun WizardScreen(
                 tvStatus = tvStatus,
                 tvPermissionMissing = tvPermissionMissing,
                 checkTv = checkTv,
+                sandboxWarning = sandboxWarning,
+                switchingSource = switchingSource,
                 bike = bike,
                 strap = strap,
                 onAllowBluetooth = onAllowBluetooth,
@@ -172,12 +197,14 @@ fun WizardScreen(
                         chosenShape = null
                         lengthMinutes = null
                     }
-                    family = it
+                    pick = it
+                    familyPicked = true
                 },
                 onNext = { step = chosen.stepAfterFamily() },
                 onOpenSettings = onOpenSettings,
                 onOpenDebugSettings = onOpenDebugSettings,
                 onOpenHistory = onOpenHistory,
+                sandboxWarning = { sandboxWarning(false) },
                 bike = bike,
                 onAllowBluetooth = onAllowBluetooth,
                 bikeSetupDone = bikeSetupDone,
@@ -235,6 +262,7 @@ private fun FamilyStep(
     onOpenSettings: () -> Unit,
     onOpenDebugSettings: () -> Unit,
     onOpenHistory: () -> Unit,
+    sandboxWarning: @Composable () -> Unit,
     bike: BikeStatus?,
     onAllowBluetooth: () -> Unit,
     bikeSetupDone: Boolean,
@@ -247,6 +275,7 @@ private fun FamilyStep(
         }
         if (bike != null && !bikeSetupDone) BikeSetupCard(onDone = onBikeSetupDone)
         BikeStatusCard(bike, onAllowBluetooth)
+        sandboxWarning()
         StartPromptCard(weeklyPlan, onClick = onOpenHistory)
         ChoiceCard(
             title = stringResource(R.string.free_ride),
@@ -551,6 +580,8 @@ private fun VideosStep(
     tvStatus: TvStatus,
     tvPermissionMissing: Boolean,
     checkTv: suspend () -> Unit,
+    sandboxWarning: @Composable (rideStarting: Boolean) -> Unit,
+    switchingSource: Boolean,
     bike: BikeStatus?,
     strap: StrapStatus?,
     onAllowBluetooth: () -> Unit,
@@ -613,6 +644,7 @@ private fun VideosStep(
             StatusChip(stringResource(R.string.overlay_starts_on, overlaySideName(overlaySide)))
         }
         BikeStatusCard(bike, onAllowBluetooth)
+        sandboxWarning(starting)
         if (!bike.allowsStart()) {
             Text(
                 stringResource(R.string.bike_needed_to_start),
@@ -620,14 +652,15 @@ private fun VideosStep(
                 color = Palette.LostText,
             )
         }
-        // On the real source the bike is required to start a ride.
+        // On the real source the bike is required to start a ride. A ride started
+        // while the source changes would be stranded on the Ride Hub being replaced.
         PrimaryButton(
             stringResource(R.string.start_ride),
             onClick = {
                 starting = true
                 onStart()
             },
-            enabled = bike.allowsStart(),
+            enabled = bike.allowsStart() && !switchingSource,
         )
     }
 }

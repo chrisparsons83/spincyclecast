@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.spincyclecast.hub.debug.TelemetrySourceChoice
 import com.spincyclecast.hub.ride.RidePlan
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.AndroidBikeRadio
@@ -243,6 +244,9 @@ class MainActivity : ComponentActivity() {
                                             showHistory = true
                                         },
                                         pickedFamily = pickedFamily,
+                                        source = debug.debug.choice,
+                                        switchingSource = debug.debug.busy,
+                                        onUseRealBike = { debugViewModel.choose(TelemetrySourceChoice.Real) },
                                         bike = bike,
                                         strap = strap,
                                         onAllowBluetooth = allowBluetooth,
@@ -288,6 +292,7 @@ class MainActivity : ComponentActivity() {
                             onPause = viewModel::pause,
                             onResume = viewModel::resume,
                             onEndRide = viewModel::endRide,
+                            source = debug.debug.choice,
                         )
                         is RideHubState.Ended -> SummaryScreen(
                             current,

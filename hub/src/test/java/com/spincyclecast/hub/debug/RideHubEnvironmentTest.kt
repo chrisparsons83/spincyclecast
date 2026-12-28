@@ -29,13 +29,18 @@ import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.youtube.FakeYouTubeGateway
 import com.spincyclecast.shared.TvMessage
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -54,6 +59,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNotSame
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -152,6 +158,79 @@ class RideHubEnvironmentTest {
         }
 
     @Test
+    fun `the first Ride Hub appears with the saved choice already showing`() = runTest(dispatcher) {
+        val environment = open()
+        var choiceShown: TelemetrySourceChoice? = null
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            environment.rideHub.filterNotNull().first()
+            choiceShown = environment.debug.value.choice
+        }
+        advanceUntilIdle()
+
+        assertEquals(TelemetrySourceChoice.Real, choiceShown)
+    }
+
+    @Test
+    fun `a saved simulated choice is still chosen after a restart`() = runTest(dispatcher) {
+        settings.setTelemetrySource(TelemetrySourceChoice.Simulated)
+
+        val environment = ready()
+
+        assertEquals(TelemetrySourceChoice.Simulated, environment.debug.value.choice)
+        assertEquals(TelemetrySourceChoice.Simulated, settings.telemetrySource.first())
+    }
+
+    @Test
+    fun `a saved replay choice is still chosen after a restart`() = runTest(dispatcher) {
+        val sourceRideId = seedRealRide()
+        settings.setTelemetrySource(TelemetrySourceChoice.Replay(sourceRideId))
+
+        val environment = ready()
+
+        assertEquals(TelemetrySourceChoice.Replay(sourceRideId), environment.debug.value.choice)
+        assertEquals(TelemetrySourceChoice.Replay(sourceRideId), settings.telemetrySource.first())
+    }
+
+    // The Ride Screen marks a ride from the chosen source, so a resumed ride is marked too.
+    @Test
+    fun `a simulated ride cut short by the app dying is resumed with the simulated source still chosen`() = runTest(dispatcher) {
+        settings.setTelemetrySource(TelemetrySourceChoice.Simulated)
+        val dying = CoroutineScope(coroutineContext + Job())
+        currentHub(ready()).startRide(RidePlan.FreeRide, dying)
+        advanceTimeBy(3.seconds)
+        runCurrent()
+        dying.cancel()
+
+        val environment = ready()
+        val offer = assertIs<RideHubState.ResumeOffer>(currentHub(environment).state.value)
+        currentHub(environment).resumeRide(offer.ride.rideId, this)
+        runCurrent()
+
+        assertIs<RideHubState.Riding>(currentHub(environment).state.value)
+        assertEquals(TelemetrySourceChoice.Simulated, environment.debug.value.choice)
+        endRide(environment)
+    }
+
+    @Test
+    fun `a replay of a ride with no Samples opens on the simulated source, in the Sandbox`() = runTest(dispatcher) {
+        val emptyRideId = databases.real().rides().insert(
+            Ride(
+                startedAt = Instant.parse("2026-12-03T18:40:00Z"),
+                timeZone = "America/Los_Angeles",
+                mode = RideMode.FreeRide,
+                actualLengthSeconds = 0,
+                status = RideStatus.Complete,
+            ),
+        )
+        settings.setTelemetrySource(TelemetrySourceChoice.Replay(emptyRideId))
+
+        val environment = ready()
+
+        assertEquals(TelemetrySourceChoice.Simulated, environment.debug.value.choice)
+        assertTrue(databases.sandboxExists())
+    }
+
+    @Test
     fun `choosing real switches back to the real database`() = runTest(dispatcher) {
         seedRealRide()
         val environment = ready()
@@ -167,6 +246,7 @@ class RideHubEnvironmentTest {
 
         assertEquals(2, databases.real().rides().allRides().size, "the ride is recorded in real history")
         assertEquals(1, databases.sandbox().rides().allRides().size, "the Sandbox still holds only its seed")
+        assertEquals(TelemetrySourceChoice.Real, settings.telemetrySource.first(), "the choice is saved")
     }
 
     @Test
@@ -521,6 +601,14 @@ class RideHubEnvironmentTest {
 
     /** Opens the environment and waits for its first Ride Hub. */
     private fun TestScope.ready(ridePlaylists: RidePlaylists? = null): RideHubEnvironment {
+        val environment = open(ridePlaylists)
+        advanceUntilIdle()
+        assertNotNull(environment.rideHub.value, "the environment opened its first Ride Hub")
+        return environment
+    }
+
+    /** The environment as the app launches it, its saved choice still loading. */
+    private fun TestScope.open(ridePlaylists: RidePlaylists? = null): RideHubEnvironment {
         val environment = RideHubEnvironment(
             databases = databases,
             settings = settings,
@@ -534,8 +622,6 @@ class RideHubEnvironmentTest {
             ridePlaylists = ridePlaylists,
         )
         this@RideHubEnvironmentTest.environment = environment
-        advanceUntilIdle()
-        assertNotNull(environment.rideHub.value, "the environment opened its first Ride Hub")
         return environment
     }
 

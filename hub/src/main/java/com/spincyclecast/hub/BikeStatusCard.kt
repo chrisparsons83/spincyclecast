@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.spincyclecast.design.GlassCard
 import com.spincyclecast.design.GradientButton
 import com.spincyclecast.design.Palette
+import com.spincyclecast.hub.debug.TelemetrySourceChoice
 import com.spincyclecast.hub.telemetry.BikeStatus
 import com.spincyclecast.hub.telemetry.StrapStatus
 
@@ -70,13 +71,41 @@ fun BikeStatusCard(bike: BikeStatus?, onAllowBluetooth: () -> Unit, modifier: Mo
     }
     // A problem the rider must fix stays a solid red card, so it can't be mistaken for an ordinary one.
     if (problem) {
-        Card(
-            modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-            content = content,
-        )
+        AlertCard(modifier, content)
     } else {
         GlassCard(modifier.fillMaxWidth(), content = content)
+    }
+}
+
+/** A solid red card, for what the rider must not mistake for an ordinary card. */
+@Composable
+private fun AlertCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        content = content,
+    )
+}
+
+/**
+ * On a Sandbox source, stands where the bike's status would and says the
+ * numbers aren't the rider's: a solid card, so it can't be missed. Its button
+ * chooses the real source, and can't be tapped while [switching]. Shows nothing
+ * on the real source, and never stops a ride from starting.
+ */
+@Composable
+fun SandboxSourceCard(
+    source: TelemetrySourceChoice,
+    switching: Boolean,
+    onUseRealBike: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val warning = source.sandboxFlag?.warning ?: return
+    AlertCard(modifier) {
+        Column(Modifier.padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(warning), style = MaterialTheme.typography.titleMedium)
+            GradientButton(onClick = onUseRealBike, enabled = !switching) { Text(stringResource(R.string.use_the_real_bike)) }
+        }
     }
 }
 
