@@ -36,7 +36,10 @@ by_name() { # the device folder a -s argument names
 }
 
 case $1 in
-  start-server) exit 0 ;;
+  start-server)
+    # The real server stays running with whatever start-server was writing to.
+    if [ -e "$FAKE/server_stays" ]; then sleep 45 & echo $! > "$FAKE/server_pid"; fi
+    exit 0 ;;
   devices)
     { echo "List of devices attached"
       for d in "$FAKE"/devices/*; do
@@ -79,6 +82,11 @@ case $1 in
       *) echo "adb.exe was given a path without wslpath: $2" >> "$FAKE/violations" ;;
     esac
     apk=${2#WIN:}
+    if [ -e "$d/drops_on_install" ]; then
+      rm -f "$d/connected" "$d/listed"
+      echo "adb: device offline" >&2
+      exit 1
+    fi
     read -r package code name build < "$apk"
     echo "$id $package" >> "$FAKE/installs"
     if [ -e "$d/signature_mismatch" ]; then
@@ -116,7 +124,8 @@ case $1 in
             echo "  * ServiceRecord{9f u0 $package/.$(cat "$d/running_$package")}"
           else
             echo "  (nothing)"
-          fi; } | crlf
+          fi
+          [ ! -e "$d/long_dumpsys" ] || seq 20000; } | crlf
         # Lets a test start a ride between two checks.
         if [ "$package" = com.spincyclecast.hub ] && [ -e "$d/ride_starts_after_check" ]; then
           echo RideService > "$d/running_$package"
@@ -328,6 +337,15 @@ test_leaves_a_newer_build_alone() {
   ends_with "Phone: on 0.1.160, newer than 0.1.151; left alone" "Bike TV: 0.1.149 → 0.1.151"
 }
 
+test_sees_a_running_service_in_a_long_dumpsys() {
+  installed tv 151 0.1.151 fresh
+  touch "$FAKE/devices/tv/long_dumpsys"
+  update
+  exits 0
+  opened ""
+  ends_with "Phone: 0.1.149 → 0.1.151" "Bike TV: already on 0.1.151"
+}
+
 test_reports_a_tv_companion_that_does_not_start_again() {
   touch "$FAKE/devices/tv/service_fails"
   update
@@ -351,6 +369,22 @@ test_waits_for_discovery_to_find_anything() {
   update
   exits 0
   installs "phone $hub" "tv $tv"
+}
+
+test_says_what_to_do_about_a_device_that_drops_before_its_install() {
+  touch "$FAKE/devices/tv/drops_on_install"
+  update
+  exits 1
+  installs "phone $hub"
+  says "can't reach the Bike TV: wake it, turn on Wireless debugging"
+  ends_with "Phone: 0.1.149 → 0.1.151" "Bike TV: not reachable"
+}
+
+test_does_not_wait_for_the_adb_server_it_starts() {
+  touch "$FAKE/server_stays"
+  update
+  exits 0
+  kill "$(recorded server_pid)" 2>/dev/null || fail "waited until the adb server ended"
 }
 
 test_uses_a_device_already_connected_by_usb() {
@@ -566,6 +600,7 @@ test_says_what_to_do_when_the_phone_cannot_answer_before_its_install() {
   exits 1
   installs "tv $tv"
   says "can't reach the Phone: wake it, turn on Wireless debugging"
+  says "can't rule out a ride"
   ends_with "Phone: not reachable" "Bike TV: 0.1.149 → 0.1.151"
 }
 

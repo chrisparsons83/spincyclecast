@@ -168,8 +168,10 @@ installed_version() { # device, versionCode|versionName
 }
 
 service_running() { # device, service class
-  adb_within 30 -s "${name[$1]}" shell dumpsys activity services "${package[$1]}" 2>/dev/null |
-    grep -q "ServiceRecord{.* ${package[$1]}/\(${package[$1]}\)\{0,1\}\.$2"
+  # Read whole first: piped, grep -q leaves at the match and pipefail fails the rest.
+  local services
+  services=$(adb_within 30 -s "${name[$1]}" shell dumpsys activity services "${package[$1]}" 2>/dev/null)
+  grep -q "ServiceRecord{.* ${package[$1]}/\(${package[$1]}\)\{0,1\}\.$2" <<<"$services"
 }
 
 # An update stops the TV Companion's service until it is opened.
@@ -202,10 +204,13 @@ update_device() {
     return 0
   fi
 
-  if ! refuse_during_ride && [ "$device" = phone ]; then
-    say_unreachable phone
-    summary[phone]="not reachable"
-    return 1
+  if ! refuse_during_ride; then
+    if [ "$device" = phone ]; then
+      say_unreachable phone
+      summary[phone]="not reachable"
+      return 1
+    fi
+    warn_ride_unknown
   fi
   echo "update-devices: installing $wanted on the ${label[$device]}"
   result=$(adb_within 300 -s "${name[$device]}" install -r "$(adb_path "$apk")" 2>&1)
@@ -228,6 +233,12 @@ install_failed() { # device, what adb printed
       echo "update-devices: the ${label[$1]}'s app is signed with another key than this APK. See the README's \"Switching to the shared key\"; uninstalling the Ride Hub deletes its ride history." >&2
       summary[$1]="not updated, signing key mismatch" ;;
     *)
+      # It may have gone since it was found.
+      if [ "$(serial_of "${name[$1]}")" != "${serial[$1]}" ]; then
+        say_unreachable "$1"
+        summary[$1]="not reachable"
+        return 1
+      fi
       echo "update-devices: installing on the ${label[$1]} failed:" >&2
       echo "${2:-adb printed nothing}" | sed 's/^/    /' >&2
       summary[$1]="install failed" ;;
@@ -261,6 +272,13 @@ refuse_during_ride() {
   done
   report
   exit 1
+}
+
+ride_unknown_said=0
+warn_ride_unknown() {
+  [ "$ride_unknown_said" -eq 0 ] || return 0
+  ride_unknown_said=1
+  echo "update-devices: can't ask the phone, so can't rule out a ride; updating the Bike TV all the same" >&2
 }
 
 report() {
@@ -367,15 +385,16 @@ else
 fi
 check_builds
 
-# Started apart, as the server it leaves running would hold a capture open.
-adb_within 30 start-server >/dev/null 2>&1
+# Started apart and not through adb_within: the server it leaves running would
+# hold that pipe open, past any timeout.
+timeout -k 5 30 "$adb" start-server </dev/null >/dev/null 2>&1
 
 status=0
 for device in phone tv; do
   find_device "$device" || summary[$device]="not reachable"
 done
 if ! refuse_during_ride; then
-  echo "update-devices: can't ask the phone, so can't rule out a ride; updating the Bike TV all the same" >&2
+  warn_ride_unknown
   unset 'name[phone]'
   summary[phone]="not reachable"
 fi
