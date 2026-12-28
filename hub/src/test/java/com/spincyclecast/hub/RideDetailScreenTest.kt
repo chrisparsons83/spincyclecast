@@ -92,8 +92,8 @@ class RideDetailScreenTest {
 
         shows("Endurance")
         shows("Mon 30 Nov")
-        // The ride's time, and where the chart ends.
-        compose.onAllNodesWithText("45:35").assertCountEquals(2)
+        // The ride's time, and where each chart ends.
+        compose.onAllNodesWithText("45:35").assertCountEquals(3)
         shows("342 kJ · 341 kcal")
         shows("125 · 151 W")
         shows("124 · 131 bpm")
@@ -105,10 +105,14 @@ class RideDetailScreenTest {
     }
 
     @Test
-    fun `a ride's step profile is drawn under the traces, and the gaps in signal are noted`() {
+    fun `a ride opens with the summary's watts and HR charts, and the gaps in signal are noted`() {
         show(enduranceDetail())
 
-        compose.onNodeWithContentDescription("Step profile with watts and heart rate").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Watts over the ride, with the step profile").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Heart rate over the ride").assertExists()
+        compose.onNodeWithContentDescription("Step profile with watts and heart rate").assertDoesNotExist()
+        shows("Watts · peak 130 W")
+        shows("HR · max 125 bpm")
         shows("Bike Signal Lost for 0:05 in 1 gap, left empty")
         shows("HR Strap Signal Lost for 0:03 in 1 gap, left empty")
     }
@@ -125,7 +129,8 @@ class RideDetailScreenTest {
         show(detail)
 
         shows("Free Ride")
-        compose.onNodeWithContentDescription("Watts and heart rate").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Watts over the ride").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Heart rate over the ride").assertExists()
         compose.onNodeWithText("Watts at Target HR").assertDoesNotExist()
         compose.onNodeWithText("Time in band").assertDoesNotExist()
         compose.onNodeWithText("Signal Lost", substring = true).assertDoesNotExist()

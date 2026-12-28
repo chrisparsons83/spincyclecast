@@ -114,6 +114,10 @@ _Avoid_: banner, suggestion card, prompt card
 The rider's own standing number for the power they can ride steadily, set by the rider, that every step's watt target is scaled from; it changes only when the rider accepts a change.
 _Avoid_: Fitness Baseline, FTP, threshold, target watts
 
+**Endurance HR band**:
+The range of heart rates the rider aims to stay in on an Endurance ride, set by the rider; each ride keeps the band it was ridden to.
+_Avoid_: HR zone, target zone, Zone 2
+
 **Watts at Target HR**:
 The average power a rider holds while their heart rate sits in their Endurance HR band, recorded per Endurance ride as its measure of progress and the evidence for changing Steady Watts.
 _Avoid_: efficiency, aerobic score, power-to-HR

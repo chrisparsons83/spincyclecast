@@ -228,6 +228,7 @@ class CrashRecoveryTest {
         val ended = assertIs<RideHubState.Ended>(viewModel.state.value)
         assertEquals(rideId, ended.rideId)
         assertEquals(180, ended.summary.secondsRidden)
+        assertEquals(List(180) { 150 }, ended.traces.watts)
         assertFalse(ended.offersDiscard, "the rider chose to save the ride")
 
         val saved = assertNotNull(database.rides().ride(rideId))
@@ -298,6 +299,10 @@ class CrashRecoveryTest {
         val ended = assertIs<RideHubState.Ended>(viewModel.state.value)
         assertEquals(rideId, ended.rideId)
         assertEquals(1800, ended.summary.secondsRidden)
+        assertEquals(List(1800) { 150 }, ended.traces.watts, "the summary has the ride's watts to chart")
+        assertEquals(List<Int?>(1800) { null }, ended.traces.heartRates)
+        assertEquals(emptyList(), ended.traces.signalLostGaps, "a strap that never reported was never worn")
+        assertEquals(HrBand.Default, ended.traces.hrBand)
         assertFalse(ended.offersDiscard, "the rider rode it all")
         val saved = assertNotNull(database.rides().ride(rideId))
         assertEquals(RideStatus.Complete, saved.status)

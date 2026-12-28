@@ -2,8 +2,10 @@ package com.spincyclecast.hub
 
 import com.spincyclecast.hub.history.History
 import com.spincyclecast.hub.history.RideDetail
+import com.spincyclecast.hub.history.RideTraces
 import com.spincyclecast.hub.history.history
 import com.spincyclecast.hub.history.rideDetail
+import com.spincyclecast.hub.history.rideTraces
 import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.RidePlaylist
 import com.spincyclecast.hub.queue.RidePlaylists
@@ -81,6 +83,8 @@ sealed interface RideHubState {
         val steadyWattsOffer: SteadyWattsOffer? = null,
         /** Why this ride can't change Steady Watts, for the summary to say quietly; null when it can. */
         val notEvidence: NotEvidence? = null,
+        /** The ride second by second, for its watts and HR charts. */
+        val traces: RideTraces = RideTraces(),
     ) : RideHubState
 }
 
@@ -381,6 +385,7 @@ class RideHub(
         nudgedSteadyWatts = ride.nudgedSteadyWatts(),
         steadyWattsOffer = offer,
         notEvidence = notEvidence,
+        traces = rideTraces(ride, rides.samples(ride.id)),
     )
 
     /** Asks the advisor about [ride], just finished, and saves any offer on the ride. */

@@ -10,6 +10,7 @@ import coil3.Image
 import coil3.asImage
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.spincyclecast.hub.history.history
+import com.spincyclecast.hub.history.rideTraces
 import com.spincyclecast.hub.queue.Feed
 import com.spincyclecast.hub.queue.FeedFilter
 import com.spincyclecast.hub.queue.LengthFilter
@@ -21,11 +22,13 @@ import com.spincyclecast.hub.ride.Change
 import com.spincyclecast.hub.ride.Direction
 import com.spincyclecast.hub.ride.KnobHint
 import com.spincyclecast.hub.ride.LiveNumbers
-import com.spincyclecast.hub.ride.RideSummary
 import com.spincyclecast.hub.ride.SignalState
 import com.spincyclecast.hub.ride.StepCue
 import com.spincyclecast.hub.ride.StepReadout
+import com.spincyclecast.hub.ride.rideSummary
 import com.spincyclecast.hub.settings.DefaultLengths
+import com.spincyclecast.hub.settings.HrBand
+import com.spincyclecast.hub.storage.Sample
 import com.spincyclecast.hub.storage.SteadyWattsChange
 import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.storage.WorkoutFamily
@@ -47,6 +50,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.exp
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.test.Test
 
 /**
@@ -163,14 +169,13 @@ class ScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = TALL_PORTRAIT)
     fun `summary after a ride`() = capture("summary") {
         val steps = generateWorkout(WorkoutFamily.Endurance, null, 45, steadyWatts, nudgeWatts = 0)
+        val samples = madeUpSamples(45 * 60)
+        val ride = completedRide(monday).copy(hrBandLowBpm = 120, hrBandHighBpm = 130)
         SummaryScreen(
-            RideSummary(
-                secondsRidden = 45 * 60, kilojoules = 358.0, kilocalories = 356.0, averageWatts = 132.6, peakWatts = 163,
-                averageHeartRateBpm = 124.2, maxHeartRateBpm = 136, averageCadenceRpm = 86.8,
-                stepSecondsInBand = steps.map { it.lengthSeconds * 9 / 10 }, wattsAtTargetHr = 138.4,
-            ),
+            rideSummary(samples, steps, HrBand(120, 130)),
             offersDiscard = false,
             workoutFamily = WorkoutFamily.Endurance,
             workoutShape = null,
@@ -178,6 +183,7 @@ class ScreenshotTest {
             nudgedSteadyWatts = steadyWatts,
             steadyWattsOffer = null,
             notEvidence = null,
+            traces = rideTraces(ride, samples),
             onAnswerSteadyWattsOffer = {},
             onDone = {},
             onDelete = {},
@@ -191,6 +197,24 @@ class ScreenshotTest {
             onStartRide = {},
             onOpenRide = {},
             onBack = {},
+        )
+    }
+
+    /**
+     * A believable Endurance ride: watts easy through the warm-up and
+     * cool-down and wandering around the block's target between, HR climbing to
+     * follow, and the HR Strap quiet for a while in the middle.
+     */
+    private fun madeUpSamples(seconds: Int) = (0 until seconds).map { second ->
+        val riding = second in 120 until seconds - 120
+        val wander = sin(second / 47.0) * 6 + sin(second / 5.0) * 4
+        val surge = if (second in 2000 until 2003) 14 else 0
+        val watts = (if (riding) 139 else 90) + wander.roundToInt() + surge
+        val climb = 1 - exp(-second / 240.0)
+        val heartRate = (96 + 30 * climb + sin(second / 130.0) * 4 + sin(second / 29.0)).roundToInt()
+        Sample(
+            rideId = 1, secondOffset = second, watts = watts, cadenceRpm = 87.0, resistance = 30,
+            heartRateBpm = if (second in 1500 until 1590) null else heartRate,
         )
     }
 
@@ -237,6 +261,9 @@ class ScreenshotTest {
 
 /** A tall phone held upright, in US English so dates and numbers record the same everywhere. */
 private const val PORTRAIT = "en-rUS-w411dp-h891dp-port-xhdpi"
+
+/** The same phone, tall enough to take in the whole of a long page. */
+private const val TALL_PORTRAIT = "en-rUS-w411dp-h1000dp-port-xhdpi"
 
 /** The same phone on its side, as the Ride Screen is. */
 private const val LANDSCAPE = "en-rUS-w891dp-h411dp-land-xhdpi"
