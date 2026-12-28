@@ -272,10 +272,10 @@ $got
 $want"
 }
 recorded() { cat "$FAKE/$1" 2>/dev/null; }
-installs() {
+installs() { # which app went on which device, in any order
   local want got
-  want=$(printf '%s\n' "$@")
-  got=$(recorded installs)
+  want=$(printf '%s\n' "$@" | sort)
+  got=$(recorded installs | sort)
   [ "$got" = "$want" ] || fail "installed [$got], wanted [$want]"
 }
 opened() {

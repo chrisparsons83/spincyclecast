@@ -7,7 +7,8 @@
 #
 # It ends with a line per device, and exits 0 only if every device is on the
 # wanted build or a newer one. It installs nothing while the Ride Hub records a
-# ride, and never uninstalls.
+# ride (a phone it can't ask only gets a warning, and the TV is still updated),
+# and never uninstalls.
 #
 # The devices are named by serial in ~/.config/spincyclecast/devices:
 #
@@ -204,7 +205,7 @@ update_device() {
     return 0
   fi
 
-  if ! refuse_during_ride; then
+  if ! rule_out_ride; then
     if [ "$device" = phone ]; then
       say_unreachable phone
       summary[phone]="not reachable"
@@ -256,9 +257,9 @@ start_tv_companion() {
 
 # ---- a ride in progress -------------------------------------------------------
 
-# Ends the run if the Ride Hub is recording a ride: an install on either device
-# would cut it off. False if the phone can't be asked.
-refuse_during_ride() {
+# True if the phone says no ride is being recorded, and false if it can't be
+# asked. Ends the run during a ride: an install on either device would cut it off.
+rule_out_ride() {
   [ -n "${name[phone]:-}" ] || return 1
   local services
   services=$(adb_within 30 -s "${name[phone]}" shell dumpsys activity services "${package[phone]}" 2>/dev/null)
@@ -393,7 +394,7 @@ status=0
 for device in phone tv; do
   find_device "$device" || summary[$device]="not reachable"
 done
-if ! refuse_during_ride; then
+if ! rule_out_ride; then
   warn_ride_unknown
   unset 'name[phone]'
   summary[phone]="not reachable"

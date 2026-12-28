@@ -56,13 +56,13 @@ spotless {
 val versionPrefix = "0.1"
 
 /**
- * "<build number> <version name suffix>" for the checkout: the number of commits
- * in the `main` commit it is based on, and, after it, the short commit of a HEAD
- * that isn't on `main` and `-dirty` for uncommitted changes. Empty when git
+ * The checkout's build number, and what its version name carries after it: the
+ * number of commits in the `main` commit it is based on, then the short commit of
+ * a HEAD that isn't on `main` and `-dirty` for uncommitted changes. Null when git
  * can't tell, as in a shallow clone or a source zip. A ValueSource, so the
  * configuration cache asks git again on every build.
  */
-abstract class GitVersion : ValueSource<String, GitVersion.Parameters> {
+abstract class GitVersion : ValueSource<Pair<Int, String>, GitVersion.Parameters> {
     interface Parameters : ValueSourceParameters {
         val checkout: DirectoryProperty
     }
@@ -70,18 +70,18 @@ abstract class GitVersion : ValueSource<String, GitVersion.Parameters> {
     @get:Inject
     abstract val exec: ExecOperations
 
-    override fun obtain(): String {
+    override fun obtain(): Pair<Int, String>? {
         // Not a repo of its own (a source zip unpacked inside another one), or cut short.
-        if (git("rev-parse", "--show-prefix") != "") return ""
-        if (git("rev-parse", "--is-shallow-repository") != "false") return ""
-        val base = git("merge-base", "HEAD", "origin/main") ?: return ""
-        val head = git("rev-parse", "HEAD") ?: return ""
-        val count = git("rev-list", "--count", base) ?: return ""
+        if (git("rev-parse", "--show-prefix") != "") return null
+        if (git("rev-parse", "--is-shallow-repository") != "false") return null
+        val base = git("merge-base", "HEAD", "origin/main") ?: return null
+        val head = git("rev-parse", "HEAD") ?: return null
+        val count = git("rev-list", "--count", base)?.toIntOrNull() ?: return null
         val commit = if (head == base) "" else "-" + head.take(7)
         // --no-optional-locks: don't take the index lock from a git command running beside the build.
-        val changes = git("--no-optional-locks", "status", "--porcelain", "--untracked-files=no") ?: return ""
+        val changes = git("--no-optional-locks", "status", "--porcelain", "--untracked-files=no") ?: return null
         val dirty = if (changes.isEmpty()) "" else "-dirty"
-        return "$count $commit$dirty"
+        return count to "$commit$dirty"
     }
 
     /** What `git [args]` prints, or null if it fails or there is no git. */
@@ -98,13 +98,12 @@ abstract class GitVersion : ValueSource<String, GitVersion.Parameters> {
     }.getOrNull()
 }
 
-val gitVersion = providers.of(GitVersion::class) { parameters.checkout.set(layout.projectDirectory) }.get()
-val buildNumber = gitVersion.substringBefore(' ').toIntOrNull()
-if (buildNumber == null) {
+val gitVersion = providers.of(GitVersion::class) { parameters.checkout.set(layout.projectDirectory) }.orNull
+if (gitVersion == null) {
     logger.warn("Can't work out the version from git (a shallow clone, or no origin/main?): building as $versionPrefix.0-unknown.")
 }
-val appVersionCode = buildNumber ?: 1
-val appVersionName = buildNumber?.let { "$versionPrefix.$it${gitVersion.substringAfter(' ')}" } ?: "$versionPrefix.0-unknown"
+val appVersionCode = gitVersion?.first ?: 1
+val appVersionName = gitVersion?.let { (count, suffix) -> "$versionPrefix.$count$suffix" } ?: "$versionPrefix.0-unknown"
 
 // The one debug key both apps sign with, kept outside the repo (ADR 0005). CI
 // writes it here from a secret.

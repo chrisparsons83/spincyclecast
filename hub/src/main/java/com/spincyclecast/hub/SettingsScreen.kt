@@ -199,7 +199,7 @@ fun SettingsScreen(
 
             Text(
                 stringResource(R.string.version, version),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = Palette.TextSecondary,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )

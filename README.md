@@ -181,7 +181,8 @@ lapsed pairing needs you, and it prints the steps. Under WSL it uses the Windows
 SDK's `adb.exe`; set `ADB` to use another. It ends with a line per device, such
 as `Phone: 0.1.149 → 0.1.151`. It installs nothing while a ride is in progress,
 never uninstalls, and with `--local` keeps a Ride Hub that raises the database
-schema off the phone.
+schema off the phone. If it can't reach the phone it can't tell whether a ride is
+on, so it warns you and still updates the Onn.
 
 The version is at the bottom of the Ride Hub's **Settings** and in the title of
 TV Companion. Its last number counts the commits of `main` the build came from;
