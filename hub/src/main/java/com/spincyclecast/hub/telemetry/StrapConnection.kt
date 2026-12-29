@@ -165,6 +165,8 @@ class StrapConnection(
             _status.value = notConnected()
             // Heard or not, it is tried: a strap connected to another app may not advertise.
             val heard = listenFor(strap)
+            // Bluetooth can be turned off during a listen; wait for it and listen afresh.
+            if (radio.readiness() != RadioReadiness.Ready) continue
             var connected = false
             // A link that fails, as one that drops, is tried again after a pause.
             radio.connect(strap.address).catch { }.collect { event ->

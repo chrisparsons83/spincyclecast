@@ -340,6 +340,28 @@ class StrapConnectionTest {
         assertEquals(StrapStatus.NotFound(RememberedStrap(STRAP, "R+2.0 2204")), strap.status.value)
     }
 
+    @Test
+    fun `Bluetooth turned off during a listen is waited for, and the strap is listened for again`() = runTest {
+        rememberStrapInRange()
+        radio.devices.value = radio.devices.value.map { it.copy(advertising = false) }
+        val strap = strapConnection()
+        backgroundScope.launch { strap.keepConnected() }
+        advanceTimeBy(3_000)
+
+        radio.readiness = RadioReadiness.BluetoothOff
+        advanceTimeBy(8_000)
+        assertEquals(StrapStatus.BluetoothOff, strap.status.value)
+        assertNull(radio.connectedTo, "nothing is tried with Bluetooth off")
+
+        radio.readiness = RadioReadiness.Ready
+        advanceTimeBy(1_500)
+        assertEquals(2, radio.scans)
+        assertNull(radio.connectedTo, "listening again, as a restart is what loses the address type")
+        advanceTimeBy(10_000)
+
+        assertEquals(STRAP, radio.connectedTo)
+    }
+
     private fun rememberStrapInRange(batteryPercent: Int? = 82) {
         radio.devices.value = listOf(FakeStrapRadio.Device(STRAP, "R+2.0 2204", batteryPercent = batteryPercent))
         settings.rememberedStrap.value = RememberedStrap(STRAP, "R+2.0 2204")
