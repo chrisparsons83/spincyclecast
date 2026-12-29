@@ -111,3 +111,14 @@ notification volume up.
       has none, the bike setup card, **Allow Bluetooth**). Swipe the app away and reopen it: it is
       still on the real source.
 - [ ] Start a ride on the real source: there is no extra chip.
+
+## 8. HR Strap after a Bluetooth restart
+
+These need the real strap.
+
+- [ ] Turn the phone's Bluetooth off and on, put the strap on, and open only
+      the Ride Hub (no other heart-rate app): wizard step 4 shows the HR Strap
+      connected.
+- [ ] With the strap switched off, step 4 comes to read "Can't find your HR
+      Strap. Check it's on and being worn. Still looking…".
+- [ ] Switch the strap on: it connects by itself.

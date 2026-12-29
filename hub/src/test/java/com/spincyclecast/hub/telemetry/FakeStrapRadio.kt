@@ -7,9 +7,10 @@ import kotlinx.coroutines.flow.flow
 
 /**
  * A BLE neighbourhood for tests as the HR Strap sees it: devices in range, a
- * scan that hears only those serving the Heart Rate service, a strap that can
- * be off the chest, scans that fail, and Heart Rate Measurement frames and
- * battery levels sent on demand.
+ * scan that hears only those advertising the Heart Rate service, a strap that
+ * isn't being worn, one that can be connected to but isn't heard, scans that
+ * fail or end early, and Heart Rate Measurement frames and battery levels sent
+ * on demand.
  */
 class FakeStrapRadio(var readiness: RadioReadiness = RadioReadiness.Ready) : StrapRadio {
 
@@ -18,6 +19,10 @@ class FakeStrapRadio(var readiness: RadioReadiness = RadioReadiness.Ready) : Str
         val name: String,
         val servesHeartRate: Boolean = true,
         val awake: Boolean = true,
+        /** False for a strap a scan doesn't hear, as one another app is connected to may not be. */
+        val advertising: Boolean = true,
+        /** False for a strap a scan hears but whose link never comes up. */
+        val connectable: Boolean = true,
         /** What the Battery service reports on connecting; null when the strap has no Battery service. */
         val batteryPercent: Int? = null,
     )
@@ -27,6 +32,13 @@ class FakeStrapRadio(var readiness: RadioReadiness = RadioReadiness.Ready) : Str
 
     /** How many of the next scans fail, as the platform's scanner sometimes does. */
     var failingScans = 0
+
+    /** How many of the next scans end at once, having heard nothing. */
+    var endingScans = 0
+
+    /** Whether a scan is running now. */
+    var scanning = false
+        private set
 
     /** How many scans have run. */
     var scans = 0
@@ -46,14 +58,25 @@ class FakeStrapRadio(var readiness: RadioReadiness = RadioReadiness.Ready) : Str
             failingScans--
             throw IllegalStateException("BLE scan failed")
         }
-        // The platform filters on the service, so a scan never hears a device without it.
-        devices.collect { inRange ->
-            for (device in inRange.filter { it.servesHeartRate }) emit(FoundDevice(device.address, device.name))
+        if (endingScans > 0) {
+            endingScans--
+            return@flow
+        }
+        scanning = true
+        try {
+            // The platform filters on the service, so a scan never hears a device without it.
+            devices.collect { inRange ->
+                for (device in inRange.filter { it.servesHeartRate && it.awake && it.advertising }) {
+                    emit(FoundDevice(device.address, device.name))
+                }
+            }
+        } finally {
+            scanning = false
         }
     }
 
     override fun connect(address: String): Flow<StrapLinkEvent> = flow {
-        val device = devices.value.find { it.address == address && it.awake && it.servesHeartRate } ?: return@flow
+        val device = devices.value.find { it.address == address && it.awake && it.connectable && it.servesHeartRate } ?: return@flow
         val frames = Channel<ByteArray>(Channel.UNLIMITED)
         link = frames
         connectedTo = address
@@ -81,7 +104,10 @@ class FakeStrapRadio(var readiness: RadioReadiness = RadioReadiness.Ready) : Str
         link?.close()
     }
 
-    fun setAwake(address: String, awake: Boolean) {
-        devices.value = devices.value.map { if (it.address == address) it.copy(awake = awake) else it }
+    fun setAwake(address: String, awake: Boolean) = update(address) { copy(awake = awake) }
+
+    /** Changes how the device at [address] behaves. */
+    fun update(address: String, change: Device.() -> Device) {
+        devices.value = devices.value.map { if (it.address == address) it.change() else it }
     }
 }

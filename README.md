@@ -12,7 +12,8 @@ Work through this page from the top: it goes from nothing to a first real ride.
 ## What you need
 
 - A BowFlex IC Bike SE.
-- A Bluetooth chest HR Strap (optional: without it heart rate is left empty).
+- A Bluetooth HR Strap, chest or arm (optional: without it heart rate is left
+  empty).
 - An Android phone (Android 12 or newer), for the Ride Hub.
 - An onn. 4K Plus on the bike TV, for the TV Companion.
 - A PC with `adb`. From WSL, the Windows Android SDK's `adb.exe` works with
@@ -309,7 +310,7 @@ Then set up the Ride Hub for real:
 
 For the real ride:
 
-- [ ] Pedal to wake the bike, and put on the HR Strap (wet the electrodes).
+- [ ] Pedal to wake the bike, put on the HR Strap and check it's on.
 - [ ] On the bike's console, turn off **Auto Connect HR**, then confirm it on
       the Ride Hub's "Set up your bike" card. The HR Strap connects to the
       phone, never the console.

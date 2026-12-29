@@ -177,6 +177,24 @@ class RealTelemetrySourceTest {
         assertEquals(1, events.filterIsInstance<BikeReading>().size, "the bike's readings still arrive")
     }
 
+    @Test
+    fun `while the remembered strap can't be found the bike's ride starts and no heart rate arrives`() = runTest {
+        rememberBikeInRange()
+        settings.rememberedStrap.value = RememberedStrap(STRAP, "R+2.0 2204")
+        val strap = strapConnection()
+        val source = RealTelemetrySource(bikeConnection(), strap, TestClock(testScheduler))
+        val events = record(source)
+        advanceTimeBy(15_000)
+        runCurrent()
+        radio.send(FRAME_66_RPM_12_20_W)
+        runCurrent()
+
+        assertEquals(StrapStatus.NotFound(RememberedStrap(STRAP, "R+2.0 2204")), strap.status.value)
+        assertTrue(source.readyToStart(), "a ride never waits for the strap")
+        assertEquals(emptyList(), events.filterIsInstance<HrReading>())
+        assertEquals(1, events.filterIsInstance<BikeReading>().size, "the bike's readings still arrive")
+    }
+
     private fun rememberStrapInRange() {
         strapRadio.devices.value = listOf(FakeStrapRadio.Device(STRAP, "R+2.0 2204"))
         settings.rememberedStrap.value = RememberedStrap(STRAP, "R+2.0 2204")
