@@ -706,16 +706,17 @@ private fun lengthFilterLabel(length: LengthFilter) = when (length) {
  * used up, or [emptyText] when there is nothing to show.
  */
 @Composable
-private fun LoadStatusRow(
+internal fun LoadStatusRow(
     status: LoadStatus,
     loadingText: String,
     emptyText: String?,
     onSignIn: () -> Unit,
     onRetry: () -> Unit,
+    signInText: String = stringResource(R.string.youtube_sign_in_needed),
 ) {
     when {
         status == LoadStatus.NeedsSignIn -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.youtube_sign_in_needed), style = MaterialTheme.typography.bodyMedium)
+            Text(signInText, style = MaterialTheme.typography.bodyMedium)
             GradientButton(onClick = onSignIn) { Text(stringResource(R.string.youtube_sign_in)) }
         }
         status == LoadStatus.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {

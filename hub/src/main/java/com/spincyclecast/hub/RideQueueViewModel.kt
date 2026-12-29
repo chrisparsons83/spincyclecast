@@ -71,6 +71,9 @@ class RideQueueViewModel(
 
     override fun refreshFeed() = builder.refreshFeed()
 
+    /** Fetches the channels Settings lists unless they are in; see [QueueBuilder.loadSubscriptions]. */
+    fun loadSubscriptions() = builder.loadSubscriptions()
+
     override fun refreshOwnPlaylists() = builder.refreshOwnPlaylists()
 
     /** Looks up the Fallback Channel's current live stream and ends the queue with it; see [QueueBuilder.refreshFallback]. */

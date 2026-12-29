@@ -43,12 +43,15 @@ import com.spincyclecast.hub.settings.FallbackChannel
 import com.spincyclecast.hub.storage.WatchProgress
 import com.spincyclecast.hub.youtube.Broadcast
 import com.spincyclecast.hub.youtube.FakeYouTubeGateway
+import com.spincyclecast.hub.youtube.PlaylistPage
+import com.spincyclecast.hub.youtube.YouTubeGateway
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -76,7 +79,7 @@ class RideQueueBuilderScreenTest {
     private fun daysAgo(days: Long): Instant = now - Duration.ofDays(days)
 
     private fun showBuilder(
-        gateway: FakeYouTubeGateway = this.gateway,
+        gateway: YouTubeGateway = this.gateway,
         fallbackChannel: FallbackChannel? = null,
         fontScale: Float = 1f,
     ): RideQueueViewModel {
@@ -169,6 +172,20 @@ class RideQueueBuilderScreenTest {
         compose.onNodeWithContentDescription("Back").performClick()
         assertEquals(false, listed("Lecture from last year"))
         assertEquals(true, listed("Rook endgames"))
+    }
+
+    @Test
+    fun `when the uploads can't be read, the feed says so and the channels are still listed`() {
+        val uploadsFailing = object : YouTubeGateway by gateway {
+            override suspend fun playlistItems(playlistId: String, pageToken: String?): PlaylistPage = throw IOException("500")
+        }
+        showBuilder(uploadsFailing)
+        assertEquals(true, listed("Couldn't reach YouTube."))
+
+        tap("Channels")
+
+        assertEquals(true, listed("Couldn't reach YouTube."))
+        assertEquals(true, listed("Chess Club"))
     }
 
     @Test

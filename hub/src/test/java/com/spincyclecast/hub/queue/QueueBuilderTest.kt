@@ -3,12 +3,16 @@ package com.spincyclecast.hub.queue
 import com.spincyclecast.hub.settings.FallbackChannel
 import com.spincyclecast.hub.youtube.Broadcast
 import com.spincyclecast.hub.youtube.FakeYouTubeGateway
+import com.spincyclecast.hub.youtube.PlaylistPage
 import com.spincyclecast.hub.youtube.Privacy
 import com.spincyclecast.hub.youtube.RegionRestriction
+import com.spincyclecast.hub.youtube.YouTubeGateway
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.io.IOException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -143,6 +147,36 @@ class QueueBuilderTest {
 
         assertEquals(LoadStatus.Failed, builder.feed.value.status)
         assertEquals(listOf("chess-new"), builder.feed.value.videos.map { it.videoId })
+    }
+
+    @Test
+    fun `the subscriptions are available while their uploads are still loading`() = runTest {
+        gateway.addChannel("chess", "Chess Club")
+        val uploadsPending = object : YouTubeGateway by gateway {
+            override suspend fun playlistItems(playlistId: String, pageToken: String?): PlaylistPage = awaitCancellation()
+        }
+        val builder = QueueBuilder(uploadsPending, clock, region = "US", scope = backgroundScope)
+
+        builder.refreshFeed()
+        runCurrent()
+
+        assertEquals(LoadStatus.Loading, builder.feed.value.status)
+        assertEquals(listOf("Chess Club"), builder.feed.value.subscriptions.map { it.title })
+    }
+
+    @Test
+    fun `the subscriptions survive an upload read failing on the first load`() = runTest {
+        gateway.addChannel("chess", "Chess Club")
+        val uploadsFailing = object : YouTubeGateway by gateway {
+            override suspend fun playlistItems(playlistId: String, pageToken: String?): PlaylistPage = throw IOException("500")
+        }
+        val builder = QueueBuilder(uploadsFailing, clock, region = "US", scope = backgroundScope)
+
+        builder.refreshFeed()
+        runCurrent()
+
+        assertEquals(LoadStatus.Failed, builder.feed.value.status)
+        assertEquals(listOf("Chess Club"), builder.feed.value.subscriptions.map { it.title })
     }
 
     @Test
