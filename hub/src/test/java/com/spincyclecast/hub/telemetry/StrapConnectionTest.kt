@@ -10,13 +10,15 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The Ride Hub's one connection to the HR Strap, against a fake BLE radio:
- * finding the strap by its Heart Rate service, remembering and reconnecting
- * to it, its battery level, forgetting it and the Bluetooth permission.
+ * finding the strap by its Heart Rate service, remembering it, listening for
+ * it before connecting and reconnecting, its battery level, forgetting it and the Bluetooth permission.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class StrapConnectionTest {
@@ -40,15 +42,35 @@ class StrapConnectionTest {
     }
 
     @Test
-    fun `a remembered strap is connected to on later rides without scanning`() = runTest {
+    fun `a remembered strap is listened for and connected to as soon as it is heard`() = runTest {
         rememberStrapInRange()
+        radio.setAwake(STRAP, awake = false)
         val strap = strapConnection()
+        backgroundScope.launch { strap.keepConnected() }
+        advanceTimeBy(3_000)
+        assertNull(radio.connectedTo)
 
-        backgroundScope.launch { strap.watch().collect {} }
+        radio.setAwake(STRAP, awake = true)
         runCurrent()
 
-        assertEquals(0, radio.scans)
         assertEquals(STRAP, radio.connectedTo)
+        assertEquals(1, radio.scans)
+        assertFalse(radio.scanning, "the listen stops once the strap is heard")
+    }
+
+    @Test
+    fun `a remembered strap that isn't heard is still connected to after about ten seconds`() = runTest {
+        rememberStrapInRange()
+        radio.devices.value = radio.devices.value.map { it.copy(advertising = false) }
+        val strap = strapConnection()
+        backgroundScope.launch { strap.keepConnected() }
+
+        advanceTimeBy(9_000)
+        assertNull(radio.connectedTo, "still listening")
+        advanceTimeBy(2_000)
+
+        assertEquals(STRAP, radio.connectedTo)
+        assertFalse(radio.scanning)
     }
 
     @Test
@@ -130,7 +152,7 @@ class StrapConnectionTest {
 
         advanceTimeBy(3_000)
 
-        assertEquals(2, radio.scans)
+        assertEquals(3, radio.scans, "the search that failed, the one that found it, and the listen before connecting")
         assertEquals(RememberedStrap(STRAP, "R+2.0 2204"), settings.rememberedStrap.value)
     }
 
@@ -145,7 +167,7 @@ class StrapConnectionTest {
         settings.setRememberedStrap(null)
         runCurrent()
 
-        assertEquals(1, radio.scans)
+        assertEquals(3, radio.scans, "the listen for the old strap, the search, and the listen for the new one")
         assertEquals(RememberedStrap(NEW_STRAP, "Polar H10"), settings.rememberedStrap.value)
         assertEquals(NEW_STRAP, radio.connectedTo)
     }
@@ -184,6 +206,138 @@ class StrapConnectionTest {
 
         assertNull(radio.connectedTo)
         assertEquals(StrapStatus.Idle, strap.status.value)
+    }
+
+    @Test
+    fun `a listen that fails or ends early doesn't stop the try or the retries`() = runTest {
+        rememberStrapInRange()
+        radio.setAwake(STRAP, awake = false)
+        radio.failingScans = 1
+        radio.endingScans = 1
+        val strap = strapConnection()
+        backgroundScope.launch { strap.keepConnected() }
+
+        // Two tries, neither waiting out a listen, then one that listens.
+        advanceTimeBy(5_000)
+        assertEquals(3, radio.scans)
+        radio.setAwake(STRAP, awake = true)
+        runCurrent()
+
+        assertEquals(STRAP, radio.connectedTo)
+    }
+
+    @Test
+    fun `a listen that fails still lets the strap be connected to at once`() = runTest {
+        rememberStrapInRange()
+        radio.failingScans = 1
+        val strap = strapConnection()
+        backgroundScope.launch { strap.keepConnected() }
+        runCurrent()
+
+        assertEquals(STRAP, radio.connectedTo)
+    }
+
+    @Test
+    fun `after the link drops the strap is listened for again before it is connected to`() = runTest {
+        rememberStrapInRange()
+        val strap = strapConnection()
+        backgroundScope.launch { strap.keepConnected() }
+        runCurrent()
+        radio.devices.value = radio.devices.value.map { it.copy(advertising = false) }
+
+        radio.dropLink()
+        advanceTimeBy(5_000)
+        assertEquals(2, radio.scans)
+        assertNull(radio.connectedTo, "still listening")
+        advanceTimeBy(8_000)
+
+        assertEquals(STRAP, radio.connectedTo)
+    }
+
+    @Test
+    fun `while a strap is remembered another strap is neither connected to nor remembered`() = runTest {
+        settings.rememberedStrap.value = RememberedStrap(STRAP, "R+2.0 2204")
+        radio.devices.value = listOf(FakeStrapRadio.Device(NEW_STRAP, "Polar H10"))
+        val strap = strapConnection()
+        backgroundScope.launch { strap.keepConnected() }
+
+        advanceTimeBy(60_000)
+
+        assertNull(radio.connectedTo)
+        assertEquals(RememberedStrap(STRAP, "R+2.0 2204"), settings.rememberedStrap.value)
+    }
+
+    @Test
+    fun `the listen stops when nothing needs the strap any more`() = runTest {
+        settings.rememberedStrap.value = RememberedStrap(STRAP, "R+2.0 2204")
+        val strap = strapConnection()
+        val watching = backgroundScope.launch { strap.watch().collect {} }
+        runCurrent()
+        assertTrue(radio.scanning)
+
+        watching.cancel()
+        advanceTimeBy(6_000)
+
+        assertFalse(radio.scanning)
+        val scans = radio.scans
+        advanceTimeBy(60_000)
+        assertEquals(scans, radio.scans)
+    }
+
+    @Test
+    fun `a strap that isn't heard and then can't be connected to is said not to be found until it connects`() = runTest {
+        rememberStrapInRange()
+        radio.setAwake(STRAP, awake = false)
+        val strap = strapConnection()
+        val statuses = mutableListOf<StrapStatus>()
+        backgroundScope.launch { strap.watch().collect { statuses += it } }
+
+        advanceTimeBy(9_000)
+        assertEquals(StrapStatus.Connecting(RememberedStrap(STRAP, "R+2.0 2204")), strap.status.value)
+        advanceTimeBy(51_000)
+        radio.setAwake(STRAP, awake = true)
+        runCurrent()
+
+        assertEquals(
+            listOf(
+                StrapStatus.Idle,
+                StrapStatus.Connecting(RememberedStrap(STRAP, "R+2.0 2204")),
+                StrapStatus.NotFound(RememberedStrap(STRAP, "R+2.0 2204")),
+                StrapStatus.Connected(RememberedStrap(STRAP, "R+2.0 2204"), batteryPercent = 82),
+            ),
+            statuses,
+        )
+    }
+
+    @Test
+    fun `a strap that is heard but can't be connected to is still being connected to`() = runTest {
+        rememberStrapInRange()
+        radio.devices.value = radio.devices.value.map { it.copy(connectable = false) }
+        val strap = strapConnection()
+        backgroundScope.launch { strap.keepConnected() }
+
+        advanceTimeBy(60_000)
+
+        assertEquals(StrapStatus.Connecting(RememberedStrap(STRAP, "R+2.0 2204")), strap.status.value)
+    }
+
+    @Test
+    fun `a strap that connected is reconnecting, not missing, until a listen and a try have failed again`() = runTest {
+        rememberStrapInRange()
+        radio.setAwake(STRAP, awake = false)
+        val strap = strapConnection()
+        backgroundScope.launch { strap.keepConnected() }
+        advanceTimeBy(15_000)
+        radio.setAwake(STRAP, awake = true)
+        runCurrent()
+
+        radio.setAwake(STRAP, awake = false)
+        radio.dropLink()
+        advanceTimeBy(5_000)
+        assertEquals(StrapStatus.Connecting(RememberedStrap(STRAP, "R+2.0 2204")), strap.status.value)
+        advanceTimeBy(10_000)
+
+        assertEquals(StrapStatus.NotFound(RememberedStrap(STRAP, "R+2.0 2204")), strap.status.value)
     }
 
     private fun rememberStrapInRange(batteryPercent: Int? = 82) {

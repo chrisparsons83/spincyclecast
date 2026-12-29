@@ -111,8 +111,8 @@ fun SandboxSourceCard(
 
 /**
  * Where the optional HR Strap stands: connected (with its battery level once
- * known), being looked for, or not available, in which case heart rate shows
- * "—" and is recorded empty. Never gates the start of a ride.
+ * known), being looked for, not found so far, or not available, in which case
+ * heart rate shows "—" and is recorded empty. Never gates the start of a ride.
  */
 @Composable
 fun StrapStatusChip(strap: StrapStatus) {
@@ -128,6 +128,7 @@ fun StrapStatusChip(strap: StrapStatus) {
         }
         StrapStatus.Searching, StrapStatus.Idle -> stringResource(R.string.strap_searching) to ChipState.Connecting
         is StrapStatus.Connecting -> stringResource(R.string.strap_connecting) to ChipState.Connecting
+        is StrapStatus.NotFound -> stringResource(R.string.strap_not_found) to ChipState.Alert
         StrapStatus.PermissionNeeded, StrapStatus.BluetoothOff -> stringResource(R.string.strap_unavailable) to ChipState.Alert
     }
     StatusChip(label, state)

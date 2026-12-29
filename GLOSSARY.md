@@ -45,7 +45,7 @@ _Avoid_: watch history, viewed, seen
 ## Telemetry
 
 **HR Strap**:
-The rider's chest heart-rate monitor, connected directly to the Ride Hub and never to the bike's console.
+The heart-rate monitor the rider wears, on the chest or the arm, connected directly to the Ride Hub and never to the bike's console.
 _Avoid_: HR monitor (when the bike console's HR pairing is meant), sensor
 
 **Sample**:

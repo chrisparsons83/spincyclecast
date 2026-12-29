@@ -433,6 +433,21 @@ class WizardScreenTest {
     }
 
     @Test
+    fun `an HR Strap that can't be found says so, and Start never waits for it`() {
+        bike = BikeStatus.Connected(ICSE)
+        strap = StrapStatus.NotFound(R_PLUS)
+        bikeSetupDone = true
+        showWizard(queue = emptyList())
+        tap("Free Ride")
+        tap("Next")
+
+        compose.onNodeWithText("Can't find your HR Strap. Check it's on and being worn. Still looking…")
+            .performScrollTo()
+            .assertIsDisplayed()
+        compose.onNodeWithText("Start ride").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
     fun `a connected HR Strap whose battery is unknown shows no percentage`() {
         bike = BikeStatus.Connected(ICSE)
         strap = StrapStatus.Connected(R_PLUS, batteryPercent = null)
