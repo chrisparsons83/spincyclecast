@@ -164,6 +164,7 @@ class StrapConnection(
             awaitRadio()
             _status.value = notConnected()
             // Heard or not, it is tried: a strap connected to another app may not advertise.
+            val listenedAt = clock.now()
             val heard = listenFor(strap)
             // Bluetooth can be turned off during a listen; wait for it and listen afresh.
             if (radio.readiness() != RadioReadiness.Ready) continue
@@ -184,7 +185,7 @@ class StrapConnection(
             }
             if (!heard && !connected) missing = true
             _status.value = notConnected()
-            delay(RECONNECT_AFTER)
+            delay(maxOf(RECONNECT_AFTER, listenedAt + LISTEN_EVERY - clock.now()))
         }
     }
 
@@ -204,6 +205,9 @@ class StrapConnection(
         val LINGER = 5.seconds
         val RECONNECT_AFTER = 2.seconds
         val LISTEN_FOR = 10.seconds
+
+        // Android ignores an app that starts more than five scans in thirty seconds.
+        val LISTEN_EVERY = 7.seconds
         val RADIO_CHECK_INTERVAL = 1.seconds
         const val READING_BUFFER = 16
     }

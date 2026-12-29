@@ -104,7 +104,10 @@ class FakeStrapRadio(var readiness: RadioReadiness = RadioReadiness.Ready) : Str
         link?.close()
     }
 
-    fun setAwake(address: String, awake: Boolean) {
-        devices.value = devices.value.map { if (it.address == address) it.copy(awake = awake) else it }
+    fun setAwake(address: String, awake: Boolean) = update(address) { copy(awake = awake) }
+
+    /** Changes how the device at [address] behaves. */
+    fun update(address: String, change: Device.() -> Device) {
+        devices.value = devices.value.map { if (it.address == address) it.change() else it }
     }
 }

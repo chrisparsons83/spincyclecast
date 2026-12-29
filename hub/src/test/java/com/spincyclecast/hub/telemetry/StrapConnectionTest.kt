@@ -37,8 +37,8 @@ class StrapConnectionTest {
         backgroundScope.launch { strap.watch().collect {} }
         runCurrent()
 
-        assertEquals(RememberedStrap(STRAP, "R+2.0 2204"), settings.rememberedStrap.value)
-        assertEquals(StrapStatus.Connected(RememberedStrap(STRAP, "R+2.0 2204"), batteryPercent = 82), strap.status.value)
+        assertEquals(R_PLUS, settings.rememberedStrap.value)
+        assertEquals(StrapStatus.Connected(R_PLUS, batteryPercent = 82), strap.status.value)
     }
 
     @Test
@@ -61,7 +61,7 @@ class StrapConnectionTest {
     @Test
     fun `a remembered strap that isn't heard is still connected to after about ten seconds`() = runTest {
         rememberStrapInRange()
-        radio.devices.value = radio.devices.value.map { it.copy(advertising = false) }
+        radio.update(STRAP) { copy(advertising = false) }
         val strap = strapConnection()
         backgroundScope.launch { strap.keepConnected() }
 
@@ -81,7 +81,7 @@ class StrapConnectionTest {
         backgroundScope.launch { strap.watch().collect {} }
         runCurrent()
 
-        assertEquals(StrapStatus.Connected(RememberedStrap(STRAP, "R+2.0 2204"), batteryPercent = null), strap.status.value)
+        assertEquals(StrapStatus.Connected(R_PLUS, batteryPercent = null), strap.status.value)
     }
 
     @Test
@@ -104,7 +104,7 @@ class StrapConnectionTest {
     }
 
     @Test
-    fun `a strap off the chest gives no reading, so the rider is told the signal is lost`() = runTest {
+    fun `a strap that isn't being worn gives no reading, so the rider is told the signal is lost`() = runTest {
         rememberStrapInRange()
         val strap = strapConnection()
         val readings = mutableListOf<HrReading>()
@@ -130,7 +130,7 @@ class StrapConnectionTest {
         radio.setAwake(STRAP, awake = false)
         radio.dropLink()
         runCurrent()
-        assertEquals(StrapStatus.Connecting(RememberedStrap(STRAP, "R+2.0 2204")), strap.status.value)
+        assertEquals(StrapStatus.Connecting(R_PLUS), strap.status.value)
         advanceTimeBy(5_000)
         radio.setAwake(STRAP, awake = true)
         advanceTimeBy(5_000)
@@ -138,7 +138,7 @@ class StrapConnectionTest {
         runCurrent()
 
         assertEquals(listOf(HrReading(10_000.milliseconds, 130)), readings)
-        assertEquals(StrapStatus.Connected(RememberedStrap(STRAP, "R+2.0 2204"), 82), strap.status.value)
+        assertEquals(StrapStatus.Connected(R_PLUS, 82), strap.status.value)
     }
 
     @Test
@@ -153,7 +153,7 @@ class StrapConnectionTest {
         advanceTimeBy(3_000)
 
         assertEquals(3, radio.scans, "the search that failed, the one that found it, and the listen before connecting")
-        assertEquals(RememberedStrap(STRAP, "R+2.0 2204"), settings.rememberedStrap.value)
+        assertEquals(R_PLUS, settings.rememberedStrap.value)
     }
 
     @Test
@@ -218,7 +218,7 @@ class StrapConnectionTest {
         backgroundScope.launch { strap.keepConnected() }
 
         // Two tries, neither waiting out a listen, then one that listens.
-        advanceTimeBy(5_000)
+        advanceTimeBy(15_000)
         assertEquals(3, radio.scans)
         radio.setAwake(STRAP, awake = true)
         runCurrent()
@@ -242,8 +242,8 @@ class StrapConnectionTest {
         rememberStrapInRange()
         val strap = strapConnection()
         backgroundScope.launch { strap.keepConnected() }
-        runCurrent()
-        radio.devices.value = radio.devices.value.map { it.copy(advertising = false) }
+        advanceTimeBy(60_000)
+        radio.update(STRAP) { copy(advertising = false) }
 
         radio.dropLink()
         advanceTimeBy(5_000)
@@ -256,7 +256,7 @@ class StrapConnectionTest {
 
     @Test
     fun `while a strap is remembered another strap is neither connected to nor remembered`() = runTest {
-        settings.rememberedStrap.value = RememberedStrap(STRAP, "R+2.0 2204")
+        settings.rememberedStrap.value = R_PLUS
         radio.devices.value = listOf(FakeStrapRadio.Device(NEW_STRAP, "Polar H10"))
         val strap = strapConnection()
         backgroundScope.launch { strap.keepConnected() }
@@ -264,12 +264,12 @@ class StrapConnectionTest {
         advanceTimeBy(60_000)
 
         assertNull(radio.connectedTo)
-        assertEquals(RememberedStrap(STRAP, "R+2.0 2204"), settings.rememberedStrap.value)
+        assertEquals(R_PLUS, settings.rememberedStrap.value)
     }
 
     @Test
     fun `the listen stops when nothing needs the strap any more`() = runTest {
-        settings.rememberedStrap.value = RememberedStrap(STRAP, "R+2.0 2204")
+        settings.rememberedStrap.value = R_PLUS
         val strap = strapConnection()
         val watching = backgroundScope.launch { strap.watch().collect {} }
         runCurrent()
@@ -293,7 +293,7 @@ class StrapConnectionTest {
         backgroundScope.launch { strap.watch().collect { statuses += it } }
 
         advanceTimeBy(9_000)
-        assertEquals(StrapStatus.Connecting(RememberedStrap(STRAP, "R+2.0 2204")), strap.status.value)
+        assertEquals(StrapStatus.Connecting(R_PLUS), strap.status.value)
         advanceTimeBy(51_000)
         radio.setAwake(STRAP, awake = true)
         runCurrent()
@@ -301,9 +301,9 @@ class StrapConnectionTest {
         assertEquals(
             listOf(
                 StrapStatus.Idle,
-                StrapStatus.Connecting(RememberedStrap(STRAP, "R+2.0 2204")),
-                StrapStatus.NotFound(RememberedStrap(STRAP, "R+2.0 2204")),
-                StrapStatus.Connected(RememberedStrap(STRAP, "R+2.0 2204"), batteryPercent = 82),
+                StrapStatus.Connecting(R_PLUS),
+                StrapStatus.NotFound(R_PLUS),
+                StrapStatus.Connected(R_PLUS, batteryPercent = 82),
             ),
             statuses,
         )
@@ -312,13 +312,13 @@ class StrapConnectionTest {
     @Test
     fun `a strap that is heard but can't be connected to is still being connected to`() = runTest {
         rememberStrapInRange()
-        radio.devices.value = radio.devices.value.map { it.copy(connectable = false) }
+        radio.update(STRAP) { copy(connectable = false) }
         val strap = strapConnection()
         backgroundScope.launch { strap.keepConnected() }
 
         advanceTimeBy(60_000)
 
-        assertEquals(StrapStatus.Connecting(RememberedStrap(STRAP, "R+2.0 2204")), strap.status.value)
+        assertEquals(StrapStatus.Connecting(R_PLUS), strap.status.value)
     }
 
     @Test
@@ -334,16 +334,16 @@ class StrapConnectionTest {
         radio.setAwake(STRAP, awake = false)
         radio.dropLink()
         advanceTimeBy(5_000)
-        assertEquals(StrapStatus.Connecting(RememberedStrap(STRAP, "R+2.0 2204")), strap.status.value)
+        assertEquals(StrapStatus.Connecting(R_PLUS), strap.status.value)
         advanceTimeBy(10_000)
 
-        assertEquals(StrapStatus.NotFound(RememberedStrap(STRAP, "R+2.0 2204")), strap.status.value)
+        assertEquals(StrapStatus.NotFound(R_PLUS), strap.status.value)
     }
 
     @Test
     fun `Bluetooth turned off during a listen is waited for, and the strap is listened for again`() = runTest {
         rememberStrapInRange()
-        radio.devices.value = radio.devices.value.map { it.copy(advertising = false) }
+        radio.update(STRAP) { copy(advertising = false) }
         val strap = strapConnection()
         backgroundScope.launch { strap.keepConnected() }
         advanceTimeBy(3_000)
@@ -362,9 +362,21 @@ class StrapConnectionTest {
         assertEquals(STRAP, radio.connectedTo)
     }
 
+    @Test
+    fun `a strap that fails at once is not listened for more often than Android allows`() = runTest {
+        rememberStrapInRange()
+        radio.update(STRAP) { copy(connectable = false) }
+        val strap = strapConnection()
+        backgroundScope.launch { strap.keepConnected() }
+
+        advanceTimeBy(29_000)
+
+        assertEquals(5, radio.scans)
+    }
+
     private fun rememberStrapInRange(batteryPercent: Int? = 82) {
         radio.devices.value = listOf(FakeStrapRadio.Device(STRAP, "R+2.0 2204", batteryPercent = batteryPercent))
-        settings.rememberedStrap.value = RememberedStrap(STRAP, "R+2.0 2204")
+        settings.rememberedStrap.value = R_PLUS
     }
 
     private fun TestScope.strapConnection() =
@@ -374,5 +386,6 @@ class StrapConnectionTest {
         const val STRAP = "E8:11:22:33:44:55"
         const val NEW_STRAP = "E8:11:22:33:44:66"
         const val WATCH = "A0:00:00:00:00:01"
+        val R_PLUS = RememberedStrap(STRAP, "R+2.0 2204")
     }
 }
