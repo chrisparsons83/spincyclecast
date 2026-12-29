@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -699,52 +698,6 @@ private fun lengthFilterLabel(length: LengthFilter) = when (length) {
     LengthFilter.Under20 -> R.string.length_under_20
     LengthFilter.From20To60 -> R.string.length_20_to_60
     LengthFilter.Over60 -> R.string.length_over_60
-}
-
-/**
- * Where a source's loading stands: loading, sign in, retry, the day's searches
- * used up, or [emptyText] when there is nothing to show.
- */
-@Composable
-private fun LoadStatusRow(
-    status: LoadStatus,
-    loadingText: String,
-    emptyText: String?,
-    onSignIn: () -> Unit,
-    onRetry: () -> Unit,
-) {
-    when {
-        status == LoadStatus.NeedsSignIn -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.youtube_sign_in_needed), style = MaterialTheme.typography.bodyMedium)
-            GradientButton(onClick = onSignIn) { Text(stringResource(R.string.youtube_sign_in)) }
-        }
-        status == LoadStatus.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.feed_failed),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-            )
-            LinkButton(stringResource(R.string.retry), onClick = onRetry)
-        }
-        status == LoadStatus.SearchLimitReached -> Text(
-            stringResource(R.string.search_limit_reached),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        status == LoadStatus.Loading || status == LoadStatus.NotLoaded -> LoadingRow(loadingText)
-        emptyText != null -> Text(
-            emptyText,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Palette.TextSecondary,
-        )
-    }
-}
-
-@Composable
-private fun LoadingRow(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-        Text(text, style = MaterialTheme.typography.bodySmall)
-    }
 }
 
 /** A video from any source; tapping it queues it, or takes it back out once queued. */

@@ -51,6 +51,9 @@ class FakeYouTubeGateway(
     /** True makes creating, filling and deleting playlists fail as if the API refused, while reads still work. */
     var writesFailing = false
 
+    /** True makes reading a playlist's items fail, as an upload read can, while the subscriptions still answer. */
+    var uploadsFailing = false
+
     /** How long after creating a playlist its adds are refused with a 409, as the API does for a few seconds. */
     var newPlaylistsRefuseAddsFor = Duration.ZERO
     private val createdAt = mutableMapOf<String, TimeMark>()
@@ -128,6 +131,7 @@ class FakeYouTubeGateway(
 
     override suspend fun playlistItems(playlistId: String, pageToken: String?): PlaylistPage {
         check()
+        if (uploadsFailing) throw IOException("500")
         playlistPagesRead++
         val byId = uploads.values.flatten().associateBy { it.id }
         val all = uploads[playlistId] ?: playlistVideoIds[playlistId].orEmpty().map(byId::getValue)

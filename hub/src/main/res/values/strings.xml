@@ -245,7 +245,7 @@
     <string name="fallback_channel">Fallback Channel</string>
     <string name="fallback_channel_explained">Its live stream ends every ride\'s queue, so the TV keeps playing if your videos run out.</string>
     <string name="no_fallback_channel">None chosen</string>
-    <string name="fallback_channel_needs_subscriptions">Sign in to YouTube to choose from the channels you subscribe to.</string>
+    <string name="fallback_channel_sign_in_needed">Sign in to YouTube to choose from the channels you subscribe to.</string>
     <string name="choose">Choose</string>
     <string name="chosen">Chosen</string>
     <string name="clear">Clear</string>

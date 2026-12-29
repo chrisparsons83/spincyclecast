@@ -127,7 +127,9 @@ class QueueBuilder(
 
     /**
      * Fetches the feed again in the background, keeping the last one showing
-     * meanwhile; a no-op while a refresh is already running.
+     * meanwhile; a no-op while a refresh is already running. The subscriptions
+     * are in as soon as YouTube answers with them, before their uploads, and
+     * stay if reading those fails.
      */
     fun refreshFeed() {
         if (_feed.value.status == LoadStatus.Loading) return
@@ -136,11 +138,19 @@ class QueueBuilder(
             _feed.value = fetchOr(
                 fetch = {
                     val subscriptions = gateway.subscriptions()
-                    Feed(fetchFeed(subscriptions), LoadStatus.Loaded, subscriptions.sortedBy { it.title.lowercase() })
+                    val byTitle = subscriptions.sortedBy { it.title.lowercase() }
+                    _feed.update { it.copy(subscriptions = byTitle) }
+                    Feed(fetchFeed(subscriptions), LoadStatus.Loaded, byTitle)
                 },
                 failed = { status -> _feed.value.copy(status = status) },
             )
         }
+    }
+
+    /** Fetches the feed unless the subscriptions are already in. */
+    fun loadSubscriptions() {
+        val feed = _feed.value
+        if (feed.subscriptions.isEmpty() && feed.status != LoadStatus.Loaded) refreshFeed()
     }
 
     /**
@@ -274,7 +284,8 @@ internal fun VideoDetails.toVideo() = Video(
 
 /**
  * The subscriptions feed as last fetched, and where its refresh stands, with
- * every channel the rider subscribes to, by title, for the channel list.
+ * every channel the rider subscribes to, by title, for the channel list. The
+ * channels can be newer than the videos: they arrive first.
  */
 data class Feed(
     val videos: List<Video> = emptyList(),

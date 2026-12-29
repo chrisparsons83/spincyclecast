@@ -15,6 +15,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.spincyclecast.design.GlassButton
 import com.spincyclecast.design.GradientButton
 import com.spincyclecast.design.Palette
+import com.spincyclecast.hub.queue.LoadStatus
 import com.spincyclecast.hub.settings.DefaultLengths
 import com.spincyclecast.hub.settings.FallbackChannel
 import com.spincyclecast.hub.settings.HrBand
@@ -69,6 +71,10 @@ fun SettingsScreen(
     fallbackChannel: FallbackChannel? = null,
     /** The channels the rider subscribes to, to choose the Fallback Channel from; empty until YouTube answers. */
     subscriptions: List<Channel> = emptyList(),
+    /** Where fetching them stands; says why when there are none to choose from. */
+    subscriptionsStatus: LoadStatus = LoadStatus.NotLoaded,
+    /** Fetches the channels unless they are in: called on opening Settings, and by Retry. */
+    onLoadSubscriptions: () -> Unit = {},
     onFallbackChannelChange: (FallbackChannel?) -> Unit = {},
     /** The bike found on first use; null until found or once forgotten. */
     rememberedBike: RememberedBike? = null,
@@ -85,6 +91,7 @@ fun SettingsScreen(
     backupWorking: Boolean = false,
 ) {
     ScreenOrientation(Orientation.Portrait)
+    LaunchedEffect(Unit) { onLoadSubscriptions() }
     var steadyWattsText by rememberSaveable { mutableStateOf("") }
     val newSteadyWatts = parseSteadyWatts(steadyWattsText)
     val current = steadyWattsChanges.firstOrNull()?.newWatts
@@ -158,7 +165,14 @@ fun SettingsScreen(
             }
 
             SectionCard(title = stringResource(R.string.fallback_channel)) {
-                FallbackChannelSetting(fallbackChannel, subscriptions, onFallbackChannelChange)
+                FallbackChannelSetting(
+                    chosen = fallbackChannel,
+                    subscriptions = subscriptions,
+                    status = subscriptionsStatus,
+                    onSignIn = onSignInToYouTube,
+                    onRetry = onLoadSubscriptions,
+                    onChange = onFallbackChannelChange,
+                )
             }
 
             SectionCard(title = stringResource(R.string.devices)) {
@@ -261,11 +275,15 @@ private fun BackupSetting(
 /**
  * The one Fallback Channel: shown with Clear once chosen, and chosen from the
  * channels the rider subscribes to, so its live stream can end every Ride Queue.
+ * With none to choose from, it says why, as [status] has it.
  */
 @Composable
 private fun FallbackChannelSetting(
     chosen: FallbackChannel?,
     subscriptions: List<Channel>,
+    status: LoadStatus,
+    onSignIn: () -> Unit,
+    onRetry: () -> Unit,
     onChange: (FallbackChannel?) -> Unit,
 ) {
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -287,7 +305,14 @@ private fun FallbackChannelSetting(
     }
     if (choosing) {
         if (subscriptions.isEmpty()) {
-            Text(stringResource(R.string.fallback_channel_needs_subscriptions), style = MaterialTheme.typography.bodyMedium)
+            LoadStatusRow(
+                status,
+                loadingText = stringResource(R.string.feed_refreshing),
+                emptyText = stringResource(R.string.channels_empty),
+                onSignIn = onSignIn,
+                onRetry = onRetry,
+                signInText = stringResource(R.string.fallback_channel_sign_in_needed),
+            )
         }
         for (channel in subscriptions) {
             TextButton(

@@ -173,6 +173,8 @@ class MainActivity : ComponentActivity() {
                         onSignInToYouTube = signInToYouTube,
                         fallbackChannel = fallbackChannel,
                         subscriptions = queueSources.feed.subscriptions,
+                        subscriptionsStatus = queueSources.feed.status,
+                        onLoadSubscriptions = queueViewModel::loadSubscriptions,
                         onFallbackChannelChange = riderViewModel::setFallbackChannel,
                         onBack = { showSettings = false },
                         version = BuildConfig.VERSION_NAME,
