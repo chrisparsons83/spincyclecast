@@ -12,7 +12,6 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import java.io.IOException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -167,10 +166,8 @@ class QueueBuilderTest {
     @Test
     fun `the subscriptions survive an upload read failing on the first load`() = runTest {
         gateway.addChannel("chess", "Chess Club")
-        val uploadsFailing = object : YouTubeGateway by gateway {
-            override suspend fun playlistItems(playlistId: String, pageToken: String?): PlaylistPage = throw IOException("500")
-        }
-        val builder = QueueBuilder(uploadsFailing, clock, region = "US", scope = backgroundScope)
+        gateway.uploadsFailing = true
+        val builder = builder()
 
         builder.refreshFeed()
         runCurrent()

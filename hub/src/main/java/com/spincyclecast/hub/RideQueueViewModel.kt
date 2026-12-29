@@ -71,7 +71,7 @@ class RideQueueViewModel(
 
     override fun refreshFeed() = builder.refreshFeed()
 
-    /** Fetches the channels Settings lists unless they are in; see [QueueBuilder.loadSubscriptions]. */
+    /** Fetches the whole feed, for the channels Settings lists, unless they are in; see [QueueBuilder.loadSubscriptions]. */
     fun loadSubscriptions() = builder.loadSubscriptions()
 
     override fun refreshOwnPlaylists() = builder.refreshOwnPlaylists()

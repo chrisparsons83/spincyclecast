@@ -45,13 +45,13 @@ import com.spincyclecast.hub.youtube.Broadcast
 import com.spincyclecast.hub.youtube.FakeYouTubeGateway
 import com.spincyclecast.hub.youtube.PlaylistPage
 import com.spincyclecast.hub.youtube.YouTubeGateway
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.IOException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -176,15 +176,26 @@ class RideQueueBuilderScreenTest {
 
     @Test
     fun `when the uploads can't be read, the feed says so and the channels are still listed`() {
-        val uploadsFailing = object : YouTubeGateway by gateway {
-            override suspend fun playlistItems(playlistId: String, pageToken: String?): PlaylistPage = throw IOException("500")
-        }
-        showBuilder(uploadsFailing)
+        gateway.uploadsFailing = true
+        showBuilder()
         assertEquals(true, listed("Couldn't reach YouTube."))
 
         tap("Channels")
 
         assertEquals(true, listed("Couldn't reach YouTube."))
+        assertEquals(true, listed("Chess Club"))
+    }
+
+    @Test
+    fun `while the uploads are still loading, the channels are listed under the loading row`() {
+        val uploadsPending = object : YouTubeGateway by gateway {
+            override suspend fun playlistItems(playlistId: String, pageToken: String?): PlaylistPage = awaitCancellation()
+        }
+        showBuilder(uploadsPending)
+
+        tap("Channels")
+
+        assertEquals(true, listed("Refreshing your subscriptions"))
         assertEquals(true, listed("Chess Club"))
     }
 
