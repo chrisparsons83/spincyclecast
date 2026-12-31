@@ -32,11 +32,11 @@ sealed interface TelemetryOverlay {
     data object Hidden : TelemetryOverlay
 
     /**
-     * The four cards docked to [side], drawn from the latest [frame], with
-     * the Workout's [steps] for the Step card's mini profile (none for a Free
-     * Ride). Until the first frame arrives every number shows no value. While
-     * [disconnected], no frame has come for a few seconds: the cards dim and
-     * say the phone is disconnected.
+     * The tiles docked to [side], drawn from the latest [frame], with the
+     * Workout's [steps] for the Watts Guide (none for a Free Ride). Until the
+     * first frame arrives every number shows no value. While [disconnected],
+     * no frame has come for a few seconds: the tiles dim and say the phone is
+     * disconnected.
      */
     data class Showing(
         val side: OverlaySide,

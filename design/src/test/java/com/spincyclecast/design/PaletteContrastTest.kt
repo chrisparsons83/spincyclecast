@@ -9,7 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * Every pair #84 lists, and the Telemetry Overlay's banner and step-profile
+ * Every pair #84 lists, and the Telemetry Overlay's banner, tile and chart
  * pairs, stay readable by the WCAG contrast ratio however the palette is
  * retuned. Translucent colours are composited over what they sit on.
  */
@@ -106,13 +106,32 @@ class PaletteContrastTest {
     }
 
     @Test
-    fun `the lost mark and step-profile colours stand out on the TV card over white and black video`() {
+    fun `dark text reads on an out-of-range tile and on the next card's last 10 seconds`() {
+        assertContrast("text on under", Palette.OnSolidFill, Palette.BandUnder, TEXT)
+        assertContrast("text on over", Palette.OnSolidFill, Palette.BandOver, TEXT)
+        assertContrast("text on highlight", Palette.OnSolidFill, Palette.Highlight, TEXT)
+    }
+
+    @Test
+    fun `white text and the charts' colours read on an in-range tile over any video`() {
+        // The tint and the card only mix colours, so no video is harder than the hardest of these corners.
+        val videos = listOf(0f, 1f).flatMap { r -> listOf(0f, 1f).flatMap { g -> listOf(0f, 1f).map { b -> Color(r, g, b) } } }
+        for (video in videos) {
+            val tile = Palette.InRangeTint.compositeOver(Palette.TvCardFill.compositeOver(video))
+            assertContrast("text over $video", Palette.TextPrimary, tile, TEXT)
+            assertContrast("the Cadence Band over $video", Palette.BandIn, tile, GRAPHIC)
+            assertContrast("the heart-rate line over $video", Palette.HeartRate, tile, GRAPHIC)
+        }
+    }
+
+    @Test
+    fun `the lost mark and the charts' colours stand out on the TV card over white and black video`() {
         for (video in listOf(Color.White, Color.Black)) {
             val card = Palette.TvCardFill.compositeOver(video)
             assertContrast("lost mark over $video", Palette.Lost, card, GRAPHIC)
-            for ((fraction, colour) in Palette.IntensityStops) {
-                assertContrast("intensity at $fraction of Steady Watts over $video", colour, card, GRAPHIC)
-            }
+            assertContrast("the step being ridden over $video", Palette.GuideCurrent, card, GRAPHIC)
+            assertContrast("the Cadence Band over $video", Palette.BandIn, card, GRAPHIC)
+            assertContrast("the heart-rate line over $video", Palette.HeartRate, card, GRAPHIC)
         }
     }
 

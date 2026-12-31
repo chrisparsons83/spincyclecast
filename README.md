@@ -7,7 +7,7 @@ phone. The **Ride Hub** (an Android phone) reads the bike and the **HR Strap**
 a Google TV device) plays your videos in YouTube's own TV app and draws the
 **Telemetry Overlay**, the live ride numbers, on top.
 
-<img src="docs/screenshots/tv/overlay-strip.png" width="600" alt="The TV during a Workout: a video fills the screen, and a strip of cards on the right shows the time left in the step, watts against their target, knob and cadence, and heart rate">
+<img src="docs/screenshots/tv/overlay-strip.png" width="600" alt="The TV during a Workout: a video fills the screen, and a strip of tiles on the right shows the time left in the step, the next step, a chart of the steps coming down towards the rider's watts, a cadence gauge, and heart rate with a small chart">
 
 This is a personal project built for one rider, not affiliated with BowFlex or
 YouTube. You are free to fork it, but there is no promise of support.
@@ -45,7 +45,13 @@ video and end the ride. You watch the TV.
 The overlay is a strip on the left or right, as in the picture at the top, or a
 band along the top or bottom.
 
-<img src="docs/screenshots/tv/overlay-band.png" width="600" alt="The TV with the Telemetry Overlay as a band of four cards along the bottom of the video">
+Its biggest tile, the **Watts Guide**, shows the watts to aim for over the next
+2 minutes moving towards you, and a white line for the last 30 seconds you rode.
+Tiles change colour so you notice without reading: faint green on target, solid
+blue under it, solid coral over it. The next step's tile turns yellow 10 seconds
+before it starts.
+
+<img src="docs/screenshots/tv/overlay-band.png" width="600" alt="The TV with the Telemetry Overlay as a band of five tiles along the bottom of the video. The Watts Guide is solid coral: the rider's line has climbed above the current step's watts">
 
 ### 5. If a signal is lost
 
@@ -53,7 +59,7 @@ band along the top or bottom.
 HR Strap for about three seconds. The phone and the TV both say so, and a lost
 bike soon pauses the ride.
 
-<img src="docs/screenshots/tv/signal-lost.png" width="600" alt="The TV with a red banner reading Bike Signal Lost, pausing in 7 seconds, and dashes where the bike's numbers were">
+<img src="docs/screenshots/tv/signal-lost.png" width="600" alt="The TV with a red banner reading Bike Signal Lost, pausing in 7 seconds, and dashes with a red dot where the watts and cadence were">
 
 ### 6. See how it went
 

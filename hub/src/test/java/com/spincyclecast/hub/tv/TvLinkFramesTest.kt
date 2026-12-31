@@ -113,7 +113,7 @@ class TvLinkFramesTest {
     }
 
     @Test
-    fun `the frame for a second carries that second's Sample in its average watts and kcal`() = runTest(dispatcher) {
+    fun `the frame for a second carries that second's Sample in its watts, the last 30 seconds and kcal`() = runTest(dispatcher) {
         val ride = startRide(
             simulatedRide {
                 segment(10.seconds, watts = 100, cadenceRpm = 80.0, resistance = 20)
@@ -123,8 +123,10 @@ class TvLinkFramesTest {
         advance(11.seconds)
 
         val frame = overlayFrames().last { it.elapsedSeconds == 11 }
-        // Ten seconds at 100 W and this second's 600 W: 1600 W·s is 145 W average and 1.6 kJ, about 2 kcal.
-        assertEquals(145, frame.averageWatts)
+        // The last three seconds were ridden at 100, 100 and 600 W.
+        assertEquals(267, frame.watts)
+        assertEquals(List(10) { 100 } + 267, frame.recentWatts)
+        // Ten seconds at 100 W and this second's 600 W: 1.6 kJ, about 2 kcal.
         assertEquals(2, frame.kcal)
         endRide(ride)
     }

@@ -11,13 +11,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.spincyclecast.shared.CurrentStep
-import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
-import com.spincyclecast.shared.NextStep
 import com.spincyclecast.shared.OverlaySide
-import com.spincyclecast.shared.RpmBand
-import com.spincyclecast.shared.WattRange
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -42,20 +37,20 @@ class ScreenshotTest {
 
     @Test
     fun `Telemetry Overlay as a right-side strip during a Workout`() = capture("overlay-strip") {
-        Strip(frame)
+        Strip(previewFrame)
     }
 
     @Test
-    fun `Telemetry Overlay as a bottom band`() = capture("overlay-band") {
+    fun `Telemetry Overlay as a bottom band, with the watts over`() = capture("overlay-band") {
         TelemetryCards(
-            TelemetryOverlay.Showing(OverlaySide.Bottom, previewSteps, frame),
+            TelemetryOverlay.Showing(OverlaySide.Bottom, previewSteps, previewOver),
             Modifier.align(Alignment.BottomCenter).overlayWindowSize(OverlaySide.Bottom),
         )
     }
 
     @Test
     fun `Signal Lost banner`() = capture("signal-lost") {
-        Strip(frame.copy(watts = null, wattsFit = null, knob = null, cadenceRpm = null, cadenceBand = null, cadenceFit = null, bikeLost = true))
+        Strip(previewBikeLost)
         // Beside a right strip the banner's window takes the rest of the width.
         SignalBanner(
             OverlayBanner("Bike Signal Lost · pausing in 7 s", lost = true),
@@ -81,12 +76,4 @@ class ScreenshotTest {
         }
         compose.onRoot().captureRoboImage("$name.png")
     }
-
-    private val frame = HubMessage.OverlayFrame(
-        watts = 168, wattsFit = Fit.In, averageWatts = 131,
-        step = CurrentStep("Interval 2/2", index = 4, WattRange(160, 175), secondsLeft = 45),
-        nextStep = NextStep("Cool-down", WattRange(80, 95), lengthSeconds = 120),
-        knob = 36, cadenceRpm = 92, cadenceBand = RpmBand(88, 95), cadenceFit = Fit.In,
-        heartRateBpm = 151, kcal = 212, elapsedSeconds = 615, remainingSeconds = 165,
-    )
 }

@@ -43,8 +43,6 @@ class RideInProgress private constructor(
     val steps: List<WorkoutStep>,
     /** The Workout's Planned Length; null for a Free Ride, which has none. */
     val plannedLengthSeconds: Int?,
-    /** The Steady Watts the steps were scaled from, nudge included; null for a Free Ride. */
-    val nudgedSteadyWatts: Int?,
     /** The Endurance HR band an Endurance ride is ridden to; null for any other ride. */
     val enduranceHrBand: HrBand?,
     /** The Cue engine for a Workout; null for a Free Ride, which has no targets. */
@@ -64,7 +62,7 @@ class RideInProgress private constructor(
 
     private val _soFar = MutableStateFlow(rideSoFar(recorded))
 
-    /** The ride's recent and average watts and its kcal, from the Samples recorded so far. */
+    /** The ride's last 30 seconds of watts and heart rate and its kcal, from the Samples recorded so far. */
     val soFar: StateFlow<RideSoFar> = _soFar.asStateFlow()
 
     private var openPause: Pause? = null
@@ -172,7 +170,6 @@ class RideInProgress private constructor(
                 recorder = recorder,
                 steps = emptyList(),
                 plannedLengthSeconds = null,
-                nudgedSteadyWatts = null,
                 enduranceHrBand = null,
                 cueEngine = null,
                 initialSamples = emptyList(),
@@ -226,7 +223,6 @@ class RideInProgress private constructor(
                 recorder = recorder,
                 steps = steps,
                 plannedLengthSeconds = plannedLengthSeconds,
-                nudgedSteadyWatts = steadyWatts + plan.nudgeWatts,
                 enduranceHrBand = hrBand.takeIf { plan.family == WorkoutFamily.Endurance },
                 cueEngine = CueEngine(steps, plan.family, hrBand, knobHints, cadenceCurves),
                 initialSamples = emptyList(),
@@ -271,7 +267,6 @@ class RideInProgress private constructor(
                 recorder = recorder,
                 steps = steps,
                 plannedLengthSeconds = ride.plannedLengthSeconds,
-                nudgedSteadyWatts = ride.steadyWatts?.let { it + (ride.nudgeWatts ?: 0) },
                 enduranceHrBand = band.takeIf { ride.workoutFamily == WorkoutFamily.Endurance },
                 cueEngine = cueEngine,
                 initialSamples = samples,

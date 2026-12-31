@@ -431,6 +431,7 @@ class TvLinkRideTest {
         assertEquals(3, sync.steps.size)
         assertTrue(sync.frame.elapsedSeconds >= 2, "the current frame, not the first second: $sync")
         assertEquals(150, sync.frame.watts)
+        assertEquals(List(minOf(sync.frame.elapsedSeconds, 30)) { 150 }, sync.frame.recentWatts, "the last 30 seconds, with nothing more to wait for")
         rideHub.endRide()
     }
 

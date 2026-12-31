@@ -24,6 +24,10 @@ _Avoid_: zoom, safe area, bezel
 Exactly what the Telemetry Overlay shows at one moment of a ride, worked out on the Ride Hub and sent to the TV Companion on every second of the ride clock, and at once when the ride pauses or resumes or a Signal Lost changes, so the TV never disagrees with the Ride Screen.
 _Avoid_: tick, update, telemetry packet
 
+**Watts Guide**:
+The chart on the Telemetry Overlay that shows the watt bands of the Workout's steps moving towards the rider, with the last 30 seconds ridden and the next 2 minutes to come.
+_Avoid_: map, mini profile, step profile (the whole Workout's shape on the Ride Hub)
+
 **Ride Screen**:
 The Ride Hub's landscape screen during every ride, whether or not the Telemetry Overlay is showing: large controls (overlay side and visibility, pause, skip video, end) with the live numbers kept to one compact row, since the rider watches the TV.
 _Avoid_: dashboard, phone overlay
