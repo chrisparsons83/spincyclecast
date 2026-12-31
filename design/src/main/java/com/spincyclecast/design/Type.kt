@@ -46,10 +46,10 @@ object RideHubType {
     val LiveNumbers = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 34.sp)
         .withTabularFigures()
 
-    /** The Ride Screen's Pause label. */
-    val PauseLabel = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 34.sp)
+    /** The Ride Screen's overlay pad arrows. */
+    val ArrowLabel = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 34.sp)
 
-    /** The Ride Screen's other big button labels. */
+    /** The Ride Screen's big button labels: Pause, Skip video, End ride and the overlay's show or hide. */
     val BigButtonLabel = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp)
 }
 

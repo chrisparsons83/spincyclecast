@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.spincyclecast.hub.debug.TelemetrySourceChoice
 import com.spincyclecast.hub.queue.PlaylistFailure
@@ -189,6 +191,25 @@ class RideScreenTest {
 
         compose.onNodeWithText("Show overlay").assertIsNotEnabled()
         compose.onNodeWithText("TV needs the overlay permission").assertIsDisplayed()
+    }
+
+    @Test
+    fun `Pause is no wider than Skip video, so the overlay pad is the largest control`() {
+        show(TvStatus.Connected, tvPlaylistStatus = PlaylistStatus.Opened)
+
+        val pause = compose.onNode(hasClickAction() and hasText("Pause")).widthDp()
+        val skip = compose.onNodeWithText("Skip video").widthDp()
+        assertTrue(pause <= skip, "Pause is $pause wide, Skip video $skip")
+    }
+
+    @Test
+    fun `every arrow of the overlay pad is at least 96 dp wide to hit`() {
+        show(TvStatus.Connected)
+
+        listOf("left", "top", "right", "bottom").forEach {
+            val arrow = compose.onNodeWithContentDescription("Dock the overlay $it").widthDp()
+            assertTrue(arrow >= 96.dp, "the $it arrow is $arrow wide")
+        }
     }
 
     @Test
@@ -445,6 +466,8 @@ class RideScreenTest {
             ),
         )
     }
+
+    private fun SemanticsNodeInteraction.widthDp(): Dp = getUnclippedBoundsInRoot().let { it.right - it.left }
 
     private fun controls() =
         listOf("left", "top", "right", "bottom").map { compose.onNodeWithContentDescription("Dock the overlay $it") } +

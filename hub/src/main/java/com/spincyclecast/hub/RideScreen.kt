@@ -108,9 +108,10 @@ fun RideScreen(
 
 /**
  * Large controls with the live numbers kept to one compact row, since the
- * rider watches the TV. Pause / Resume is the largest button, with a PAUSED chip
- * while paused. The row also shows the time left, and chips say which of the
- * bike, HR Strap and TV Companion are up. A full-width bar warns when the bike
+ * rider watches the TV. The overlay pad is the largest control; Pause / Resume
+ * is one of the big buttons, with a PAUSED chip while paused. The row also
+ * shows the time left, and chips say which of the bike, HR Strap and TV
+ * Companion are up. A full-width bar warns when the bike
  * or HR Strap is Signal Lost; that device's chip says so, and its numbers show
  * no value with a small red mark. A Workout adds a one-line step readout with its Cadence Band
  * or knob hint, time in band and one cue. The TV chip also says whether it is playing the
@@ -229,24 +230,27 @@ fun RideScreen(
                     }
                 }
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OverlayPad(overlay, onDockOverlay, onToggleOverlay, Modifier.fillMaxHeight().width(280.dp))
-                    GradientButton(
-                        onClick = if (paused) onResume else onPause,
-                        modifier = Modifier.weight(2f).fillMaxHeight(),
-                    ) {
-                        Text(
-                            stringResource(if (paused) R.string.resume else R.string.pause),
-                            style = RideHubType.PauseLabel,
-                        )
-                    }
+                    OverlayPad(overlay, onDockOverlay, onToggleOverlay, Modifier.fillMaxHeight().width(OVERLAY_PAD_WIDTH))
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        GlassButton(
-                            onClick = onSkipVideo,
-                            enabled = tvStatus == TvStatus.Connected && tvPlaylistStatus == PlaylistStatus.Opened,
-                            contentPadding = SHRINKING_PADDING,
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                        ) {
-                            Text(stringResource(R.string.skip_video), style = RideHubType.BigButtonLabel)
+                        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            GradientButton(
+                                onClick = if (paused) onResume else onPause,
+                                contentPadding = SHRINKING_PADDING,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            ) {
+                                Text(
+                                    stringResource(if (paused) R.string.resume else R.string.pause),
+                                    style = RideHubType.BigButtonLabel,
+                                )
+                            }
+                            GlassButton(
+                                onClick = onSkipVideo,
+                                enabled = tvStatus == TvStatus.Connected && tvPlaylistStatus == PlaylistStatus.Opened,
+                                contentPadding = SHRINKING_PADDING,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            ) {
+                                Text(stringResource(R.string.skip_video), style = RideHubType.BigButtonLabel)
+                            }
                         }
                         GlassButton(
                             onClick = { confirmingEnd = true },
@@ -426,6 +430,12 @@ private fun failureMessage(failure: PlaylistFailure): String = when (failure) {
 /** No padding above or below, so a button the notices have squeezed keeps its label whole. */
 private val SHRINKING_PADDING = PaddingValues(horizontal = 16.dp)
 
+/** The overlay pad is the Ride Screen's largest control: its arrows are the ones the rider moves the numbers with. */
+private val OVERLAY_PAD_WIDTH = 360.dp
+
+/** Each of the pad's four arrows is this wide, so each is easy to hit. */
+private val ARROW_WIDTH = 96.dp
+
 /** The most height the videos named take: a line and the top of the next, which shows there is more. */
 private val NOTICE_HEIGHT = 28.dp
 
@@ -479,16 +489,16 @@ private fun OverlayPad(
                 this.selected = selected
             },
         ) {
-            Text(arrow, style = RideHubType.BigButtonLabel)
+            Text(arrow, style = RideHubType.ArrowLabel)
         }
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val cell = Modifier.fillMaxHeight()
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
-            Arrow(OverlaySide.Top, cell.width(88.dp))
+            Arrow(OverlaySide.Top, cell.width(ARROW_WIDTH))
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Arrow(OverlaySide.Left, cell.width(64.dp))
+            Arrow(OverlaySide.Left, cell.width(ARROW_WIDTH))
             GlassButton(
                 onClick = onToggle,
                 enabled = !overlay.permissionMissing,
@@ -497,14 +507,14 @@ private fun OverlayPad(
             ) {
                 Text(
                     stringResource(if (overlay.visible) R.string.hide_overlay else R.string.show_overlay),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = RideHubType.BigButtonLabel,
                     textAlign = TextAlign.Center,
                 )
             }
-            Arrow(OverlaySide.Right, cell.width(64.dp))
+            Arrow(OverlaySide.Right, cell.width(ARROW_WIDTH))
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
-            Arrow(OverlaySide.Bottom, cell.width(88.dp))
+            Arrow(OverlaySide.Bottom, cell.width(ARROW_WIDTH))
         }
     }
 }
