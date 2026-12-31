@@ -35,8 +35,8 @@ playing if the videos run out.
 ### 3. Ride
 
 The phone turns sideways into the **Ride Screen**: what to do now, one row of
-live numbers, and large buttons to pause, skip the video, move or hide the
-overlay and end the ride. You watch the TV.
+live numbers, and large buttons to move or hide the overlay, pause, skip the
+video and end the ride. You watch the TV.
 
 <img src="docs/screenshots/hub/ride-screen.png" width="600" alt="The Ride Screen during an interval: the watt target, its Cadence Band and a cue to spin up, live watts, heart rate, cadence and knob, and buttons for the overlay, pause, skip video and end ride">
 

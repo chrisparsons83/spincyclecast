@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import com.spincyclecast.hub.debug.TelemetrySourceChoice
 import com.spincyclecast.hub.queue.PlaylistFailure
@@ -48,6 +49,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -194,23 +196,108 @@ class RideScreenTest {
     }
 
     @Test
-    fun `Pause is no wider than Skip video, so the overlay pad is the largest control`() {
-        show(TvStatus.Connected, tvPlaylistStatus = PlaylistStatus.Opened)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w891dp-h411dp-land")
+    fun `the overlay pad takes about half the controls strip`() = assertPadTakesHalfTheStrip()
 
-        val pause = compose.onNode(hasClickAction() and hasText("Pause")).widthDp()
-        val skip = compose.onNodeWithText("Skip video").widthDp()
-        assertTrue(pause <= skip, "Pause is $pause wide, Skip video $skip")
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `on a small phone the overlay pad still takes about half the controls strip`() = assertPadTakesHalfTheStrip()
+
+    // The sizes to beat are what each arrow measured when Pause was the largest button (#118).
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w891dp-h411dp-land")
+    fun `every arrow of the overlay pad is a larger target than beside a large Pause`() {
+        showWorkout { RidePlaylist.NoQueue() }
+
+        for ((side, areaBefore) in listOf("left" to 64 * 61, "right" to 64 * 61, "top" to 88 * 61, "bottom" to 88 * 61)) {
+            val arrow = arrow(side).bounds()
+            val area = (arrow.right - arrow.left).value * (arrow.bottom - arrow.top).value
+            assertTrue(area > areaBefore, "the $side arrow is $arrow")
+        }
     }
 
     @Test
-    fun `every arrow of the overlay pad is at least 96 dp wide to hit`() {
-        show(TvStatus.Connected)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w891dp-h411dp-land")
+    fun `the overlay pad is laid out like the TV, each arrow where the overlay goes`() {
+        showWorkout { RidePlaylist.NoQueue() }
 
-        listOf("left", "top", "right", "bottom").forEach {
-            val arrow = compose.onNodeWithContentDescription("Dock the overlay $it").widthDp()
-            assertTrue(arrow >= 96.dp, "the $it arrow is $arrow wide")
+        val left = arrow("left").bounds()
+        val right = arrow("right").bounds()
+        val top = arrow("top").bounds()
+        val bottom = arrow("bottom").bounds()
+        val toggle = button("Hide overlay").bounds()
+        for (side in listOf(left, right)) {
+            assertDpEquals(top.top, side.top, "a side arrow starts at the pad's top")
+            assertDpEquals(bottom.bottom, side.bottom, "a side arrow ends at the pad's bottom")
         }
+        for (stacked in listOf(top, bottom)) {
+            assertDpEquals(toggle.left, stacked.left, "▲ and ▼ line up with show or hide")
+            assertDpEquals(toggle.right, stacked.right, "▲ and ▼ line up with show or hide")
+            assertDpEquals(toggle.bottom - toggle.top, stacked.bottom - stacked.top, "▲ and ▼ are as tall as show or hide")
+        }
+        assertTrue(left.right <= toggle.left && toggle.right <= right.left, "show or hide sits between ◀ and ▶")
+        assertTrue(top.bottom <= toggle.top && toggle.bottom <= bottom.top, "show or hide sits between ▲ and ▼")
     }
+
+    @Test
+    fun `Pause and Resume are the same size in the same place, as tall as the controls strip`() {
+        var paused by mutableStateOf(false)
+        show(TvStatus.Connected, paused = { paused })
+        val pause = button("Pause").bounds()
+
+        paused = true
+
+        assertEquals(pause, button("Resume").bounds())
+        assertDpEquals(arrow("left").bounds().top, pause.top, "Pause starts at the strip's top")
+        assertDpEquals(button("End ride").bounds().bottom, pause.bottom, "Pause ends at the strip's bottom")
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `on a small phone every big button's label keeps to one line`() {
+        var paused by mutableStateOf(false)
+        var overlay by mutableStateOf(TvOverlay(OverlaySide.Right, visible = true))
+        show(TvStatus.Connected, overlay = { overlay }, paused = { paused })
+
+        listOf("Hide overlay", "Skip video", "End ride").forEach(::assertOneLine)
+        paused = true
+        overlay = TvOverlay(OverlaySide.Right, visible = false)
+
+        listOf("Show overlay", "Resume").forEach(::assertOneLine)
+    }
+
+    private fun assertPadTakesHalfTheStrip() {
+        showWorkout { RidePlaylist.NoQueue() }
+
+        val padStart = arrow("left").bounds().left
+        val pad = arrow("right").bounds().right - padStart
+        val strip = button("End ride").bounds().right - padStart
+        val pause = button("Pause").bounds().let { it.right - it.left }
+        assertTrue(pad > pause, "the pad is $pad wide, Pause $pause")
+        assertTrue(pad / strip in 0.45f..0.55f, "the pad is $pad of a $strip strip")
+    }
+
+    private fun assertOneLine(text: String) {
+        val layout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text).assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+        assertEquals(1, layout.single().lineCount, "$text is one line")
+    }
+
+    private fun arrow(side: String) = compose.onNodeWithContentDescription("Dock the overlay $side")
+
+    private fun button(label: String) = compose.onNode(hasClickAction() and hasText(label))
+
+    private fun SemanticsNodeInteraction.bounds(): DpRect = getUnclippedBoundsInRoot()
+
+    // Weighted sizes are whole pixels, so shares of one width can differ by one.
+    private fun assertDpEquals(expected: Dp, actual: Dp, message: String) =
+        assertTrue(abs(expected.value - actual.value) <= 1f, "$message: expected $expected, was $actual")
 
     @Test
     fun `Skip video skips the video playing on the TV`() {
@@ -466,8 +553,6 @@ class RideScreenTest {
             ),
         )
     }
-
-    private fun SemanticsNodeInteraction.widthDp(): Dp = getUnclippedBoundsInRoot().let { it.right - it.left }
 
     private fun controls() =
         listOf("left", "top", "right", "bottom").map { compose.onNodeWithContentDescription("Dock the overlay $it") } +
