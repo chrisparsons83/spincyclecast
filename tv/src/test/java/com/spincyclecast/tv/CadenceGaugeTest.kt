@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
@@ -96,6 +97,15 @@ class CadenceGaugeTest {
         // The needle's tip reaches 3 dp past the 45 dp arc, whose centre is 16 dp from the gauge's foot.
         val gauge = compose.onNodeWithTag(NEEDLE).getUnclippedBoundsInRoot()
         assertTrue(low.bottom <= gauge.bottom - 16.dp - 48.dp, "$low is clear of the needle in $gauge")
+    }
+
+    @Test
+    fun `a band whose two ends round to the same rpm still shows a number each side`() {
+        draw(HubMessage.OverlayFrame(cadenceRpm = 98, cadenceBand = RpmBand(101, 101)))
+
+        val ends = compose.onAllNodesWithText("101")
+        val (left, right) = List(2) { ends[it].getUnclippedBoundsInRoot() }.sortedBy { it.left }
+        assertTrue(right.left - left.right >= 4.dp, "$left and $right")
     }
 
     private fun draw(first: HubMessage.OverlayFrame) {

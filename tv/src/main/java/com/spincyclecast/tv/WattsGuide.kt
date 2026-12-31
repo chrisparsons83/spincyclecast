@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.toSize
 import com.spincyclecast.design.Palette
 import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.OverlayStep
+import com.spincyclecast.shared.RECENT_SECONDS
 import com.spincyclecast.shared.WattRange
 
 /**
@@ -53,16 +54,11 @@ internal fun WattsGuide(
         val gap = STEP_GAP.toPx()
         val blocks = guide.blocks(steps, frame.elapsedSeconds)
         for (block in blocks) {
-            val area = if (upwards) block.area.inset(0f, gap / 2) else block.area.inset(gap / 2, 0f)
+            val area = guide.shortened(block.area, gap)
             drawRoundRect(blockColor(block.time, onSolidFill), area.topLeft, area.size, CornerRadius(3.dp.toPx()))
         }
-        val now = NOW_LINE.toPx()
-        val nowStart = guide.at(0f, scale.start).let { if (upwards) Offset(0f, it.y) else Offset(it.x, 0f) }
-        drawRect(
-            ink.copy(alpha = 0.7f),
-            topLeft = if (upwards) nowStart - Offset(0f, now / 2) else nowStart - Offset(now / 2, 0f),
-            size = if (upwards) Size(size.width, now) else Size(now, size.height),
-        )
+        val nowLine = guide.nowLine(NOW_LINE.toPx())
+        drawRect(ink.copy(alpha = 0.7f), nowLine.topLeft, nowLine.size)
         drawTrace(guide.trace(frame.recentWatts), Palette.GuideRider, 3.dp.toPx())
         for (block in blocks) {
             val text = measurer.measure(formatBand(block.watts), labelStyle)
@@ -81,8 +77,6 @@ private fun blockColor(time: StepTime, onSolidFill: Boolean): Color = when (time
     StepTime.Current -> if (onSolidFill) Palette.GuideCurrentOnSolidFill else Palette.GuideCurrent
     StepTime.Upcoming -> if (onSolidFill) Palette.GuideUpcomingOnSolidFill else Palette.GuideUpcoming
 }
-
-private fun Rect.inset(x: Float, y: Float) = Rect(left + x, top + y, maxOf(right - x, left + x), maxOf(bottom - y, top + y))
 
 /** Draws each of [runs] as an unbroken line; a run of one point is a dot as wide as the line. */
 internal fun DrawScope.drawTrace(runs: List<List<Offset>>, color: Color, width: Float) {
@@ -117,7 +111,7 @@ internal class GuideGeometry(
 ) {
     /** The point [seconds] from now (behind it when negative) at [watts], which stop at the scale's ends. */
     fun at(seconds: Float, watts: Float): Offset {
-        val time = (seconds + PAST_SECONDS) / (PAST_SECONDS + AHEAD_SECONDS)
+        val time = (seconds + RECENT_SECONDS) / (RECENT_SECONDS + AHEAD_SECONDS)
         val across = (watts.coerceIn(scale) - scale.start) / (scale.endInclusive - scale.start)
         return if (upwards) {
             Offset(edge + across * (size.width - 2 * edge), size.height * (1 - time))
@@ -126,17 +120,34 @@ internal class GuideGeometry(
         }
     }
 
+    /** The now line, [width] thick and right across the chart. */
+    fun nowLine(width: Float): Rect {
+        val now = at(0f, scale.start)
+        return if (upwards) {
+            Rect(0f, now.y - width / 2, size.width, now.y + width / 2)
+        } else {
+            Rect(now.x - width / 2, 0f, now.x + width / 2, size.height)
+        }
+    }
+
+    /** A step's [area] less half of [gap] at each end of its time, so it stands apart from the steps beside it. */
+    fun shortened(area: Rect, gap: Float): Rect = if (upwards) {
+        Rect(area.left, area.top + gap / 2, area.right, maxOf(area.bottom - gap / 2, area.top + gap / 2))
+    } else {
+        Rect(area.left + gap / 2, area.top, maxOf(area.right - gap / 2, area.left + gap / 2), area.bottom)
+    }
+
     /** The [steps] in view when [elapsed] seconds have been ridden. */
     fun blocks(steps: List<OverlayStep>, elapsed: Int): List<GuideBlock> = steps.mapNotNull { step ->
         val start = step.startSecond - elapsed
         val end = step.endSecond - elapsed
-        if (end <= -PAST_SECONDS || start >= AHEAD_SECONDS) return@mapNotNull null
+        if (end <= -RECENT_SECONDS || start >= AHEAD_SECONDS) return@mapNotNull null
         val time = when {
             end <= 0 -> StepTime.Past
             start <= 0 -> StepTime.Current
             else -> StepTime.Upcoming
         }
-        val from = at(maxOf(start, -PAST_SECONDS).toFloat(), step.watts.low.toFloat())
+        val from = at(maxOf(start, -RECENT_SECONDS).toFloat(), step.watts.low.toFloat())
         val to = at(minOf(end, AHEAD_SECONDS).toFloat(), step.watts.high.toFloat())
         GuideBlock(Rect(minOf(from.x, to.x), minOf(from.y, to.y), maxOf(from.x, to.x), maxOf(from.y, to.y)), time, step.watts)
     }
@@ -184,7 +195,6 @@ internal fun runsOf(values: List<Int?>, at: (secondsAgo: Int, value: Int) -> Off
     return runs
 }
 
-private const val PAST_SECONDS = 30
 private const val AHEAD_SECONDS = 120
 
 /** The scale's margin at each end: this much of the steps' range, and never less than this many watts. */

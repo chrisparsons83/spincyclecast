@@ -49,7 +49,7 @@ object Palette {
     val GlassBorder = Color(0x14FFFFFF)
 
     /**
-     * The Telemetry Overlay's card: [Base], see-through enough to show the video
+     * A Telemetry Overlay tile's glass: [Base], see-through enough to show the video
      * faintly and opaque enough that every overlay colour reads over it with
      * nothing else between, whatever the video.
      */
@@ -73,7 +73,7 @@ object Palette {
     /**
      * Over a Telemetry Overlay tile whose number is in range: quiet, so white
      * still reads on it. Out of range the tile fills solid with [BandUnder] or
-     * [BandOver], and the next step's card with [Highlight].
+     * [BandOver], and the next step's tile with [Highlight].
      */
     val InRangeTint = BandIn.copy(alpha = 0.26f)
 

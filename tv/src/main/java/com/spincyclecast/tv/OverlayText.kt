@@ -10,7 +10,7 @@ import com.spincyclecast.design.withTabularFigures
  * What the Telemetry Overlay and its banner write in: Inter with tabular
  * figures. The overlay windows have no theme around them, so each line asks
  * for it; sizes and weights are each line's own, read from across the room.
- * Inter is wider than the system font #78 laid the cards out for, so it is
+ * Inter is wider than the system font #78 laid the overlay out for, so it is
  * drawn in its large-text cut and tracked a little tighter: what keeps an
  * h:mm:ss clock whole in a strip.
  */

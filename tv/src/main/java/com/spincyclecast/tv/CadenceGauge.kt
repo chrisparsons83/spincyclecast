@@ -68,11 +68,11 @@ internal fun CadenceGauge(frame: HubMessage.OverlayFrame, radius: Dp, onSolidFil
     }
 }
 
-/** The Cadence Band on the arc, and its low and high just outside the two ends. */
+/** The Cadence Band on the arc, at least 1 rpm wide so it always shows, and its low and high just outside the two ends. */
 @Composable
 private fun BandSection(band: RpmBand, radius: Dp, color: Color) {
     val halfWidth by animateFloatAsState(
-        ((band.high - band.low) / 2f / (2 * REACH_RPM)).coerceAtMost(0.5f),
+        ((band.high - band.low).coerceAtLeast(1) / 2f / (2 * REACH_RPM)).coerceAtMost(0.5f),
         tween(EASE_MILLIS),
         label = "Cadence Band",
     )

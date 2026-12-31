@@ -18,9 +18,9 @@ import com.spincyclecast.shared.OverlaySide
 
 /**
  * The Signal Lost bar along the top of the TV, shaped like the overlay's
- * cards: the lost colour while a source is lost, the in-band colour for a
+ * tiles: the lost colour while a source is lost, the in-band colour for a
  * "back" message. It keeps Overscan's margin from the screen's edges, and a
- * card gap from the overlay where it faces the one docked to [dockedSide],
+ * tile's gap from the overlay where it faces the one docked to [dockedSide],
  * null with no overlay up.
  */
 @Composable

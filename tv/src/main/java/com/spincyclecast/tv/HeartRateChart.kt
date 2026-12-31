@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import com.spincyclecast.design.Palette
 import com.spincyclecast.shared.BpmBand
 import com.spincyclecast.shared.HubMessage
+import com.spincyclecast.shared.RECENT_SECONDS
 
 /**
  * The heart rate over the last 30 seconds, time running right, then a gap to
@@ -26,7 +27,7 @@ internal fun HeartRateChart(frame: HubMessage.OverlayFrame, onSolidFill: Boolean
             val up = (bpm.coerceIn(scale) - scale.start) / (scale.endInclusive - scale.start)
             return size.height - edge - up * (size.height - 2 * edge)
         }
-        fun x(secondsAgo: Int) = size.width * (PAST_SECONDS - secondsAgo) / (PAST_SECONDS + GAP_SECONDS)
+        fun x(secondsAgo: Int) = size.width * (RECENT_SECONDS - secondsAgo) / (RECENT_SECONDS + GAP_SECONDS)
 
         band?.let {
             val top = y(it.high.toFloat())
@@ -53,7 +54,6 @@ internal fun heartRateScale(recent: List<Int?>, band: BpmBand?): ClosedFloatingP
     return middle - reach..middle + reach
 }
 
-private const val PAST_SECONDS = 30
 private const val GAP_SECONDS = 10
 private const val BAND_MARGIN_BPM = 10f
 private const val MIN_RANGE_BPM = 30

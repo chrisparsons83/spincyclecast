@@ -193,6 +193,9 @@ data class WattRange(val low: Int, val high: Int)
 @Serializable
 data class RpmBand(val low: Int, val high: Int)
 
+/** How many of the ride clock's last seconds an Overlay Frame carries and the Telemetry Overlay's charts show. */
+const val RECENT_SECONDS: Int = 30
+
 /** An Endurance HR band, in whole beats per minute. */
 @Serializable
 data class BpmBand(val low: Int, val high: Int)

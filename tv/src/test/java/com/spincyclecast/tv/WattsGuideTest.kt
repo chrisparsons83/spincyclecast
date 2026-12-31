@@ -63,6 +63,14 @@ class WattsGuideTest {
     }
 
     @Test
+    fun `the now line crosses the whole chart, and a step stops short of its neighbours along time only`() {
+        assertEquals(Rect(0f, 119f, 100f, 121f), strip.nowLine(2f).rounded())
+        assertEquals(Rect(29f, 0f, 31f, 100f), band.nowLine(2f).rounded())
+        assertEquals(Rect(10f, 21f, 30f, 59f), strip.shortened(Rect(10f, 20f, 30f, 60f), gap = 2f))
+        assertEquals(Rect(91f, 70f, 129f, 90f), band.shortened(Rect(90f, 70f, 130f, 90f), gap = 2f))
+    }
+
+    @Test
     fun `watts beyond the scale stop at its edge`() {
         assertEquals(Offset(0f, 120f), strip.at(0f, 40f).rounded())
         assertEquals(Offset(100f, 120f), strip.at(0f, 320f).rounded())
