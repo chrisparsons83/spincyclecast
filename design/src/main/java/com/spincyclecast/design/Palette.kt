@@ -89,7 +89,10 @@ object Palette {
     /** ...and faint for those done. */
     val GuidePast = Accent.copy(alpha = 0.35f)
 
-    /** The same three on a solid fill. */
+    /** The rider's line and dot on the Watts Guide, white on every fill. */
+    val GuideRider = Color(0xFFFFFFFF)
+
+    /** The three steps' colours on a solid fill. */
     val GuideCurrentOnSolidFill = OnSolidFill.copy(alpha = 0.8f)
     val GuideUpcomingOnSolidFill = OnSolidFill.copy(alpha = 0.5f)
     val GuidePastOnSolidFill = OnSolidFill.copy(alpha = 0.25f)

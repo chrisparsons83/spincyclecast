@@ -119,6 +119,7 @@ class PaletteContrastTest {
         for (video in videos) {
             val tile = Palette.InRangeTint.compositeOver(Palette.TvCardFill.compositeOver(video))
             assertContrast("text over $video", Palette.TextPrimary, tile, TEXT)
+            assertContrast("the rider's line over $video", Palette.GuideRider, tile, GRAPHIC)
             assertContrast("the Cadence Band over $video", Palette.BandIn, tile, GRAPHIC)
             assertContrast("the heart-rate line over $video", Palette.HeartRate, tile, GRAPHIC)
         }
@@ -130,6 +131,7 @@ class PaletteContrastTest {
             val card = Palette.TvCardFill.compositeOver(video)
             assertContrast("lost mark over $video", Palette.Lost, card, GRAPHIC)
             assertContrast("the step being ridden over $video", Palette.GuideCurrent, card, GRAPHIC)
+            assertContrast("the rider's line over $video", Palette.GuideRider, card, GRAPHIC)
             assertContrast("the Cadence Band over $video", Palette.BandIn, card, GRAPHIC)
             assertContrast("the heart-rate line over $video", Palette.HeartRate, card, GRAPHIC)
         }

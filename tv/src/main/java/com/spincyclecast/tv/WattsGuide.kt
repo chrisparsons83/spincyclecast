@@ -63,7 +63,7 @@ internal fun WattsGuide(
             topLeft = if (upwards) nowStart - Offset(0f, now / 2) else nowStart - Offset(now / 2, 0f),
             size = if (upwards) Size(size.width, now) else Size(now, size.height),
         )
-        drawTrace(guide.trace(frame.recentWatts), Color.White, 3.dp.toPx())
+        drawTrace(guide.trace(frame.recentWatts), Palette.GuideRider, 3.dp.toPx())
         for (block in blocks) {
             val text = measurer.measure(formatBand(block.watts), labelStyle)
             guide.labelAt(block, text.size.toSize(), LABEL_GAP.toPx())?.let { drawText(text, topLeft = it) }
@@ -71,7 +71,7 @@ internal fun WattsGuide(
         frame.watts?.let {
             val dot = guide.at(0f, it.toFloat())
             drawCircle(Palette.Base, DOT.toPx() + 1.dp.toPx(), dot)
-            drawCircle(Color.White, DOT.toPx() - 1.dp.toPx(), dot)
+            drawCircle(Palette.GuideRider, DOT.toPx() - 1.dp.toPx(), dot)
         }
     }
 }

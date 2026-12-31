@@ -92,8 +92,9 @@ sealed interface HubMessage {
         val cadenceBand: RpmBand? = null,
         /**
          * [cadenceRpm] against [cadenceBand]. A matched step says under or over
-         * only where the cadence would be cued. Null without a band or cadence,
-         * and where it would be under or over in a step's first 10 seconds.
+         * only where the cadence would be cued, and a warm-up or cool-down is in
+         * band whenever the watts are. Null without a band or cadence, and where
+         * it would be under or over in a step's first 10 seconds.
          */
         val cadenceFit: Fit? = null,
         val heartRateBpm: Int? = null,
