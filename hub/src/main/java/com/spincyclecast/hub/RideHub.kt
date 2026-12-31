@@ -10,6 +10,7 @@ import com.spincyclecast.hub.queue.QueuedVideo
 import com.spincyclecast.hub.queue.RidePlaylist
 import com.spincyclecast.hub.queue.RidePlaylists
 import com.spincyclecast.hub.queue.WatchProgressTracker
+import com.spincyclecast.hub.ride.CadenceCurves
 import com.spincyclecast.hub.ride.KnobHintTable
 import com.spincyclecast.hub.ride.NoRideAlerter
 import com.spincyclecast.hub.ride.ResumableRide
@@ -97,6 +98,9 @@ private const val SHORT_RIDE_SECONDS = 5 * 60
 /** How many recent Samples the knob hint table learns from: a few rides' worth. */
 private const val KNOB_HINT_SAMPLE_LIMIT = 10_000
 
+/** How many recent Samples of each kind of ride the cadence curves learn from: a few rides' worth of each. */
+private const val CADENCE_CURVE_SAMPLE_LIMIT = 10_000
+
 /**
  * Runs one ride at a time for the whole app, so the ride outlives the screens.
  * The ride service starts the ride and keeps it recording; ending it saves the
@@ -168,7 +172,7 @@ class RideHub(
                 val watts = steadyWatts() ?: return@withLock
                 RideInProgress.startWorkout(
                     plan, watts, hrBand(), source, clock, wallClock, rides, recordingScope, alerter,
-                    knobHints(), queue,
+                    knobHints(), cadenceCurves(), queue,
                 )
             }
         }
@@ -215,7 +219,7 @@ class RideHub(
         if (_state.value is RideHubState.Riding) return@withLock
         incompleteRide(rideId) ?: return@withLock
         val resumed = RideInProgress.resume(
-            rideId, newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter, knobHints(),
+            rideId, newTelemetrySource(), clock, wallClock, rides, recordingScope, alerter, knobHints(), cadenceCurves(),
         )
         // The TV is likely still playing the playlist written when the ride began.
         val playlist = rides.ride(rideId)?.playlistId?.let { MutableStateFlow(RidePlaylist.Ready(it)) } ?: NO_PLAYLIST
@@ -398,6 +402,11 @@ class RideHub(
     /** The rider's own resistance × cadence → watts table, learned from their recent Samples. */
     private suspend fun knobHints(): KnobHintTable =
         KnobHintTable.learnedFrom(rides.recentSamples(KNOB_HINT_SAMPLE_LIMIT))
+
+    /** The rider's own watts-by-cadence curve at each knob, learned from the recent Samples of each kind of ride. */
+    private suspend fun cadenceCurves(): CadenceCurves = CadenceCurves.learnedFrom(
+        (WorkoutFamily.entries + null).flatMap { rides.recentSamplesOf(it, CADENCE_CURVE_SAMPLE_LIMIT) },
+    )
 
     /** Deletes the ride [rideId] along with its Samples, pauses and Ride Queue, and its YouTube playlist in the background. */
     private suspend fun deleteWithPlaylist(rideId: Long) {

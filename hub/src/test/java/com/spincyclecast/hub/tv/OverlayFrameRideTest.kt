@@ -9,6 +9,8 @@ import com.spincyclecast.hub.RideHub
 import com.spincyclecast.hub.RideHubState
 import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.RidePlan
+import com.spincyclecast.hub.ride.measuredSamples
+import com.spincyclecast.hub.ride.steadySamples
 import com.spincyclecast.hub.settings.HrBand
 import com.spincyclecast.hub.signalBannerText
 import com.spincyclecast.hub.stepNameRes
@@ -29,6 +31,7 @@ import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.NextStep
 import com.spincyclecast.shared.OverlayStep
+import com.spincyclecast.shared.RpmBand
 import com.spincyclecast.shared.WattRange
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -183,6 +186,72 @@ class OverlayFrameRideTest {
     }
 
     @Test
+    fun `a matched step's frame carries the Cadence Band at the knob, and marks cadence only where it would be cued`() = runTest(dispatcher) {
+        seedRide(WorkoutFamily.Intervals, measuredSamples())
+        // The first interval starts at 5 minutes; 200 W Steady Watts would be past the measured curve.
+        val script = simulatedRide {
+            segment(5.minutes + 10.seconds, watts = 130, cadenceRpm = 80.0, resistance = 32)
+            segment(10.seconds, watts = 187, cadenceRpm = 103.0, resistance = 32)
+            segment(10.seconds, watts = 160, cadenceRpm = 96.0, resistance = 32)
+            segment(10.seconds, watts = 160, cadenceRpm = 108.0, resistance = 32)
+            segment(5.seconds, watts = 160, cadenceRpm = 96.0, resistance = 36)
+            segment(30.minutes, watts = 160, cadenceRpm = 96.0, resistance = 32)
+        }
+        val ride = startRide(script, shortIntervals, steadyWatts = 130)
+
+        val onTarget = frameAfter(ride, 5.minutes + 19.seconds)
+        assertEquals(CurrentStep("Interval 1/5", index = 2, WattRange(169, 202), secondsLeft = 41), onTarget.step)
+        assertEquals(RpmBand(99, 106), onTarget.cadenceBand)
+        assertEquals(Fit.In, onTarget.cadenceFit)
+        assertEquals(null, onTarget.knobHint)
+        assertEquals(null, onTarget.cadenceHintRpm)
+        assertEquals(null, onTarget.knobFit)
+
+        assertEquals(Fit.Under, frameAfter(ride, 10.seconds).cadenceFit, "160 W at 96 rpm: spin up")
+        assertEquals(Fit.In, frameAfter(ride, 10.seconds).cadenceFit, "160 W at 108 rpm: spinning down would not help")
+
+        val unlearned = frameAfter(ride, 5.seconds)
+        assertEquals(36, unlearned.knob)
+        assertEquals(null, unlearned.cadenceBand, "nothing is learned at knob 36")
+        assertEquals(null, unlearned.cadenceFit)
+
+        assertEquals(RpmBand(99, 106), frameAfter(ride, 5.seconds).cadenceBand, "back at a learned knob")
+        ride.end()
+    }
+
+    @Test
+    fun `turning the knob while paused moves the Cadence Band`() = runTest(dispatcher) {
+        seedRide(WorkoutFamily.Intervals, measuredSamples())
+        val script = simulatedRide {
+            segment(5.minutes + 10.seconds, watts = 187, cadenceRpm = 103.0, resistance = 32)
+            segment(10.seconds, watts = 0, cadenceRpm = 0.0, resistance = 36)
+            segment(30.minutes, watts = 0, cadenceRpm = 0.0, resistance = 32)
+        }
+        val ride = startRide(script, shortIntervals, steadyWatts = 130)
+        assertEquals(RpmBand(99, 106), frameAfter(ride, 5.minutes + 5.seconds).cadenceBand)
+        ride.pause()
+
+        val turned = frameAfter(ride, 10.seconds)
+        assertEquals(36, turned.knob)
+        assertEquals(null, turned.cadenceBand, "nothing is learned at knob 36")
+        assertEquals(null, ride.cue.value?.cadenceBand, "nor on the Ride Screen")
+
+        assertEquals(RpmBand(99, 106), frameAfter(ride, 10.seconds).cadenceBand, "back at a learned knob")
+        ride.end()
+    }
+
+    @Test
+    fun `later Endurance riding, however much, doesn't push out the fast riding a Cadence Band was learned from`() = runTest(dispatcher) {
+        seedRide(WorkoutFamily.Intervals, measuredSamples())
+        repeat(20) { seedRide(WorkoutFamily.Endurance, steadySamples(85, 135.2, steadySeconds = 3596)) }
+        val script = simulatedRide { segment(30.minutes, watts = 187, cadenceRpm = 103.0, resistance = 32) }
+        val ride = startRide(script, shortIntervals, steadyWatts = 130)
+
+        assertEquals(RpmBand(99, 106), frameAfter(ride, 5.minutes + 1.seconds).cadenceBand)
+        ride.end()
+    }
+
+    @Test
     fun `a Free Ride's frame has no step, no targets and no remaining time`() = runTest(dispatcher) {
         val script = simulatedRide { segment(10.minutes, watts = 150, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 140) }
         val ride = startRide(script, RidePlan.FreeRide)
@@ -222,11 +291,14 @@ class OverlayFrameRideTest {
         ride.end()
     }
 
-    private suspend fun TestScope.startRide(script: SimulatedRide, plan: RidePlan): RideInProgress {
+    private val shortIntervals =
+        RidePlan.Workout(WorkoutFamily.Intervals, lengthMinutes = 30, nudgeWatts = 0, shape = WorkoutShape.ShortIntervals)
+
+    private suspend fun TestScope.startRide(script: SimulatedRide, plan: RidePlan, steadyWatts: Int = 200): RideInProgress {
         val clock = TestClock(testScheduler)
         val rideHub = RideHub(
             { SimulatedTelemetrySource(script, clock) }, clock, TestWallClock(testScheduler), database.rides(), backgroundScope,
-            steadyWatts = { 200 },
+            steadyWatts = { steadyWatts },
             hrBand = { HrBand(118, 128) },
         )
         rideHub.startRide(plan, backgroundScope)
@@ -237,6 +309,20 @@ class OverlayFrameRideTest {
         advanceTimeBy(time)
         runCurrent()
         return overlayFrame(ride, stepName) { signalBannerText(it, context.resources) }
+    }
+
+    /** A finished ride of [family] that recorded [samples]. */
+    private suspend fun seedRide(family: WorkoutFamily, samples: List<Sample>) {
+        val rideId = database.rides().insert(
+            Ride(
+                startedAt = java.time.Instant.EPOCH,
+                timeZone = "UTC",
+                mode = RideMode.Workout,
+                workoutFamily = family,
+                status = RideStatus.Complete,
+            ),
+        )
+        samples.forEach { database.rides().insert(it.copy(rideId = rideId)) }
     }
 
     private suspend fun seedRiddenHistory() {

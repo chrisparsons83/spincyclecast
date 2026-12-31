@@ -16,10 +16,15 @@ data class RideSoFar(
 /** [samples]' ride so far: the summary's average and kcal, and the last 3 seconds' watts. */
 internal fun rideSoFar(samples: List<Sample>): RideSoFar {
     val summary = rideSummary(samples)
-    val recent = samples.takeLast(IN_BAND_SMOOTHING_SECONDS).mapNotNull { it.watts }
     return RideSoFar(
-        recentWatts = recent.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
+        recentWatts = recentWatts(samples),
         averageWatts = summary.averageWatts?.roundToInt(),
         kcal = summary.kilocalories.roundToInt(),
     )
+}
+
+/** Watts averaged over the last 3 of [samples] that have any; null when none do. */
+internal fun recentWatts(samples: List<Sample>): Int? {
+    val recent = samples.takeLast(IN_BAND_SMOOTHING_SECONDS).mapNotNull { it.watts }
+    return recent.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
 }

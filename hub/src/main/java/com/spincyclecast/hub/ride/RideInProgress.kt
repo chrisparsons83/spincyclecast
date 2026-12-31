@@ -20,6 +20,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -74,6 +76,12 @@ class RideInProgress private constructor(
     private val pausing = Mutex()
 
     private val recording: Job = scope.launch {
+        // A matched step's Cadence Band follows the knob at once, though no Sample is written while paused.
+        val knobTurns = launch {
+            recorder.live.map { it.resistance }.distinctUntilChanged().collect {
+                if (_cue.value?.matched == true) updateCue(recorder.secondsRidden.value)
+            }
+        }
         recorder.record(
             rideId = rideId,
             onAutoPause = { pausing.withLock { storePause() } },
@@ -82,9 +90,14 @@ class RideInProgress private constructor(
                 rides.insert(sample)
                 recorded += sample
                 _soFar.value = rideSoFar(recorded)
-                _cue.value = cueEngine?.cue(recorded, recorder.live.value, sample.secondOffset + 1)
+                updateCue(sample.secondOffset + 1)
             },
         )
+        knobTurns.cancel()
+    }
+
+    private fun updateCue(secondsRidden: Int) {
+        _cue.value = cueEngine?.cue(recorded, recorder.live.value, secondsRidden)
     }
 
     /**
@@ -186,6 +199,7 @@ class RideInProgress private constructor(
             scope: CoroutineScope,
             alerter: RideAlerter = NoRideAlerter,
             knobHints: KnobHintTable = KnobHintTable.Empty,
+            cadenceCurves: CadenceCurves = CadenceCurves.Empty,
             queue: List<QueuedVideo> = emptyList(),
         ): RideInProgress {
             val steps = generateWorkout(plan.family, plan.shape, plan.lengthMinutes, steadyWatts, plan.nudgeWatts)
@@ -214,7 +228,7 @@ class RideInProgress private constructor(
                 plannedLengthSeconds = plannedLengthSeconds,
                 nudgedSteadyWatts = steadyWatts + plan.nudgeWatts,
                 enduranceHrBand = hrBand.takeIf { plan.family == WorkoutFamily.Endurance },
-                cueEngine = CueEngine(steps, plan.family, hrBand, knobHints),
+                cueEngine = CueEngine(steps, plan.family, hrBand, knobHints, cadenceCurves),
                 initialSamples = emptyList(),
                 rides = rides,
                 wallClock = wallClock,
@@ -237,6 +251,7 @@ class RideInProgress private constructor(
             scope: CoroutineScope,
             alerter: RideAlerter = NoRideAlerter,
             knobHints: KnobHintTable = KnobHintTable.Empty,
+            cadenceCurves: CadenceCurves = CadenceCurves.Empty,
         ): RideInProgress {
             val ride = checkNotNull(rides.ride(rideId)) { "ride $rideId is missing" }
             val secondsRidden = rides.sampleCount(rideId)
@@ -250,7 +265,7 @@ class RideInProgress private constructor(
             val recorder = RideRecorder(source, clock, alerter, secondsRidden, ride.plannedLengthSeconds)
             val steps = rides.workoutSteps(rideId)
             val band = HrBand(ride.hrBandLowBpm ?: HrBand.Default.lowBpm, ride.hrBandHighBpm ?: HrBand.Default.highBpm)
-            val cueEngine = if (steps.isEmpty()) null else CueEngine(steps, ride.workoutFamily, band, knobHints)
+            val cueEngine = if (steps.isEmpty()) null else CueEngine(steps, ride.workoutFamily, band, knobHints, cadenceCurves)
             return RideInProgress(
                 rideId = rideId,
                 recorder = recorder,

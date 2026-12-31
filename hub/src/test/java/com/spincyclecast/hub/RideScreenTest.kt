@@ -343,6 +343,52 @@ class RideScreenTest {
         compose.onNodeWithText("Hide overlay").assertIsDisplayed()
     }
 
+    // Native graphics measures text as the phone does, so wrapping shows up.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `a matched step's readout shows its Cadence Band on one line in place of the knob hint`() {
+        val watts = WattBand(169, 202)
+        show(
+            TvStatus.Connected,
+            steps = listOf(WorkoutStep(0, 600, StepKind.Interval, watts, CadenceBand(90, 105))),
+            cue = StepCue(
+                StepReadout(StepKind.Interval, watts, secondsLeft = 42),
+                knobHint = null,
+                secondsInBand = 18,
+                change = Change.Cadence(Direction.Up, 99),
+                matched = true,
+                cadenceBand = CadenceBand(99, 106),
+            ),
+        )
+
+        val layout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Interval · 169–202 W · 99–106 rpm · 0:42 left")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+        assertEquals(1, layout.single().lineCount)
+        compose.onNodeWithText("Spin up to 99 rpm").assertIsDisplayed()
+    }
+
+    @Test
+    fun `with no Cadence Band a matched step's readout shows watts only`() {
+        val watts = WattBand(169, 202)
+        show(
+            TvStatus.Connected,
+            steps = listOf(WorkoutStep(0, 600, StepKind.Interval, watts, CadenceBand(90, 105))),
+            cue = StepCue(
+                StepReadout(StepKind.Interval, watts, secondsLeft = 42),
+                knobHint = null,
+                secondsInBand = 18,
+                change = null,
+                matched = true,
+            ),
+        )
+
+        compose.onNodeWithText("Interval · 169–202 W · 0:42 left").assertIsDisplayed()
+        compose.onNodeWithText("rpm", substring = true).assertDoesNotExist()
+    }
+
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w800dp-h360dp-land")

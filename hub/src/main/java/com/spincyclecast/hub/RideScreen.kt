@@ -112,8 +112,8 @@ fun RideScreen(
  * while paused. The row also shows the time left, and chips say which of the
  * bike, HR Strap and TV Companion are up. A full-width bar warns when the bike
  * or HR Strap is Signal Lost; that device's chip says so, and its numbers show
- * no value with a small red mark. A Workout adds a one-line step readout with its knob hint,
- * time in band and one cue. The TV chip also says whether it is playing the
+ * no value with a small red mark. A Workout adds a one-line step readout with its Cadence Band
+ * or knob hint, time in band and one cue. The TV chip also says whether it is playing the
  * Ride Queue, and a line says what became of the queue on its way to YouTube.
  * The overlay pad's arrows dock the Telemetry Overlay to their side and its
  * centre shows or hides it, greyed out while the TV lacks the overlay
@@ -294,9 +294,9 @@ private fun SignalBanner(signal: SignalState) {
 }
 
 /**
- * The step being ridden, its watt band, the knob hint once the Samples support
- * one, and the time left; then its time in band and the one cue to act on.
- * Once the steps are done, says so.
+ * The step being ridden, its watt band, a matched step's Cadence Band or
+ * another's knob hint once the Samples support one, and the time left; then its
+ * time in band and the one cue to act on. Once the steps are done, says so.
  */
 @Composable
 private fun StepReadoutLine(cue: StepCue?) {
@@ -306,9 +306,19 @@ private fun StepReadoutLine(cue: StepCue?) {
     }
     val readout = cue.readout
     val hint = cue.knobHint
+    val cadenceBand = cue.cadenceBand
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-            if (hint == null) {
+            if (cadenceBand != null) {
+                stringResource(
+                    R.string.step_readout_with_cadence,
+                    stepName(readout.kind),
+                    formatWattBand(readout.watts),
+                    cadenceBand.lowRpm,
+                    cadenceBand.highRpm,
+                    formatDuration(readout.secondsLeft),
+                )
+            } else if (hint == null) {
                 stringResource(
                     R.string.step_readout,
                     stepName(readout.kind),

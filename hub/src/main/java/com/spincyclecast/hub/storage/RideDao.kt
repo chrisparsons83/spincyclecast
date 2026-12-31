@@ -60,6 +60,19 @@ interface RideDao {
     )
     suspend fun recentSamples(limit: Int): List<Sample>
 
+    /**
+     * The most recent Samples that carry cadence from rides of [family], or
+     * from Free Rides when it is null, newest first, for learning the cadence
+     * curves. A limit of its own for each kind of ride means no amount of later
+     * riding of one kind pushes out another's, and the ride ids are looked up
+     * first so a long history never slows the start of a ride.
+     */
+    @Query(
+        "SELECT * FROM sample WHERE cadenceRpm IS NOT NULL AND rideId IN (SELECT id FROM ride WHERE workoutFamily IS :family) " +
+            "ORDER BY rideId DESC, secondOffset DESC LIMIT :limit",
+    )
+    suspend fun recentSamplesOf(family: WorkoutFamily?, limit: Int): List<Sample>
+
     /** The number of seconds a ride has recorded, without loading its Samples. */
     @Query("SELECT COUNT(*) FROM sample WHERE rideId = :rideId")
     suspend fun sampleCount(rideId: Long): Int

@@ -64,21 +64,21 @@ class KnobHintTable private constructor(private val rows: Map<Int, List<LearnedK
             }.filterValues { it.size >= MIN_RESISTANCE_LEVELS }
             return KnobHintTable(rows)
         }
-
-        /** The running mean watts of one resistance in one cadence row, while learning. */
-        private class WattsTally {
-            private var sum = 0L
-            var count = 0
-                private set
-
-            fun add(watts: Int) {
-                sum += watts
-                count++
-            }
-
-            fun mean(): Double = sum.toDouble() / count
-        }
     }
+}
+
+/** The running mean watts of the Samples in one cell of a learned table, while learning. */
+internal class WattsTally {
+    private var sum = 0L
+    var count = 0
+        private set
+
+    fun add(watts: Int) {
+        sum += watts
+        count++
+    }
+
+    fun mean(): Double = sum.toDouble() / count
 }
 
 /** One learned resistance in a cadence row and the mean watts it gave. */

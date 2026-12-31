@@ -30,7 +30,7 @@ grants, and YouTube's TV app signed in.
 - [ ] From the saddle, ride a Workout and a Free Ride and check every card
       reads at a glance: time left in the step (yellow in its last 10 s), the
       step and its band, the mini profile with its marker, the next step,
-      watts coloured under/in/over, knob and cadence with their hints, HR and
+      watts coloured under/in/over, knob and cadence with their hints or Cadence Band, HR and
       kcal. A Free Ride shows no profile and elapsed time as the big number.
 - [ ] Revoke the permission (`adb shell appops set com.spincyclecast.tv
       SYSTEM_ALERT_WINDOW deny`) and start a ride: the Ride Screen says "TV

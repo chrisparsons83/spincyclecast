@@ -38,7 +38,7 @@ The phone turns sideways into the **Ride Screen**: what to do now, one row of
 live numbers, and large buttons to pause, skip the video, move or hide the
 overlay and end the ride. You watch the TV.
 
-<img src="docs/screenshots/hub/ride-screen.png" width="600" alt="The Ride Screen during an interval: the watt target and a cue to turn the knob up, live watts, heart rate, cadence and knob, and buttons for the overlay, pause, skip video and end ride">
+<img src="docs/screenshots/hub/ride-screen.png" width="600" alt="The Ride Screen during an interval: the watt target, its Cadence Band and a cue to spin up, live watts, heart rate, cadence and knob, and buttons for the overlay, pause, skip video and end ride">
 
 ### 4. Put the numbers where you want them
 
@@ -177,17 +177,24 @@ More: [ADR 0002](docs/adr/0002-native-kotlin-for-both-apps-with-fake-telemetry-s
 
 ### Workouts on a bike the app can't control
 
-- The app can't change the resistance, so it **cues** you: a watt target, a
-  cadence range, and the knob number that should get you there.
-- Every target is a percentage of your **Steady Watts**, the power you can hold
-  steadily, give or take 5 points. You set it yourself. The app never changes it
-  on its own: it suggests a new number, from your Watts at Target HR over recent
-  Endurance rides or after two weeks off, and you accept it or not.
-- The knob number is **learned from your own rides** (what each resistance gave
-  at each cadence). Until there is enough data there is none, and it never
-  extrapolates.
-- One cue at a time: cadence first, then the knob. Warm-up and cool-down put
-  watts first.
+- The app can't change the resistance, so it **cues** you: a watt target and
+  the cadence to ride it at.
+- Every target is a range of percentages of your **Steady Watts**, the power you
+  can hold steadily. You set it yourself. The app never changes it on its own:
+  it suggests a new number, from your Watts at Target HR over recent Endurance
+  rides or after two weeks off, and you accept it or not.
+- In Intervals and Variance rides, and in Hills apart from the climbs, you set
+  the knob once and change effort by cadence alone. The **Cadence Band** is what
+  makes the step's watts at your knob, **learned from your own steady riding**,
+  and it follows if you turn the knob. With nothing learned at that knob, the
+  step shows watts only.
+- In Endurance rides and on climbs the Cadence Band is fixed, and the app gives
+  the knob number that should get you there, also learned from your own rides.
+  Until there is enough data there is none, and it never extrapolates.
+- One cue at a time. Where the Cadence Band follows your knob, nothing is cued
+  while your watts are on target, and otherwise cadence only if it would bring
+  them back. Elsewhere cadence comes first, then the knob, and warm-up and
+  cool-down put watts first.
 - In the main block of an Endurance ride **heart rate wins** from minute 10.
   When yours reaches the top of your Endurance HR band it asks for about 15 W
   less, and at the bottom about 15 W more, at most every 90 seconds, because
@@ -201,6 +208,7 @@ and [training](https://github.com/chrisparsons83/spincyclecast/blob/research/ada
 (not all of it was adopted),
 [`WorkoutGenerator`](hub/src/main/java/com/spincyclecast/hub/workout/WorkoutGenerator.kt),
 [`CueEngine`](hub/src/main/java/com/spincyclecast/hub/ride/CueEngine.kt),
+[`CadenceCurves`](hub/src/main/java/com/spincyclecast/hub/ride/CadenceCurves.kt),
 [`KnobHintTable`](hub/src/main/java/com/spincyclecast/hub/ride/KnobHintTable.kt),
 [`SteadyWattsAdvisor`](hub/src/main/java/com/spincyclecast/hub/workout/SteadyWattsAdvisor.kt).
 

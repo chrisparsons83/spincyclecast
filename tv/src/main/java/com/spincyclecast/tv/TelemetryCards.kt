@@ -46,6 +46,7 @@ import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.NextStep
 import com.spincyclecast.shared.OverlaySide
 import com.spincyclecast.shared.OverlayStep
+import com.spincyclecast.shared.RpmBand
 import com.spincyclecast.shared.WattRange
 import java.util.Locale
 
@@ -195,9 +196,10 @@ private fun WattsCard(frame: HubMessage.OverlayFrame, strip: Boolean, modifier: 
 }
 
 /**
- * Knob with this step's hinted knob, cadence with its hinted rpm, each
- * coloured in/out. A strip puts each hint under its value, so a Signal Lost
- * mark can't push it out; a band puts it beside.
+ * Knob with this step's hinted knob, cadence with its Cadence Band or else its
+ * hinted rpm, each coloured in/out. A strip puts each hint under its value, so
+ * a Signal Lost mark can't push it out; a band puts it beside, all but a
+ * Cadence Band, which is too wide for that.
  */
 @Composable
 private fun BikeCard(frame: HubMessage.OverlayFrame, strip: Boolean, modifier: Modifier) {
@@ -207,26 +209,27 @@ private fun BikeCard(frame: HubMessage.OverlayFrame, strip: Boolean, modifier: M
             fitColor(frame.knobFit),
             frame.bikeLost,
             frame.knobHint?.let { stringResource(R.string.knob_hint, it) },
-            strip,
+            hintBelow = strip,
         )
         BikeValue(
             stringResource(R.string.cadence, frame.cadenceRpm?.toString() ?: NO_VALUE),
             fitColor(frame.cadenceFit),
             frame.bikeLost,
-            frame.cadenceHintRpm?.let { stringResource(R.string.cadence_hint, it) },
-            strip,
+            frame.cadenceBand?.let { stringResource(R.string.cadence_band, it.low, it.high) }
+                ?: frame.cadenceHintRpm?.let { stringResource(R.string.cadence_hint, it) },
+            hintBelow = strip || frame.cadenceBand != null,
         )
     }
 }
 
 @Composable
-private fun BikeValue(value: String, color: Color, lost: Boolean, hint: String?, strip: Boolean) {
+private fun BikeValue(value: String, color: Color, lost: Boolean, hint: String?, hintBelow: Boolean) {
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Medium(value, color)
         if (lost) LostMark()
-        if (!strip) hint?.let { Small(it) }
+        if (!hintBelow) hint?.let { Small(it) }
     }
-    if (strip) hint?.let { Small(it) }
+    if (hintBelow) hint?.let { Small(it) }
 }
 
 /** HR large, coloured against the Endurance HR band on Endurance rides, and kcal so far. */
@@ -381,7 +384,7 @@ private val previewFrame = HubMessage.OverlayFrame(
     watts = 168, wattsFit = Fit.In, averageWatts = 131,
     step = CurrentStep("Interval 2/2", index = 4, WattRange(160, 175), secondsLeft = 8),
     nextStep = NextStep("Cool-down", WattRange(80, 95), lengthSeconds = 120),
-    knob = 36, knobHint = 38, knobFit = Fit.Under, cadenceRpm = 92, cadenceHintRpm = 90, cadenceFit = Fit.In,
+    knob = 36, cadenceRpm = 92, cadenceBand = RpmBand(88, 95), cadenceFit = Fit.In,
     heartRateBpm = 151, kcal = 212, elapsedSeconds = 652, remainingSeconds = 128,
 )
 
@@ -409,7 +412,7 @@ private fun SignalLostPreview() = TelemetryCards(
     TelemetryOverlay.Showing(
         OverlaySide.Right,
         previewSteps,
-        previewFrame.copy(watts = null, wattsFit = null, knob = null, cadenceRpm = null, bikeLost = true, paused = true),
+        previewFrame.copy(watts = null, wattsFit = null, knob = null, cadenceRpm = null, cadenceBand = null, bikeLost = true, paused = true),
     ),
 )
 
