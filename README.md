@@ -16,9 +16,10 @@ YouTube. You are free to fork it, but there is no promise of support.
 
 ### 1. Choose a ride
 
-Pick a **Free Ride** (no targets) or a Workout from one of four families:
-Endurance, Intervals, Hills or Variance. The card at the top, the **Start
-Prompt**, shows how your week stands and which one to ride next.
+Pick a **Free Ride** (no targets) or a Workout from one of four **Workout
+Families** (kinds of Workout): Endurance, Intervals, Hills or Variance. The card
+at the top, the **Start Prompt**, shows how your week stands and which one to
+ride next.
 
 <img src="docs/screenshots/hub/wizard.png" width="300" alt="Choose a ride on the phone: the week's progress, then Free Ride, Endurance, Intervals, Hills (suggested this week) and Variance, each with the shape of its steps">
 
@@ -26,8 +27,8 @@ Prompt**, shows how your week stands and which one to ride next.
 
 The **Ride Queue** is the list of YouTube videos the TV plays during the ride.
 The meter shows whether they last long enough. A **Fallback Channel**, a live
-channel you choose in Settings, goes at the end, so the TV keeps playing if the
-videos run out.
+channel you choose in Settings, goes at the end when it is live, so the TV keeps
+playing if the videos run out.
 
 <img src="docs/screenshots/hub/ride-queue.png" width="300" alt="The Ride Queue builder: a meter of video time against ride length, the queued videos ending with a live Fallback Channel, and recent videos from your subscriptions to add">
 
@@ -46,7 +47,7 @@ band along the top or bottom.
 
 <img src="docs/screenshots/tv/overlay-band.png" width="600" alt="The TV with the Telemetry Overlay as a band of four cards along the bottom of the video">
 
-### 5. If a signal drops
+### 5. If a signal is lost
 
 **Signal Lost** means the Ride Hub has had no fresh value from the bike or the
 HR Strap for about three seconds. The phone and the TV both say so, and a lost
@@ -57,8 +58,9 @@ bike soon pauses the ride.
 ### 6. See how it went
 
 The summary charts the ride's watts and heart rate. On an Endurance ride it also
-gives **Watts at Target HR**: the average power you held with your heart rate in
-the range you aim for.
+gives **Watts at Target HR**: the average power you held, between minutes 10 and
+25, while your heart rate was in your **Endurance HR band** (the range you set
+and aim to stay in).
 
 <img src="docs/screenshots/hub/summary.png" width="300" alt="The ride summary: time, work, watts, heart rate and cadence, charts of watts and heart rate over the ride, and time spent in each step's target">
 
@@ -76,7 +78,7 @@ flowchart LR
     strap["HR Strap"] -->|"Bluetooth: heart rate"| hub
     hub["Ride Hub<br/>(Android phone)"] <-->|"Wi-Fi: JSON over a WebSocket"| tv["TV Companion<br/>(Google TV device)"]
     tv <-->|"opens the playlist, plays,<br/>pauses, skips, reads what plays"| youtube["YouTube's TV app"]
-    hub -->|"saves the Ride Queue as a<br/>private playlist"| api["YouTube Data API"]
+    hub <-->|"reads your videos, saves the<br/>Ride Queue as a private playlist"| api["YouTube Data API"]
 ```
 
 One Gradle project in Kotlin, four modules:
@@ -176,18 +178,20 @@ More: [ADR 0002](docs/adr/0002-native-kotlin-for-both-apps-with-fake-telemetry-s
 - The app can't change the resistance, so it **cues** you: a watt target, a
   cadence range, and the knob number that should get you there.
 - Every target is a percentage of your **Steady Watts**, the power you can hold
-  steadily, give or take 5 points. It changes only when you accept a suggestion:
-  from your Watts at Target HR over recent Endurance rides, or after two weeks
-  off.
+  steadily, give or take 5 points. You set it yourself. The app never changes it
+  on its own: it suggests a new number, from your Watts at Target HR over recent
+  Endurance rides or after two weeks off, and you accept it or not.
 - The knob number is **learned from your own rides** (what each resistance gave
   at each cadence). Until there is enough data there is none, and it never
   extrapolates.
 - One cue at a time: cadence first, then the knob. Warm-up and cool-down put
   watts first.
-- On Endurance rides **heart rate wins** from minute 10. Outside your range it
-  asks for about 15 W less or more, at most every 90 seconds, because heart rate
-  lags. It then stops cueing the knob, so it never pushes you back up as heart
-  rate drifts.
+- In the main block of an Endurance ride **heart rate wins** from minute 10.
+  When yours reaches the top of your Endurance HR band it asks for about 15 W
+  less, and at the bottom about 15 W more, at most every 90 seconds, because
+  heart rate lags. From then on, while the HR Strap is reading, it cues no knob
+  changes even inside the band, so it never pushes you back up as heart rate
+  drifts.
 
 More: research on
 [cueing](https://github.com/chrisparsons83/spincyclecast/blob/research/manual-resistance-cueing/research/manual-resistance-cueing.md)
