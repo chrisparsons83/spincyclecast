@@ -491,16 +491,16 @@ private fun OverlayPad(
         }
     }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        val side = Modifier.weight(1f).fillMaxHeight()
-        Arrow(OverlaySide.Left, side)
+        val edgeCell = Modifier.weight(1f).fillMaxHeight()
+        Arrow(OverlaySide.Left, edgeCell)
         Column(Modifier.weight(PAD_MIDDLE_WEIGHT).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val cell = Modifier.weight(1f).fillMaxWidth()
-            Arrow(OverlaySide.Top, cell)
+            val middleCell = Modifier.weight(1f).fillMaxWidth()
+            Arrow(OverlaySide.Top, middleCell)
             GlassButton(
                 onClick = onToggle,
                 enabled = !overlay.permissionMissing,
                 contentPadding = PaddingValues(horizontal = 4.dp),
-                modifier = cell,
+                modifier = middleCell,
             ) {
                 Text(
                     stringResource(if (overlay.visible) R.string.hide_overlay else R.string.show_overlay),
@@ -508,9 +508,9 @@ private fun OverlayPad(
                     textAlign = TextAlign.Center,
                 )
             }
-            Arrow(OverlaySide.Bottom, cell)
+            Arrow(OverlaySide.Bottom, middleCell)
         }
-        Arrow(OverlaySide.Right, side)
+        Arrow(OverlaySide.Right, edgeCell)
     }
 }
 
