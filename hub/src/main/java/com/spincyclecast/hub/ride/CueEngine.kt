@@ -92,7 +92,7 @@ class CueEngine(
         if (matched(step)) {
             val cadenceBand = live.resistance?.let { cadenceCurves.band(step.watts, it) }
             // The watts the Telemetry Overlay shows and colours, so both go by one number.
-            val watts = live.watts?.let { recentWatts(samples) ?: it }
+            val watts = live.watts?.let { smoothedWatts(samples) ?: it }
             return StepCue(
                 readout = readout,
                 knobHint = null,

@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.OverlaySide
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -46,32 +45,32 @@ class OverlayWindowTest {
     fun grantTheOverlayPermission() = ShadowSettings.setCanDrawOverlays(true)
 
     @Test
-    fun `a left strip's cards keep clear of the screen's edges, as wide as before`() {
+    fun `a left strip's tiles keep clear of the screen's edges, each as wide as the strip`() {
         assertCardsClearOfOverscan(OverlaySide.Left)
 
-        assertEquals(List(4) { 176 * 2 }, cards().map { it.width() })
+        assertEquals(List(5) { 176 * 2 }, cards().map { it.width() })
     }
 
     @Test
-    fun `a right strip's cards keep clear of the screen's edges, as wide as before`() {
+    fun `a right strip's tiles keep clear of the screen's edges, each as wide as the strip`() {
         assertCardsClearOfOverscan(OverlaySide.Right)
 
-        assertEquals(List(4) { 176 * 2 }, cards().map { it.width() })
+        assertEquals(List(5) { 176 * 2 }, cards().map { it.width() })
     }
 
     @Test
-    fun `a top band's cards keep clear of the screen's edges, as tall as before`() {
+    fun `a top band's tiles keep clear of the screen's edges, each as tall as the band`() {
         assertCardsClearOfOverscan(OverlaySide.Top)
 
-        // The 259 px the band was, less 2 dp above and below.
-        assertEquals(List(4) { 259 - 8 }, cards().map { it.height() })
+        // 259 px, less 2 dp above and below.
+        assertEquals(List(5) { 259 - 8 }, cards().map { it.height() })
     }
 
     @Test
-    fun `a bottom band's cards keep clear of the screen's edges, as tall as before`() {
+    fun `a bottom band's tiles keep clear of the screen's edges, each as tall as the band`() {
         assertCardsClearOfOverscan(OverlaySide.Bottom)
 
-        assertEquals(List(4) { 259 - 8 }, cards().map { it.height() })
+        assertEquals(List(5) { 259 - 8 }, cards().map { it.height() })
     }
 
     @Test
@@ -134,12 +133,12 @@ class OverlayWindowTest {
         assertBanner(belowTopBand)
     }
 
-    /** All four cards are whole on the screen, at least 24 dp from its sides and 16 dp from its top and bottom. */
+    /** All five tiles are whole on the screen, at least 24 dp from its sides and 16 dp from its top and bottom. */
     private fun assertCardsClearOfOverscan(side: OverlaySide) {
         show(side)
 
         val cards = cards()
-        assertEquals(4, cards.size)
+        assertEquals(5, cards.size)
         // 24 dp and 16 dp on this 2 px/dp screen.
         val clear = Rect(48, 32, 1920 - 48, 1080 - 32)
         cards.forEach { assertTrue(clear.contains(it), "the card $it is outside $clear") }
@@ -162,7 +161,7 @@ class OverlayWindowTest {
     )
 
     private fun show(side: OverlaySide) {
-        overlayWindow.show(TelemetryOverlay.Showing(side, emptyList(), HubMessage.OverlayFrame()))
+        overlayWindow.show(TelemetryOverlay.Showing(side, previewSteps, previewFrame))
         idle()
     }
 

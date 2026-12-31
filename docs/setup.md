@@ -248,8 +248,10 @@ happens:
       this last step reads "TV: connected"; then **Start ride**.
 - [ ] The **Ride Screen** (the phone's screen during a ride) has a chip that
       reads "TV: connected", then "TV: playing the Ride Queue".
-- [ ] A strip on the right of the TV (the **Telemetry Overlay**) shows the
-      numbers, changing every second.
+- [ ] A strip on the right of the TV (the **Telemetry Overlay**) shows the time
+      ridden and the knob, the watts, a cadence gauge, and heart rate with a
+      small chart, changing every second. A Workout adds the next step and a
+      chart of the watts to aim for.
 - [ ] YouTube's TV app opens on your two videos and plays them with no ads.
 - [ ] The Ride Screen's first chip reads "Simulated": these numbers are a
       script, not your bike.

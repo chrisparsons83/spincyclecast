@@ -49,7 +49,7 @@ object Palette {
     val GlassBorder = Color(0x14FFFFFF)
 
     /**
-     * The Telemetry Overlay's card: [Base], see-through enough to show the video
+     * A Telemetry Overlay tile's glass: [Base], see-through enough to show the video
      * faintly and opaque enough that every overlay colour reads over it with
      * nothing else between, whatever the video.
      */
@@ -69,6 +69,33 @@ object Palette {
 
     /** The last 10 seconds of a step. */
     val Highlight = Color(0xFFFFD43B)
+
+    /**
+     * Over a Telemetry Overlay tile whose number is in range: quiet, so white
+     * still reads on it. Out of range the tile fills solid with [BandUnder] or
+     * [BandOver], and the next step's tile with [Highlight].
+     */
+    val InRangeTint = BandIn.copy(alpha = 0.26f)
+
+    /** Text and marks on a tile filled solid with [BandUnder], [BandOver] or [Highlight]. */
+    val OnSolidFill = Base
+
+    /** A step on the Watts Guide: the accent, brighter for the one being ridden... */
+    val GuideCurrent = Color(0xD9A08BFF)
+
+    /** ...plain for those to come... */
+    val GuideUpcoming = Accent.copy(alpha = 0.6f)
+
+    /** ...and faint for those done. */
+    val GuidePast = Accent.copy(alpha = 0.35f)
+
+    /** The rider's line and dot on the Watts Guide, white on every fill. */
+    val GuideRider = Color(0xFFFFFFFF)
+
+    /** The three steps' colours on a solid fill. */
+    val GuideCurrentOnSolidFill = OnSolidFill.copy(alpha = 0.8f)
+    val GuideUpcomingOnSolidFill = OnSolidFill.copy(alpha = 0.5f)
+    val GuidePastOnSolidFill = OnSolidFill.copy(alpha = 0.25f)
 
     /** The heart-rate line, and an Endurance ride's HR band behind it, on the ride's HR chart. */
     val HeartRate = Color(0xFF2FD0A5)

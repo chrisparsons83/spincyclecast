@@ -1,7 +1,5 @@
 package com.spincyclecast.hub.tv
 
-import androidx.compose.ui.graphics.toArgb
-import com.spincyclecast.design.intensityColor
 import com.spincyclecast.hub.ride.Direction
 import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.SignalState
@@ -10,6 +8,7 @@ import com.spincyclecast.hub.workout.CadenceBand
 import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WattBand
 import com.spincyclecast.hub.workout.WorkoutStep
+import com.spincyclecast.shared.BpmBand
 import com.spincyclecast.shared.CurrentStep
 import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
@@ -21,18 +20,20 @@ import kotlin.math.roundToInt
 
 /**
  * What the Telemetry Overlay shows for [ride] at this moment, worked out here
- * so the TV never disagrees with the Ride Screen. Steps are named with
- * [stepName], numbered among the steps of their kind ("Interval 3/6"); the
- * Signal Lost bar is worded by [signalBanner].
+ * so the TV never disagrees with the Ride Screen. The step is named with
+ * [stepName], numbered among the steps of its kind ("Interval 3/6"), and the
+ * next one without its number; the Signal Lost bar is worded by [signalBanner].
  *
- * Watts are averaged over the last 3 s and coloured against the step's band.
- * In a matched step, cadence is coloured under or over its Cadence Band only
- * where the cue's rule would cue it for the watts shown, and not at all with no
- * band; in other steps against the step's fixed band, though in a warm-up or
- * cool-down it is in band whenever the watts are. The knob is under or over
- * only when the watts are out of band and the knob is on that side of its hint,
- * as the knob cue asks; HR against the Endurance HR band on Endurance rides
- * only.
+ * Watts are averaged over the last 3 s and judged against the step's band. The
+ * last 30 seconds end in those same watts, so the chart and the number agree.
+ * In a matched step, cadence is under or over its Cadence Band only where the
+ * cue's rule would cue it for the watts shown, and not judged at all with no
+ * band; in other steps it goes by the step's fixed band, though in a warm-up or
+ * cool-down it is in band whenever the watts are. For the first
+ * [SETTLING_SECONDS] of every step neither says under or over, while the rider
+ * is still getting there. The knob is under or over only when the watts are out
+ * of band and the knob is on that side of its hint, as the knob cue asks; HR is
+ * judged against the Endurance HR band, on Endurance rides only.
  */
 fun overlayFrame(
     ride: RideInProgress,
@@ -46,32 +47,39 @@ fun overlayFrame(
     val steps = ride.steps
     val index = ride.stepIndexAt(elapsed)
     val step = index?.let(steps::get)
-    val watts = live.watts?.let { soFar.recentWatts ?: it }
+    val watts = live.watts?.let { soFar.watts ?: it }
     val cue = ride.cue.value?.takeIf { step != null }
     val hint = cue?.knobHint
+    val cadenceBand = if (cue?.matched == true) cue.cadenceBand else step?.cadence
+    val settling = step != null && elapsed - step.startSecond < SETTLING_SECONDS
+    val afterSettling = { fit: Fit? -> fit.takeUnless { settling && it != Fit.In } }
     return HubMessage.OverlayFrame(
         watts = watts,
-        wattsFit = step?.let { fit(watts?.toDouble(), it.watts.low, it.watts.high) },
-        averageWatts = soFar.averageWatts,
-        step = step?.let { CurrentStep(numberedStepName(steps, index, stepName), index, it.watts.range(), it.endSecond - elapsed) },
+        wattsFit = step?.let { afterSettling(fit(watts?.toDouble(), it.watts.low, it.watts.high)) },
+        // A signal lost or found since the last second changes the watts shown before the next Sample does.
+        recentWatts = if (soFar.recentWatts.isEmpty()) emptyList() else soFar.recentWatts.dropLast(1) + watts,
+        step = step?.let { CurrentStep(numberedStepName(steps, index, stepName), it.endSecond - elapsed) },
         nextStep = index?.let { steps.getOrNull(it + 1) }?.let { next ->
-            NextStep(numberedStepName(steps, index + 1, stepName), next.watts.range(), next.lengthSeconds)
+            NextStep(stepName(next.kind), next.watts.range(), next.lengthSeconds)
         },
         knob = live.resistance,
         knobHint = hint?.knob,
         knobFit = step?.let { knobFit(watts, live.resistance, hint?.knob, it.watts) },
         cadenceRpm = live.cadenceRpm?.roundToInt(),
-        cadenceHintRpm = hint?.cadenceRpm,
-        cadenceBand = cue?.cadenceBand?.let { RpmBand(it.lowRpm, it.highRpm) },
+        cadenceBand = cadenceBand?.let { RpmBand(it.lowRpm, it.highRpm) },
         cadenceFit = step?.let {
-            if (cue?.matched == true) {
-                matchedCadenceFit(live.cadenceRpm, watts, it.watts, cue.cadenceBand)
-            } else {
-                cadenceFit(live.cadenceRpm, watts, it)
-            }
+            afterSettling(
+                if (cue?.matched == true) {
+                    matchedCadenceFit(live.cadenceRpm, watts, it.watts, cadenceBand)
+                } else {
+                    cadenceFit(live.cadenceRpm, watts, it)
+                },
+            )
         },
         heartRateBpm = live.heartRateBpm,
         heartRateFit = ride.enduranceHrBand?.let { fit(live.heartRateBpm?.toDouble(), it.lowBpm, it.highBpm) },
+        recentHeartRates = soFar.recentHeartRates,
+        enduranceHrBand = ride.enduranceHrBand?.let { BpmBand(it.lowBpm, it.highBpm) },
         kcal = soFar.kcal,
         elapsedSeconds = elapsed,
         remainingSeconds = steps.lastOrNull()?.let { (it.endSecond - elapsed).coerceAtLeast(0) },
@@ -82,17 +90,9 @@ fun overlayFrame(
     )
 }
 
-/**
- * [ride]'s steps for the Step card's mini profile, coloured by intensity as
- * on the Ride Hub's step profiles; none for a Free Ride.
- */
-fun overlaySteps(ride: RideInProgress): List<OverlayStep> {
-    val steadyWatts = ride.nudgedSteadyWatts ?: return emptyList()
-    return ride.steps.map { step ->
-        val middle = (step.watts.low + step.watts.high) / 2.0
-        OverlayStep(step.startSecond, step.endSecond, step.watts.range(), intensityColor(middle / steadyWatts).toArgb())
-    }
-}
+/** [ride]'s steps for the Watts Guide; none for a Free Ride. */
+fun overlaySteps(ride: RideInProgress): List<OverlayStep> =
+    ride.steps.map { OverlayStep(it.startSecond, it.endSecond, it.watts.range()) }
 
 /** The step at [index] named as the rider reads it, numbered when its kind has more than one step. */
 private fun numberedStepName(steps: List<WorkoutStep>, index: Int, stepName: (StepKind) -> String): String {
@@ -136,3 +136,6 @@ private fun knobFit(watts: Int?, knob: Int?, hint: Int?, band: WattBand): Fit? {
 }
 
 private fun WattBand.range() = WattRange(low, high)
+
+/** How long into a step the watts and cadence are not yet said to be under or over. */
+private const val SETTLING_SECONDS = 10

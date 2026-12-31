@@ -29,7 +29,7 @@ import kotlinx.coroutines.Delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
@@ -113,7 +113,7 @@ class TvLinkFramesTest {
     }
 
     @Test
-    fun `the frame for a second carries that second's Sample in its average watts and kcal`() = runTest(dispatcher) {
+    fun `the frame for a second carries that second's Sample in its watts, the last 30 seconds and kcal`() = runTest(dispatcher) {
         val ride = startRide(
             simulatedRide {
                 segment(10.seconds, watts = 100, cadenceRpm = 80.0, resistance = 20)
@@ -123,9 +123,28 @@ class TvLinkFramesTest {
         advance(11.seconds)
 
         val frame = overlayFrames().last { it.elapsedSeconds == 11 }
-        // Ten seconds at 100 W and this second's 600 W: 1600 W·s is 145 W average and 1.6 kJ, about 2 kcal.
-        assertEquals(145, frame.averageWatts)
+        // The last three seconds were ridden at 100, 100 and 600 W.
+        assertEquals(267, frame.watts)
+        assertEquals(List(10) { 100 } + 267, frame.recentWatts)
+        // Ten seconds at 100 W and this second's 600 W: 1.6 kJ, about 2 kcal.
         assertEquals(2, frame.kcal)
+        endRide(ride)
+    }
+
+    @Test
+    fun `a TV Companion joining mid-ride gets the last 30 seconds of watts and heart rate at once`() = runTest(dispatcher) {
+        val ride = startRide(
+            simulatedRide {
+                segment(30.seconds, watts = 100, cadenceRpm = 80.0, resistance = 20, heartRateBpm = 110)
+                segment(30.seconds, watts = 160, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 120)
+            },
+            tvFoundAfter = 40.5.seconds,
+        )
+
+        val sync = received.filterIsInstance<HubMessage.StateSync>().single()
+        assertEquals(40, sync.frame.elapsedSeconds)
+        assertEquals(List(20) { 100 } + listOf(120, 140) + List(8) { 160 }, sync.frame.recentWatts)
+        assertEquals(List(20) { 110 } + List(10) { 120 }, sync.frame.recentHeartRates)
         endRide(ride)
     }
 
@@ -319,8 +338,8 @@ class TvLinkFramesTest {
 
     private class Fixture(val rideHub: RideHub, val ride: RideInProgress)
 
-    /** Starts a Free Ride of [script] and waits until the TV Companion has it. */
-    private suspend fun TestScope.startRide(script: SimulatedRide): Fixture {
+    /** Starts a Free Ride of [script], finds the TV Companion [tvFoundAfter] into it and waits until it has the ride. */
+    private suspend fun TestScope.startRide(script: SimulatedRide, tvFoundAfter: Duration = Duration.ZERO): Fixture {
         val clock = TestClock(testScheduler)
         val rideHub = RideHub(
             { SimulatedTelemetrySource(script, clock) },
@@ -329,9 +348,10 @@ class TvLinkFramesTest {
             database.rides(),
             backgroundScope,
         )
-        val port = server.start()
+        val tv = TvAddress("127.0.0.1", server.start())
+        val found = MutableStateFlow(tv.takeIf { tvFoundAfter == Duration.ZERO })
         val link = TvLink(
-            TvFinder { flowOf(TvAddress("127.0.0.1", port)) },
+            TvFinder { found },
             MemoryRiderSettings(),
             stepName = { context.getString(stepNameRes(it)) },
             signalBanner = { signalBannerText(it, context.resources) },
@@ -348,6 +368,8 @@ class TvLinkFramesTest {
         backgroundScope.launch(ImmediateDispatcher(dispatcher)) { link.follow(rideHub.state) }
         rideHub.startRide(RidePlan.FreeRide, backgroundScope)
         val ride = assertIs<RideHubState.Riding>(rideHub.state.value).ride
+        advanceTimeBy(tvFoundAfter)
+        found.value = tv
         await("the ride to reach the TV Companion") { link.playlistStatus.value != null }
         return Fixture(rideHub, ride)
     }

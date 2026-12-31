@@ -151,7 +151,7 @@ class TvCompanionTest {
     }
 
     @Test
-    fun `ride start docks the overlay to the ride's side with the Workout's steps for the mini profile`() = runBlocking {
+    fun `ride start docks the overlay to the ride's side with the Workout's steps for the Watts Guide`() = runBlocking {
         val link = connect()
 
         link.send(HubMessage.StateSync(steps = steps, overlay = OverlayPlacement(OverlaySide.Top, visible = true)))
@@ -468,8 +468,8 @@ class TvCompanionTest {
     }
 
     private val steps = listOf(
-        OverlayStep(0, 480, WattRange(80, 95), colorArgb = 0xFF3B7DD8.toInt()),
-        OverlayStep(480, 2400, WattRange(133, 147), colorArgb = 0xFFF2C14E.toInt()),
+        OverlayStep(0, 480, WattRange(80, 95)),
+        OverlayStep(480, 2400, WattRange(133, 147)),
     )
 
     private fun showing(

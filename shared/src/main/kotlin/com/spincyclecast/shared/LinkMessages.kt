@@ -31,7 +31,7 @@ sealed interface HubMessage {
     data class StateSync(
         /** Null while the playlist is still being written, or when no Ride Queue was built. */
         val playlistId: String? = null,
-        /** The Workout's steps, for the Step card's mini profile; none for a Free Ride. */
+        /** The Workout's steps, for the Watts Guide; none for a Free Ride. */
         val steps: List<OverlayStep> = emptyList(),
         val overlay: OverlayPlacement = OverlayPlacement(),
         /** What the overlay shows at this moment, paused state included. */
@@ -63,13 +63,20 @@ sealed interface HubMessage {
     data class OverlayFrame(
         /** Watts averaged over the last 3 s; null when the bike has no fresh value. */
         val watts: Int? = null,
-        /** [watts] against the step's band; null without a band or watts. */
+        /**
+         * [watts] against the step's band; null without a band or watts, and
+         * where it would be under or over in a step's first 10 seconds.
+         */
         val wattsFit: Fit? = null,
-        /** The ride's average watts so far, as the summary works it out. */
-        val averageWatts: Int? = null,
+        /**
+         * What [watts] was at each of the last 30 seconds of the ride clock,
+         * oldest first and ending in [watts] itself: fewer at the start of a
+         * ride, and null for a second without a value.
+         */
+        val recentWatts: List<Int?> = emptyList(),
         /** The step being ridden; null for a Free Ride and once the Workout's steps are done. */
         val step: CurrentStep? = null,
-        /** The step after it; null when there is none. */
+        /** The step after it; null in the last step and when [step] is. */
         val nextStep: NextStep? = null,
         /** The knob (resistance) the bike reports. */
         val knob: Int? = null,
@@ -78,18 +85,29 @@ sealed interface HubMessage {
         /** Whether the knob needs turning: under or over when the watts are out of band on the knob's side of the hint. */
         val knobFit: Fit? = null,
         val cadenceRpm: Int? = null,
-        /** The cadence [knobHint] holds the band at. */
-        val cadenceHintRpm: Int? = null,
-        /** A matched step's Cadence Band at the knob now; null in other steps and when there is none. */
+        /**
+         * The step's Cadence Band: a matched step's at the knob now, null when
+         * there is none, and any other step's fixed one. Null with no [step].
+         */
         val cadenceBand: RpmBand? = null,
         /**
-         * [cadenceRpm] against the step's Cadence Band. A matched step says under
-         * or over only where the cadence would be cued, and nothing with no band.
+         * [cadenceRpm] against [cadenceBand]. A matched step says under or over
+         * only where the cadence would be cued, and a warm-up or cool-down is in
+         * band whenever the watts are. Null without a band or cadence, and where
+         * it would be under or over in a step's first 10 seconds.
          */
         val cadenceFit: Fit? = null,
         val heartRateBpm: Int? = null,
         /** [heartRateBpm] against the Endurance HR band, on Endurance rides only. */
         val heartRateFit: Fit? = null,
+        /**
+         * The heart rate at each of the last 30 seconds of the ride clock,
+         * oldest first: fewer at the start of a ride, and null for a second
+         * without a value.
+         */
+        val recentHeartRates: List<Int?> = emptyList(),
+        /** The Endurance HR band of an Endurance ride; null on any other ride. */
+        val enduranceHrBand: BpmBand? = null,
         /** Kilocalories so far, as the summary works them out. */
         val kcal: Int = 0,
         val elapsedSeconds: Int = 0,
@@ -97,7 +115,7 @@ sealed interface HubMessage {
         val remainingSeconds: Int? = null,
         /** The ride clock is stopped, by the rider or by the bike's Signal Lost. */
         val paused: Boolean = false,
-        /** The bike is Signal Lost: its watts, knob and cadence show no value with a red mark. */
+        /** The bike is Signal Lost: its watts, knob and cadence show no value, the watts and cadence with a red mark. */
         val bikeLost: Boolean = false,
         /** The HR Strap is Signal Lost: its heart rate shows no value with a red mark. */
         val heartRateLost: Boolean = false,
@@ -175,22 +193,28 @@ data class WattRange(val low: Int, val high: Int)
 @Serializable
 data class RpmBand(val low: Int, val high: Int)
 
+/** How many of the ride clock's last seconds an Overlay Frame carries and the Telemetry Overlay's charts show. */
+const val RECENT_SECONDS: Int = 30
+
+/** An Endurance HR band, in whole beats per minute. */
+@Serializable
+data class BpmBand(val low: Int, val high: Int)
+
 /** Where a number sits against its target. */
 enum class Fit { Under, In, Over }
 
 /**
- * One of the Workout's steps on the Step card's mini profile: as wide as it
- * is long, as tall as its target, in the colour of its intensity (ARGB), the
- * same as on the Ride Hub's step profiles.
+ * One of the Workout's steps on the Watts Guide: a block from [startSecond] to
+ * [endSecond] (exclusive) of the ride clock, across its watt band.
  */
 @Serializable
-data class OverlayStep(val startSecond: Int, val endSecond: Int, val watts: WattRange, val colorArgb: Int)
+data class OverlayStep(val startSecond: Int, val endSecond: Int, val watts: WattRange)
 
-/** The step being ridden: [name] as the rider reads it ("Interval 3/6"), at [index] in the step list. */
+/** The step being ridden: [name] as the rider reads it, numbered ("Interval 3/6"). */
 @Serializable
-data class CurrentStep(val name: String, val index: Int, val watts: WattRange, val secondsLeft: Int)
+data class CurrentStep(val name: String, val secondsLeft: Int)
 
-/** The step after the one being ridden. */
+/** The step after the one being ridden, its [name] without a number ("Recovery"). */
 @Serializable
 data class NextStep(val name: String, val watts: WattRange, val lengthSeconds: Int)
 

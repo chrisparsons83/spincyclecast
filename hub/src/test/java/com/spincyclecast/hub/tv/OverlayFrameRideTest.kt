@@ -1,10 +1,8 @@
 package com.spincyclecast.hub.tv
 
 import android.content.Context
-import androidx.compose.ui.graphics.toArgb
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.spincyclecast.design.Palette
 import com.spincyclecast.hub.RideHub
 import com.spincyclecast.hub.RideHubState
 import com.spincyclecast.hub.ride.RideInProgress
@@ -26,6 +24,7 @@ import com.spincyclecast.hub.telemetry.TestClock
 import com.spincyclecast.hub.telemetry.TestWallClock
 import com.spincyclecast.hub.telemetry.simulatedRide
 import com.spincyclecast.hub.workout.WorkoutShape
+import com.spincyclecast.shared.BpmBand
 import com.spincyclecast.shared.CurrentStep
 import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
@@ -45,11 +44,13 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** What the Telemetry Overlay's cards are sent each second of simulated rides, driven by the test clock. */
+/** What the Telemetry Overlay's tiles are sent each second of simulated rides, driven by the test clock. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class OverlayFrameRideTest {
@@ -83,13 +84,16 @@ class OverlayFrameRideTest {
             HubMessage.OverlayFrame(
                 watts = 108,
                 wattsFit = Fit.In,
-                averageWatts = 108,
-                step = CurrentStep("Warm-up", index = 0, WattRange(108, 126), secondsLeft = 59),
+                recentWatts = List(30) { 108 },
+                step = CurrentStep("Warm-up", secondsLeft = 59),
                 nextStep = NextStep("Endurance", WattRange(171, 189), lengthSeconds = 1560),
                 knob = 20,
                 cadenceRpm = 65,
+                cadenceBand = RpmBand(60, 70),
                 cadenceFit = Fit.In,
                 heartRateBpm = 110,
+                recentHeartRates = List(30) { 110 },
+                enduranceHrBand = BpmBand(118, 128),
                 heartRateFit = Fit.Under,
                 // 61 s at 108 W is 6.6 kJ, about 7 kcal.
                 kcal = 7,
@@ -100,7 +104,7 @@ class OverlayFrameRideTest {
         )
 
         val block = frameAfter(ride, 10.minutes - 61.seconds)
-        assertEquals(CurrentStep("Endurance", index = 1, WattRange(171, 189), secondsLeft = 1080), block.step)
+        assertEquals(CurrentStep("Endurance", secondsLeft = 1080), block.step)
         assertEquals(NextStep("Cool-down", WattRange(108, 126), lengthSeconds = 120), block.nextStep)
         assertEquals(Fit.In, block.wattsFit)
         assertEquals(Fit.Over, block.cadenceFit, "98 rpm is over the 80–95 rpm band")
@@ -125,7 +129,7 @@ class OverlayFrameRideTest {
         val frame = frameAfter(ride, 2.minutes + 1.seconds)
 
         assertEquals(114, frame.watts)
-        assertEquals(Fit.Under, frame.wattsFit, "114 W is under the block's 171–189 W")
+        assertEquals(listOf(108, 108, 114), frame.recentWatts.takeLast(3), "each second as it stood")
         ride.end()
     }
 
@@ -168,17 +172,15 @@ class OverlayFrameRideTest {
     }
 
     @Test
-    fun `the Bike card's knob and cadence hints come from the rider's own Samples, and the knob is coloured on its side of the hint`() = runTest(dispatcher) {
+    fun `the knob hint comes from the rider's own Samples, and the knob needs turning only on its side of the hint`() = runTest(dispatcher) {
         seedRiddenHistory()
         val script = simulatedRide { segment(30.minutes, watts = 170, cadenceRpm = 85.0, resistance = 30) }
         val ride = startRide(script, RidePlan.Workout(WorkoutFamily.Endurance, lengthMinutes = 30, nudgeWatts = 0, shape = null))
 
         val frame = frameAfter(ride, 6.minutes + 1.seconds)
 
-        assertEquals(WattRange(190, 210), frame.step?.watts)
         assertEquals(30, frame.knob)
         assertEquals(40, frame.knobHint)
-        assertEquals(85, frame.cadenceHintRpm)
         assertEquals(Fit.Under, frame.knobFit, "under the band with the knob below the hint: turn it up")
         assertEquals(Fit.In, frame.cadenceFit)
         assertEquals(null, frame.heartRateFit, "no HR Strap")
@@ -200,11 +202,10 @@ class OverlayFrameRideTest {
         val ride = startRide(script, shortIntervals, steadyWatts = 130)
 
         val onTarget = frameAfter(ride, 5.minutes + 19.seconds)
-        assertEquals(CurrentStep("Interval 1/5", index = 2, WattRange(169, 202), secondsLeft = 41), onTarget.step)
+        assertEquals(CurrentStep("Interval 1/5", secondsLeft = 41), onTarget.step)
         assertEquals(RpmBand(99, 106), onTarget.cadenceBand)
         assertEquals(Fit.In, onTarget.cadenceFit)
         assertEquals(null, onTarget.knobHint)
-        assertEquals(null, onTarget.cadenceHintRpm)
         assertEquals(null, onTarget.knobFit)
 
         assertEquals(Fit.Under, frameAfter(ride, 10.seconds).cadenceFit, "160 W at 96 rpm: spin up")
@@ -259,10 +260,11 @@ class OverlayFrameRideTest {
         assertEquals(
             HubMessage.OverlayFrame(
                 watts = 150,
-                averageWatts = 150,
+                recentWatts = List(30) { 150 },
                 knob = 30,
                 cadenceRpm = 85,
                 heartRateBpm = 140,
+                recentHeartRates = List(30) { 140 },
                 // 120 s at 150 W is 18 kJ, about 18 kcal.
                 kcal = 18,
                 elapsedSeconds = 120,
@@ -274,20 +276,167 @@ class OverlayFrameRideTest {
     }
 
     @Test
-    fun `ride start sends the Workout's steps coloured by intensity for the mini profile`() = runTest(dispatcher) {
+    fun `ride start sends the Workout's steps with their watt bands for the Watts Guide`() = runTest(dispatcher) {
         val ride = startRide(enduranceScript, endurance)
 
-        val steps = overlaySteps(ride)
-
         assertEquals(
-            listOf(0 to 120, 120 to 1680, 1680 to 1800),
-            steps.map { it.startSecond to it.endSecond },
+            listOf(
+                OverlayStep(0, 120, WattRange(108, 126)),
+                OverlayStep(120, 1680, WattRange(171, 189)),
+                OverlayStep(1680, 1800, WattRange(108, 126)),
+            ),
+            overlaySteps(ride),
         )
-        assertEquals(WattRange(171, 189), steps[1].watts)
-        // The block sits at exactly Steady Watts, the yellow of the step profiles.
-        // The main block is ridden at Steady Watts, so it takes the scale's colour for exactly 1.0.
-        val atSteadyWatts = Palette.IntensityStops.single { (fraction, _) -> fraction == 1.0 }.second
-        assertEquals(OverlayStep(120, 1680, WattRange(171, 189), colorArgb = atSteadyWatts.toArgb()), steps[1])
+        ride.end()
+    }
+
+    @Test
+    fun `the first seconds of a ride carry only the seconds ridden so far`() = runTest(dispatcher) {
+        val script = simulatedRide {
+            segment(1.seconds, watts = 90, cadenceRpm = 80.0, resistance = 30, heartRateBpm = 100)
+            segment(1.seconds, watts = 120, cadenceRpm = 80.0, resistance = 30, heartRateBpm = 101)
+            segment(1.minutes, watts = 150, cadenceRpm = 80.0, resistance = 30, heartRateBpm = 102)
+        }
+        val ride = startRide(script, RidePlan.FreeRide)
+
+        assertEquals(emptyList(), frameAfter(ride, 500.milliseconds).recentWatts)
+        val fourth = frameAfter(ride, 4.seconds)
+
+        // Samples of 90, 120, 150 and 150 W, each second averaged with up to two before it.
+        assertEquals(listOf(90, 105, 120, 140), fourth.recentWatts)
+        assertEquals(140, fourth.watts)
+        assertEquals(listOf(100, 101, 102, 102), fourth.recentHeartRates)
+        ride.end()
+    }
+
+    @Test
+    fun `mid-ride the frame carries the last 30 seconds and no more, oldest first`() = runTest(dispatcher) {
+        val script = simulatedRide {
+            segment(40.seconds, watts = 100, cadenceRpm = 80.0, resistance = 30, heartRateBpm = 110)
+            segment(1.minutes, watts = 160, cadenceRpm = 80.0, resistance = 30, heartRateBpm = 120)
+        }
+        val ride = startRide(script, RidePlan.FreeRide)
+
+        val frame = frameAfter(ride, 50.seconds + 500.milliseconds)
+
+        assertEquals(List(20) { 100 } + listOf(120, 140) + List(8) { 160 }, frame.recentWatts)
+        assertEquals(List(20) { 110 } + List(10) { 120 }, frame.recentHeartRates)
+        ride.end()
+    }
+
+    @Test
+    fun `the last 30 seconds hold still through a Pause and carry on after it with no gap`() = runTest(dispatcher) {
+        val script = simulatedRide {
+            segment(10.seconds, watts = 100, cadenceRpm = 80.0, resistance = 30, heartRateBpm = 110)
+            segment(20.seconds, watts = 0, cadenceRpm = 0.0, resistance = 30, heartRateBpm = 90)
+            segment(1.minutes, watts = 160, cadenceRpm = 80.0, resistance = 30, heartRateBpm = 120)
+        }
+        val ride = startRide(script, RidePlan.FreeRide)
+        frameAfter(ride, 9.seconds + 500.milliseconds)
+        ride.pause()
+
+        val paused = frameAfter(ride, 15.seconds)
+        assertEquals(List(9) { 100 }, paused.recentWatts)
+        assertEquals(List(9) { 110 }, paused.recentHeartRates)
+        assertEquals(paused.recentWatts.last(), paused.watts)
+
+        advanceTimeBy(10.seconds)
+        ride.resume()
+        val resumed = frameAfter(ride, 3.seconds)
+        assertEquals(List(9) { 100 } + listOf(120, 140, 160), resumed.recentWatts)
+        assertEquals(List(9) { 110 } + List(3) { 120 }, resumed.recentHeartRates)
+        ride.end()
+    }
+
+    @Test
+    fun `each second of a Signal Lost is an empty entry, and the newest entry is always the watts shown`() = runTest(dispatcher) {
+        val script = simulatedRide {
+            segment(10.seconds, watts = 100, cadenceRpm = 80.0, resistance = 30, heartRateBpm = 110)
+            segment(8.seconds, watts = null, cadenceRpm = 0.0, resistance = 0)
+            segment(1.minutes, watts = 160, cadenceRpm = 80.0, resistance = 30, heartRateBpm = 120)
+        }
+        val ride = startRide(script, RidePlan.FreeRide)
+
+        val lost = buildList {
+            repeat(170) {
+                val frame = frameAfter(ride, 100.milliseconds)
+                if (frame.recentWatts.isNotEmpty()) assertEquals(frame.watts, frame.recentWatts.last(), "at $frame")
+                add(frame)
+            }
+        }.last()
+        assertTrue(lost.bikeLost && lost.heartRateLost)
+        assertEquals(null, lost.recentWatts.last())
+        assertEquals(null, lost.recentHeartRates.last())
+
+        val back = frameAfter(ride, 5.seconds)
+        assertEquals(back.recentWatts.map { it == null }, back.recentHeartRates.map { it == null })
+        val gap = back.recentWatts.indexOf(null)..back.recentWatts.lastIndexOf(null)
+        assertTrue(back.recentWatts.slice(gap).all { it == null } && gap.count() in 4..6, "one gap, a second at a time: ${back.recentWatts}")
+        assertEquals(100, back.recentWatts[gap.first - 1])
+        assertEquals(160, back.recentWatts[gap.last + 1], "the average leaves out the empty seconds")
+        ride.end()
+    }
+
+    @Test
+    fun `watts and cadence out of range say so from a step's 10th second on, and heart rate at once`() = runTest(dispatcher) {
+        // Under the watts and the cadence of the warm-up and of the block, but for the block's 4th to 6th seconds.
+        val script = simulatedRide {
+            segment(2.minutes + 3.seconds, watts = 60, cadenceRpm = 50.0, resistance = 20, heartRateBpm = 100)
+            segment(3.8.seconds, watts = 180, cadenceRpm = 85.0, resistance = 30, heartRateBpm = 100)
+            segment(5.minutes, watts = 250, cadenceRpm = 110.0, resistance = 40, heartRateBpm = 100)
+        }
+        val ride = startRide(script, endurance)
+
+        val start = frameAfter(ride, 9.seconds + 500.milliseconds)
+        assertEquals(9, start.elapsedSeconds)
+        assertEquals(null, start.wattsFit)
+        assertEquals(null, start.cadenceFit)
+        assertEquals(Fit.Under, start.heartRateFit)
+        val tenth = frameAfter(ride, 1.seconds)
+        assertEquals(Fit.Under, tenth.wattsFit)
+        assertEquals(Fit.Under, tenth.cadenceFit)
+
+        assertEquals(Fit.Under, frameAfter(ride, 109.seconds).wattsFit, "the warm-up's last second")
+        val blockStart = frameAfter(ride, 1.seconds)
+        assertEquals(120, blockStart.elapsedSeconds)
+        assertEquals(null, blockStart.wattsFit)
+        assertEquals(null, blockStart.cadenceFit)
+        val inRange = frameAfter(ride, 6.seconds)
+        assertEquals(Fit.In, inRange.wattsFit, "in range shows at once")
+        assertEquals(Fit.In, inRange.cadenceFit)
+        val ninth = frameAfter(ride, 3.seconds)
+        assertEquals(129, ninth.elapsedSeconds)
+        assertEquals(null, ninth.wattsFit)
+        assertEquals(null, ninth.cadenceFit)
+        val over = frameAfter(ride, 1.seconds)
+        assertEquals(Fit.Over, over.wattsFit)
+        assertEquals(Fit.Over, over.cadenceFit)
+        ride.end()
+    }
+
+    @Test
+    fun `an Intervals ride's frame has no Endurance HR band, and a matched step with no curve no Cadence Band`() = runTest(dispatcher) {
+        val ride = startRide(enduranceScript, shortIntervals)
+
+        val frame = frameAfter(ride, 1.minutes)
+
+        assertEquals(null, frame.enduranceHrBand)
+        assertEquals(null, frame.heartRateFit)
+        assertEquals(null, frame.cadenceBand)
+        assertEquals(null, frame.cadenceFit)
+        ride.end()
+    }
+
+    @Test
+    fun `a climb's frame carries its fixed Cadence Band, and the next step goes unnumbered`() = runTest(dispatcher) {
+        val hills = RidePlan.Workout(WorkoutFamily.Hills, lengthMinutes = 30, nudgeWatts = 0, shape = WorkoutShape.ShortClimbs)
+        val ride = startRide(enduranceScript, hills)
+
+        val frame = frameAfter(ride, 5.minutes + 1.seconds)
+
+        assertEquals(RpmBand(60, 75), frame.cadenceBand)
+        assertTrue(frame.step!!.name.startsWith("Climb 1/"), "the step is numbered: ${frame.step}")
+        assertEquals("Climb", frame.nextStep?.name)
         ride.end()
     }
 
