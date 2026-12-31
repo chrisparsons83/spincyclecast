@@ -57,7 +57,8 @@ enum class Direction(val sign: Int) { Up(1), Down(-1) }
  *
  * In a matched step (every step of Intervals and Variance, and of Hills but
  * the climbs) the rider leaves the knob alone and the Cadence Band comes from
- * their own curve at that knob. Nothing is cued while the watts are in band;
+ * their own curve at that knob. Nothing is cued while the 3 s average watts,
+ * which the Telemetry Overlay shows, are in band;
  * out of band, the cadence is cued only when coming back into the Cadence Band
  * would bring them back. The knob is never hinted or cued.
  *
@@ -90,11 +91,13 @@ class CueEngine(
         val readout = StepReadout(step.kind, step.watts, step.endSecond - secondsRidden)
         if (matched(step)) {
             val cadenceBand = live.resistance?.let { cadenceCurves.band(step.watts, it) }
+            // The watts the Telemetry Overlay shows and colours, so both go by one number.
+            val watts = live.watts?.let { recentWatts(samples) ?: it }
             return StepCue(
                 readout = readout,
                 knobHint = null,
                 secondsInBand = secondsInBand(step, samples),
-                change = cadenceBand?.let { cadenceChange(live.cadenceRpm, it, live.watts, step.watts, wattsFirst = true) },
+                change = cadenceBand?.let { cadenceChange(live.cadenceRpm, it, watts, step.watts, wattsFirst = true) },
                 matched = true,
                 cadenceBand = cadenceBand,
             )

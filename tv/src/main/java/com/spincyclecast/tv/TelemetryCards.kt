@@ -46,7 +46,7 @@ import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.NextStep
 import com.spincyclecast.shared.OverlaySide
 import com.spincyclecast.shared.OverlayStep
-import com.spincyclecast.shared.RpmRange
+import com.spincyclecast.shared.RpmBand
 import com.spincyclecast.shared.WattRange
 import java.util.Locale
 
@@ -215,9 +215,9 @@ private fun BikeCard(frame: HubMessage.OverlayFrame, strip: Boolean, modifier: M
             stringResource(R.string.cadence, frame.cadenceRpm?.toString() ?: NO_VALUE),
             fitColor(frame.cadenceFit),
             frame.bikeLost,
-            frame.cadenceRange?.let { stringResource(R.string.cadence_range, it.low, it.high) }
+            frame.cadenceBand?.let { stringResource(R.string.cadence_band, it.low, it.high) }
                 ?: frame.cadenceHintRpm?.let { stringResource(R.string.cadence_hint, it) },
-            hintBelow = strip || frame.cadenceRange != null,
+            hintBelow = strip || frame.cadenceBand != null,
         )
     }
 }
@@ -384,7 +384,7 @@ private val previewFrame = HubMessage.OverlayFrame(
     watts = 168, wattsFit = Fit.In, averageWatts = 131,
     step = CurrentStep("Interval 2/2", index = 4, WattRange(160, 175), secondsLeft = 8),
     nextStep = NextStep("Cool-down", WattRange(80, 95), lengthSeconds = 120),
-    knob = 36, cadenceRpm = 92, cadenceRange = RpmRange(88, 95), cadenceFit = Fit.In,
+    knob = 36, cadenceRpm = 92, cadenceBand = RpmBand(88, 95), cadenceFit = Fit.In,
     heartRateBpm = 151, kcal = 212, elapsedSeconds = 652, remainingSeconds = 128,
 )
 
@@ -412,7 +412,7 @@ private fun SignalLostPreview() = TelemetryCards(
     TelemetryOverlay.Showing(
         OverlaySide.Right,
         previewSteps,
-        previewFrame.copy(watts = null, wattsFit = null, knob = null, cadenceRpm = null, cadenceRange = null, bikeLost = true, paused = true),
+        previewFrame.copy(watts = null, wattsFit = null, knob = null, cadenceRpm = null, cadenceBand = null, bikeLost = true, paused = true),
     ),
 )
 

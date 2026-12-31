@@ -15,7 +15,7 @@ import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.NextStep
 import com.spincyclecast.shared.OverlayStep
-import com.spincyclecast.shared.RpmRange
+import com.spincyclecast.shared.RpmBand
 import com.spincyclecast.shared.WattRange
 import kotlin.math.roundToInt
 
@@ -62,7 +62,7 @@ fun overlayFrame(
         knobFit = step?.let { knobFit(watts, live.resistance, hint?.knob, it.watts) },
         cadenceRpm = live.cadenceRpm?.roundToInt(),
         cadenceHintRpm = hint?.cadenceRpm,
-        cadenceRange = cue?.cadenceBand?.let { RpmRange(it.lowRpm, it.highRpm) },
+        cadenceBand = cue?.cadenceBand?.let { RpmBand(it.lowRpm, it.highRpm) },
         cadenceFit = step?.let {
             if (cue?.matched == true) {
                 matchedCadenceFit(live.cadenceRpm, watts, it.watts, cue.cadenceBand)

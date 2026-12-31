@@ -20,6 +20,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -74,6 +76,12 @@ class RideInProgress private constructor(
     private val pausing = Mutex()
 
     private val recording: Job = scope.launch {
+        // A matched step's Cadence Band follows the knob at once, though no Sample is written while paused.
+        val knobTurns = launch {
+            recorder.live.map { it.resistance }.distinctUntilChanged().collect {
+                if (_cue.value?.matched == true) updateCue(recorder.secondsRidden.value)
+            }
+        }
         recorder.record(
             rideId = rideId,
             onAutoPause = { pausing.withLock { storePause() } },
@@ -82,9 +90,14 @@ class RideInProgress private constructor(
                 rides.insert(sample)
                 recorded += sample
                 _soFar.value = rideSoFar(recorded)
-                _cue.value = cueEngine?.cue(recorded, recorder.live.value, sample.secondOffset + 1)
+                updateCue(sample.secondOffset + 1)
             },
         )
+        knobTurns.cancel()
+    }
+
+    private fun updateCue(secondsRidden: Int) {
+        _cue.value = cueEngine?.cue(recorded, recorder.live.value, secondsRidden)
     }
 
     /**

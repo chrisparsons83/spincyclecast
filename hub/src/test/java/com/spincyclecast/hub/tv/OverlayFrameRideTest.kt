@@ -31,7 +31,7 @@ import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.NextStep
 import com.spincyclecast.shared.OverlayStep
-import com.spincyclecast.shared.RpmRange
+import com.spincyclecast.shared.RpmBand
 import com.spincyclecast.shared.WattRange
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -201,7 +201,7 @@ class OverlayFrameRideTest {
 
         val onTarget = frameAfter(ride, 5.minutes + 19.seconds)
         assertEquals(CurrentStep("Interval 1/5", index = 2, WattRange(169, 202), secondsLeft = 41), onTarget.step)
-        assertEquals(RpmRange(99, 106), onTarget.cadenceRange)
+        assertEquals(RpmBand(99, 106), onTarget.cadenceBand)
         assertEquals(Fit.In, onTarget.cadenceFit)
         assertEquals(null, onTarget.knobHint)
         assertEquals(null, onTarget.cadenceHintRpm)
@@ -212,10 +212,31 @@ class OverlayFrameRideTest {
 
         val unlearned = frameAfter(ride, 5.seconds)
         assertEquals(36, unlearned.knob)
-        assertEquals(null, unlearned.cadenceRange, "nothing is learned at knob 36")
+        assertEquals(null, unlearned.cadenceBand, "nothing is learned at knob 36")
         assertEquals(null, unlearned.cadenceFit)
 
-        assertEquals(RpmRange(99, 106), frameAfter(ride, 5.seconds).cadenceRange, "back at a learned knob")
+        assertEquals(RpmBand(99, 106), frameAfter(ride, 5.seconds).cadenceBand, "back at a learned knob")
+        ride.end()
+    }
+
+    @Test
+    fun `turning the knob while paused moves the Cadence Band`() = runTest(dispatcher) {
+        seedRide(WorkoutFamily.Intervals, measuredSamples())
+        val script = simulatedRide {
+            segment(5.minutes + 10.seconds, watts = 187, cadenceRpm = 103.0, resistance = 32)
+            segment(10.seconds, watts = 0, cadenceRpm = 0.0, resistance = 36)
+            segment(30.minutes, watts = 0, cadenceRpm = 0.0, resistance = 32)
+        }
+        val ride = startRide(script, shortIntervals, steadyWatts = 130)
+        assertEquals(RpmBand(99, 106), frameAfter(ride, 5.minutes + 5.seconds).cadenceBand)
+        ride.pause()
+
+        val turned = frameAfter(ride, 10.seconds)
+        assertEquals(36, turned.knob)
+        assertEquals(null, turned.cadenceBand, "nothing is learned at knob 36")
+        assertEquals(null, ride.cue.value?.cadenceBand, "nor on the Ride Screen")
+
+        assertEquals(RpmBand(99, 106), frameAfter(ride, 10.seconds).cadenceBand, "back at a learned knob")
         ride.end()
     }
 
@@ -226,7 +247,7 @@ class OverlayFrameRideTest {
         val script = simulatedRide { segment(30.minutes, watts = 187, cadenceRpm = 103.0, resistance = 32) }
         val ride = startRide(script, shortIntervals, steadyWatts = 130)
 
-        assertEquals(RpmRange(99, 106), frameAfter(ride, 5.minutes + 1.seconds).cadenceRange)
+        assertEquals(RpmBand(99, 106), frameAfter(ride, 5.minutes + 1.seconds).cadenceBand)
         ride.end()
     }
 

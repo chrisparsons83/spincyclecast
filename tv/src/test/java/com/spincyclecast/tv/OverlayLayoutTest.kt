@@ -20,7 +20,7 @@ import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.NextStep
 import com.spincyclecast.shared.OverlaySide
 import com.spincyclecast.shared.OverlayStep
-import com.spincyclecast.shared.RpmRange
+import com.spincyclecast.shared.RpmBand
 import com.spincyclecast.shared.WattRange
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -210,7 +210,7 @@ class OverlayLayoutTest {
     )
 
     /** A matched step: a Cadence Band, and never a knob hint. */
-    private val matchedStep = liveBike.copy(knobHint = null, cadenceHintRpm = null, cadenceRange = RpmRange(100, 110))
+    private val matchedStep = liveBike.copy(knobHint = null, cadenceHintRpm = null, cadenceBand = RpmBand(100, 110))
 
     private val freeRide = HubMessage.OverlayFrame(elapsedSeconds = 5025, paused = true, bikeLost = true, heartRateLost = true)
 

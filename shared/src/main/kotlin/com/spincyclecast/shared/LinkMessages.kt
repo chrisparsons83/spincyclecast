@@ -81,7 +81,7 @@ sealed interface HubMessage {
         /** The cadence [knobHint] holds the band at. */
         val cadenceHintRpm: Int? = null,
         /** A matched step's Cadence Band at the knob now; null in other steps and when there is none. */
-        val cadenceRange: RpmRange? = null,
+        val cadenceBand: RpmBand? = null,
         /**
          * [cadenceRpm] against the step's Cadence Band. A matched step says under
          * or over only where the cadence would be cued, and nothing with no band.
@@ -173,7 +173,7 @@ data class WattRange(val low: Int, val high: Int)
 
 /** A Cadence Band, in whole rpm. */
 @Serializable
-data class RpmRange(val low: Int, val high: Int)
+data class RpmBand(val low: Int, val high: Int)
 
 /** Where a number sits against its target. */
 enum class Fit { Under, In, Over }

@@ -297,6 +297,15 @@ class CueEngineTest {
     }
 
     @Test
+    fun `a matched step judges the 3-second average watts the overlay shows, not the latest second's`() {
+        val under = matched(shortInterval, watts = 170, cadenceRpm = 96.0, ridden = listOf(163, 162, 170))
+        assertEquals(Change.Cadence(Direction.Up, 99), under.change, "165 W on average, though this second's 170 W are in band")
+
+        val inBand = matched(shortInterval, watts = 165, cadenceRpm = 96.0, ridden = listOf(170, 172, 165))
+        assertNull(inBand.change, "169 W on average, though this second's 165 W are not in band")
+    }
+
+    @Test
     fun `with no live watts, a matched step judges the cadence against its Cadence Band alone`() {
         assertEquals(Change.Cadence(Direction.Up, 99), matched(shortInterval, watts = null, cadenceRpm = 96.0).change)
         assertEquals(Change.Cadence(Direction.Down, 106), matched(shortInterval, watts = null, cadenceRpm = 108.0).change)
@@ -376,8 +385,10 @@ class CueEngineTest {
         cadenceRpm: Double,
         resistance: Int? = 32,
         family: WorkoutFamily = WorkoutFamily.Intervals,
+        /** The watts of each second ridden so far: by default, all at [watts]. */
+        ridden: List<Int?> = List(10) { watts },
     ): StepCue = CueEngine(listOf(step), family, HrBand.Default, KnobHintTable.Empty, CadenceCurves.learnedFrom(measuredSamples())).cue(
-        samples(seconds = 10),
+        ridden.mapIndexed { second, rode -> sample(second, watts = rode) },
         LiveNumbers(watts = watts, cadenceRpm = cadenceRpm, resistance = resistance),
         secondsRidden = 10,
     )!!
