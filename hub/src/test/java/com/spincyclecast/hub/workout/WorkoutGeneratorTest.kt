@@ -70,12 +70,30 @@ class WorkoutGeneratorTest {
     }
 
     @Test
-    fun `a 45-minute Short Intervals Workout rides 8 one-minute intervals at 150 percent with 2-minute recoveries, then a steady block`() {
+    fun `at 130 W Steady Watts, each shape's work, recovery and steady steps have their watt bands`() {
+        fun bands(shape: WorkoutShape) = generateWorkout(shape.family, shape, 45, steadyWatts = 130, nudgeWatts = 0)
+            .drop(2).dropLast(1)
+            .map { it.kind to it.watts }
+            .toSet()
+        val recovery = StepKind.Recovery to WattBand(104, 124)
+        val steady = StepKind.SteadyBlock to WattBand(124, 137)
+
+        assertEquals(setOf(StepKind.Interval to WattBand(169, 202), recovery, steady), bands(WorkoutShape.ShortIntervals))
+        assertEquals(setOf(StepKind.Interval to WattBand(163, 195), recovery, steady), bands(WorkoutShape.ClassicIntervals))
+        assertEquals(setOf(StepKind.Interval to WattBand(156, 189), recovery, steady), bands(WorkoutShape.LongIntervals))
+        assertEquals(
+            setOf(StepKind.Under to WattBand(137, 150), StepKind.Over to WattBand(163, 189), recovery, steady),
+            bands(WorkoutShape.QuickSwings),
+        )
+    }
+
+    @Test
+    fun `a 45-minute Short Intervals Workout rides 8 one-minute intervals at 130 to 155 percent with 2-minute recoveries, then a steady block`() {
         val intervals = (0 until 8).flatMap { rep ->
             val start = 300 + rep * 180
             listOf(
-                WorkoutStep(start, start + 60, StepKind.Interval, WattBand(290, 310), CadenceBand(90, 105)),
-                WorkoutStep(start + 60, start + 180, StepKind.Recovery, WattBand(130, 150), easy),
+                WorkoutStep(start, start + 60, StepKind.Interval, WattBand(260, 310), CadenceBand(90, 105)),
+                WorkoutStep(start + 60, start + 180, StepKind.Recovery, WattBand(160, 190), easy),
             )
         }
         assertEquals(
@@ -99,7 +117,7 @@ class WorkoutGeneratorTest {
                 WorkoutStep(start, start + 100, StepKind.Climb, WattBand(230, 250), climb),
                 WorkoutStep(start + 100, start + 200, StepKind.Climb, WattBand(240, 260), climb),
                 WorkoutStep(start + 200, start + 300, StepKind.Climb, WattBand(250, 270), climb),
-                WorkoutStep(start + 300, start + 480, StepKind.Recovery, WattBand(130, 150), easy),
+                WorkoutStep(start + 300, start + 480, StepKind.Recovery, WattBand(160, 190), easy),
             )
         }
         val steps = generateWorkout(WorkoutFamily.Hills, WorkoutShape.ShortClimbs, 45, steadyWatts = 200, nudgeWatts = 0)
@@ -111,7 +129,7 @@ class WorkoutGeneratorTest {
     @Test
     fun `a 45-minute Quick Swings Workout swings 2 minutes under and 1 over twice in each of 3 reps, then a steady block`() {
         val under = WattBand(210, 230)
-        val over = WattBand(260, 280)
+        val over = WattBand(250, 290)
         val swings = (0 until 3).flatMap { rep ->
             val start = 300 + rep * 540
             listOf(
@@ -119,7 +137,7 @@ class WorkoutGeneratorTest {
                 WorkoutStep(start + 120, start + 180, StepKind.Over, over, easy),
                 WorkoutStep(start + 180, start + 300, StepKind.Under, under, easy),
                 WorkoutStep(start + 300, start + 360, StepKind.Over, over, easy),
-                WorkoutStep(start + 360, start + 540, StepKind.Recovery, WattBand(130, 150), easy),
+                WorkoutStep(start + 360, start + 540, StepKind.Recovery, WattBand(160, 190), easy),
             )
         }
         val steps = generateWorkout(WorkoutFamily.Variance, WorkoutShape.QuickSwings, 45, steadyWatts = 200, nudgeWatts = 0)

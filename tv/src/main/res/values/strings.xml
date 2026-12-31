@@ -9,6 +9,7 @@
     <string name="knob_hint">≈ R%1$d</string>
     <string name="cadence">%1$s rpm</string>
     <string name="cadence_hint">@ %1$d</string>
+    <string name="cadence_range">@ %1$d–%2$d</string>
     <string name="kcal">%1$s kcal</string>
     <string name="dot_joined">%1$s · %2$s</string>
     <string name="next_step">Next: %1$s</string>

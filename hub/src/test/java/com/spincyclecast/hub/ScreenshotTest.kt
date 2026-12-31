@@ -20,7 +20,6 @@ import com.spincyclecast.hub.queue.Video
 import com.spincyclecast.hub.queue.toQueuedVideo
 import com.spincyclecast.hub.ride.Change
 import com.spincyclecast.hub.ride.Direction
-import com.spincyclecast.hub.ride.KnobHint
 import com.spincyclecast.hub.ride.LiveNumbers
 import com.spincyclecast.hub.ride.SignalState
 import com.spincyclecast.hub.ride.StepCue
@@ -34,6 +33,7 @@ import com.spincyclecast.hub.storage.SteadyWattsChangeReason
 import com.spincyclecast.hub.storage.WorkoutFamily
 import com.spincyclecast.hub.telemetry.ConnectionState
 import com.spincyclecast.hub.tv.TvStatus
+import com.spincyclecast.hub.workout.CadenceBand
 import com.spincyclecast.hub.workout.ShapeRotation
 import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WorkoutShape
@@ -156,9 +156,11 @@ class ScreenshotTest {
             steps = steps,
             cue = StepCue(
                 StepReadout(step.kind, step.watts, secondsLeft = step.lengthSeconds - 25),
-                KnobHint(knob = 40, cadenceRpm = 95),
+                knobHint = null,
                 secondsInBand = 18,
-                change = Change.Knob(Direction.Up, 40),
+                change = Change.Cadence(Direction.Up, 99),
+                matched = true,
+                cadenceBand = CadenceBand(99, 106),
             ),
             tvStatus = TvStatus.Connected,
             onPause = {},

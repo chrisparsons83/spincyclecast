@@ -54,7 +54,7 @@
     <string name="family_endurance">Endurance</string>
     <string name="endurance_description">One steady block at your Steady Watts.</string>
     <string name="family_intervals">Intervals</string>
-    <string name="intervals_description">Short hard efforts at 90–105 rpm, with recoveries between.</string>
+    <string name="intervals_description">Short hard efforts, with recoveries between.</string>
     <string name="family_hills">Hills</string>
     <string name="hills_description">Climbs in three rising stairs at 60–75 rpm.</string>
     <string name="family_variance">Variance</string>
@@ -91,6 +91,7 @@
     <string name="step_steady">Steady</string>
     <string name="step_cool_down">Cool-down</string>
     <string name="step_readout">%1$s · %2$s · %3$s left</string>
+    <string name="step_readout_with_cadence">%1$s · %2$s · %3$d–%4$d rpm · %5$s left</string>
     <string name="step_readout_with_knob">%1$s · %2$s · ≈ R%3$d @ %4$d rpm · %5$s left</string>
     <string name="cue_in_band">%1$s in band</string>
     <string name="cue_spin_up">Spin up to %1$d rpm</string>

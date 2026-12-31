@@ -2,8 +2,11 @@ package com.spincyclecast.hub.tv
 
 import androidx.compose.ui.graphics.toArgb
 import com.spincyclecast.design.intensityColor
+import com.spincyclecast.hub.ride.Direction
 import com.spincyclecast.hub.ride.RideInProgress
 import com.spincyclecast.hub.ride.SignalState
+import com.spincyclecast.hub.ride.cadenceChange
+import com.spincyclecast.hub.workout.CadenceBand
 import com.spincyclecast.hub.workout.StepKind
 import com.spincyclecast.hub.workout.WattBand
 import com.spincyclecast.hub.workout.WorkoutStep
@@ -12,6 +15,7 @@ import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.NextStep
 import com.spincyclecast.shared.OverlayStep
+import com.spincyclecast.shared.RpmRange
 import com.spincyclecast.shared.WattRange
 import kotlin.math.roundToInt
 
@@ -21,11 +25,14 @@ import kotlin.math.roundToInt
  * [stepName], numbered among the steps of their kind ("Interval 3/6"); the
  * Signal Lost bar is worded by [signalBanner].
  *
- * Watts are averaged over the last 3 s and coloured against the step's band;
- * cadence against its cadence band, though in a warm-up or cool-down it is in
- * band whenever the watts are; the knob under or over only when the watts
- * are out of band and the knob is on that side of its hint, as the knob cue
- * asks; HR against the Endurance HR band on Endurance rides only.
+ * Watts are averaged over the last 3 s and coloured against the step's band.
+ * In a matched step, cadence is coloured under or over its Cadence Band only
+ * where the cue's rule would cue it for the watts shown, and not at all with no
+ * band; in other steps against the step's fixed band, though in a warm-up or
+ * cool-down it is in band whenever the watts are. The knob is under or over
+ * only when the watts are out of band and the knob is on that side of its hint,
+ * as the knob cue asks; HR against the Endurance HR band on Endurance rides
+ * only.
  */
 fun overlayFrame(
     ride: RideInProgress,
@@ -40,7 +47,8 @@ fun overlayFrame(
     val index = ride.stepIndexAt(elapsed)
     val step = index?.let(steps::get)
     val watts = live.watts?.let { soFar.recentWatts ?: it }
-    val hint = ride.cue.value?.knobHint?.takeIf { step != null }
+    val cue = ride.cue.value?.takeIf { step != null }
+    val hint = cue?.knobHint
     return HubMessage.OverlayFrame(
         watts = watts,
         wattsFit = step?.let { fit(watts?.toDouble(), it.watts.low, it.watts.high) },
@@ -54,7 +62,14 @@ fun overlayFrame(
         knobFit = step?.let { knobFit(watts, live.resistance, hint?.knob, it.watts) },
         cadenceRpm = live.cadenceRpm?.roundToInt(),
         cadenceHintRpm = hint?.cadenceRpm,
-        cadenceFit = step?.let { cadenceFit(live.cadenceRpm, watts, it) },
+        cadenceRange = cue?.cadenceBand?.let { RpmRange(it.lowRpm, it.highRpm) },
+        cadenceFit = step?.let {
+            if (cue?.matched == true) {
+                matchedCadenceFit(live.cadenceRpm, watts, it.watts, cue.cadenceBand)
+            } else {
+                cadenceFit(live.cadenceRpm, watts, it)
+            }
+        },
         heartRateBpm = live.heartRateBpm,
         heartRateFit = ride.enduranceHrBand?.let { fit(live.heartRateBpm?.toDouble(), it.lowBpm, it.highBpm) },
         kcal = soFar.kcal,
@@ -99,6 +114,16 @@ private fun fit(value: Double?, low: Int, high: Int): Fit? = when {
 private fun cadenceFit(cadenceRpm: Double?, watts: Int?, step: WorkoutStep): Fit? {
     val fit = fit(cadenceRpm, step.cadence.lowRpm, step.cadence.highRpm) ?: return null
     return if (step.leavesCadenceAlone(watts)) Fit.In else fit
+}
+
+/** Under or over only where the cadence would be cued; nothing with no Cadence Band. */
+private fun matchedCadenceFit(cadenceRpm: Double?, watts: Int?, wattBand: WattBand, band: CadenceBand?): Fit? {
+    if (cadenceRpm == null || band == null) return null
+    return when (cadenceChange(cadenceRpm, band, watts, wattBand, wattsFirst = true)?.direction) {
+        Direction.Up -> Fit.Under
+        Direction.Down -> Fit.Over
+        null -> Fit.In
+    }
 }
 
 private fun knobFit(watts: Int?, knob: Int?, hint: Int?, band: WattBand): Fit? {

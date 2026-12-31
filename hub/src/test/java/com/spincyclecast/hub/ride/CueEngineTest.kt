@@ -264,8 +264,8 @@ class CueEngineTest {
 
     @Test
     fun `outside Endurance, HR never drives the targets`() {
-        val intervals = listOf(WorkoutStep(0, 900, StepKind.Interval, WattBand(190, 210), cadence))
-        val cue = engine(steps = intervals, family = WorkoutFamily.Intervals).cue(
+        val climbs = listOf(WorkoutStep(0, 900, StepKind.Climb, WattBand(190, 210), cadence))
+        val cue = engine(steps = climbs, family = WorkoutFamily.Hills).cue(
             samples(seconds = 600, idealWatts = 170, heartRateBpm = 160),
             LiveNumbers(watts = 170, cadenceRpm = 85.0, resistance = 35),
             secondsRidden = 600,
@@ -273,6 +273,114 @@ class CueEngineTest {
 
         assertEquals(Change.Knob(Direction.Up, 40), cue?.change)
     }
+
+    @Test
+    fun `an Interval's Cadence Band is what makes its watts at the knob, and nothing is cued inside both`() {
+        val cue = matched(shortInterval, watts = 187, cadenceRpm = 103.0)
+
+        assertEquals(CadenceBand(99, 106), cue.cadenceBand)
+        assertNull(cue.change)
+    }
+
+    @Test
+    fun `with watts out of band, a matched step cues the cadence back to the near edge of its Cadence Band`() {
+        assertEquals(Change.Cadence(Direction.Up, 99), matched(shortInterval, watts = 160, cadenceRpm = 96.0).change)
+        assertEquals(Change.Cadence(Direction.Down, 106), matched(shortInterval, watts = 210, cadenceRpm = 108.0).change)
+    }
+
+    @Test
+    fun `a matched step cues no cadence that would push the watts further out, nor any while they are in band`() {
+        assertNull(matched(shortInterval, watts = 160, cadenceRpm = 108.0).change, "under the watts, over the cadence")
+        assertNull(matched(shortInterval, watts = 210, cadenceRpm = 96.0).change, "over the watts, under the cadence")
+        assertNull(matched(shortInterval, watts = 187, cadenceRpm = 96.0).change, "watts in band")
+        assertNull(matched(shortInterval, watts = 160, cadenceRpm = 103.0).change, "cadence in band")
+    }
+
+    @Test
+    fun `with no live watts, a matched step judges the cadence against its Cadence Band alone`() {
+        assertEquals(Change.Cadence(Direction.Up, 99), matched(shortInterval, watts = null, cadenceRpm = 96.0).change)
+        assertEquals(Change.Cadence(Direction.Down, 106), matched(shortInterval, watts = null, cadenceRpm = 108.0).change)
+    }
+
+    @Test
+    fun `a Recovery is matched too, so the mid 70s are in band`() {
+        val cue = matched(WorkoutStep(0, 600, StepKind.Recovery, WattBand(104, 124), cadence), watts = 112, cadenceRpm = 74.0)
+
+        assertEquals(CadenceBand(70, 79), cue.cadenceBand)
+        assertNull(cue.change)
+    }
+
+    @Test
+    fun `every step of Intervals and Variance, and of Hills but the climbs, is matched to the knob`() {
+        val matchedKinds = mapOf(
+            WorkoutFamily.Intervals to listOf(StepKind.WarmUp, StepKind.Interval, StepKind.Recovery, StepKind.SteadyBlock, StepKind.CoolDown),
+            WorkoutFamily.Variance to listOf(StepKind.WarmUp, StepKind.Under, StepKind.Over, StepKind.Recovery, StepKind.CoolDown),
+            WorkoutFamily.Hills to listOf(StepKind.WarmUp, StepKind.Recovery, StepKind.SteadyBlock, StepKind.CoolDown),
+        )
+        for ((family, kinds) in matchedKinds) {
+            for (kind in kinds) {
+                val cue = matched(WorkoutStep(0, 600, kind, WattBand(104, 124), cadence), watts = 90, cadenceRpm = 60.0, family = family)
+
+                assertEquals(CadenceBand(70, 79), cue.cadenceBand, "$family $kind")
+                assertEquals(Change.Cadence(Direction.Up, 70), cue.change, "$family $kind")
+            }
+        }
+    }
+
+    @Test
+    fun `a Hills climb keeps its fixed band, knob hint and knob cue`() {
+        val climb = WorkoutStep(0, 600, StepKind.Climb, WattBand(190, 210), cadence)
+
+        val cue = engine(steps = listOf(climb), family = WorkoutFamily.Hills).cue(
+            samples(seconds = 10),
+            LiveNumbers(watts = 170, cadenceRpm = 85.0, resistance = 35),
+            secondsRidden = 10,
+        )
+
+        assertNull(cue?.cadenceBand)
+        assertEquals(KnobHint(knob = 40, cadenceRpm = 85), cue?.knobHint)
+        assertEquals(Change.Knob(Direction.Up, 40), cue?.change)
+    }
+
+    @Test
+    fun `a matched step never hints or cues a knob, even when the Samples would support one`() {
+        val step = WorkoutStep(0, 600, StepKind.Interval, WattBand(190, 210), cadence)
+
+        val cue = engine(steps = listOf(step), family = WorkoutFamily.Intervals).cue(
+            samples(seconds = 10),
+            LiveNumbers(watts = 170, cadenceRpm = 85.0, resistance = 35),
+            secondsRidden = 10,
+        )
+
+        assertNull(cue?.knobHint)
+        assertNull(cue?.change)
+    }
+
+    @Test
+    fun `at a knob with no learned curve, or with no knob value, there is no Cadence Band until a learned knob`() {
+        for (knob in listOf(36, null)) {
+            val cue = matched(shortInterval, watts = 160, cadenceRpm = 96.0, resistance = knob)
+
+            assertNull(cue.cadenceBand, "knob $knob")
+            assertNull(cue.change, "knob $knob")
+        }
+        assertEquals(CadenceBand(99, 106), matched(shortInterval, watts = 160, cadenceRpm = 96.0, resistance = 32).cadenceBand)
+    }
+
+    private val shortInterval = WorkoutStep(0, 600, StepKind.Interval, WattBand(169, 202), CadenceBand(90, 105))
+
+    /** The cue in a matched [step] ridden with the measured curve at knob 32. */
+    private fun matched(
+        step: WorkoutStep,
+        watts: Int?,
+        cadenceRpm: Double,
+        resistance: Int? = 32,
+        family: WorkoutFamily = WorkoutFamily.Intervals,
+    ): StepCue = CueEngine(listOf(step), family, HrBand.Default, KnobHintTable.Empty, CadenceCurves.learnedFrom(measuredSamples())).cue(
+        samples(seconds = 10),
+        LiveNumbers(watts = watts, cadenceRpm = cadenceRpm, resistance = resistance),
+        secondsRidden = 10,
+    )!!
 
     /** The cue in a [kind] step of 190–210 W at 60–70 rpm, with a knob hint of 40. */
     private fun spinChange(kind: StepKind, watts: Int?, cadenceRpm: Double, resistance: Int): Change? =

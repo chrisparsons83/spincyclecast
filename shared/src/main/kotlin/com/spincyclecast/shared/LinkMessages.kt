@@ -73,14 +73,19 @@ sealed interface HubMessage {
         val nextStep: NextStep? = null,
         /** The knob (resistance) the bike reports. */
         val knob: Int? = null,
-        /** The knob that holds this step's band, once the rider's Samples support one. */
+        /** The knob that holds this step's band, once the rider's Samples support one; never in a matched step. */
         val knobHint: Int? = null,
         /** Whether the knob needs turning: under or over when the watts are out of band on the knob's side of the hint. */
         val knobFit: Fit? = null,
         val cadenceRpm: Int? = null,
         /** The cadence [knobHint] holds the band at. */
         val cadenceHintRpm: Int? = null,
-        /** [cadenceRpm] against the step's cadence band. */
+        /** A matched step's Cadence Band at the knob now; null in other steps and when there is none. */
+        val cadenceRange: RpmRange? = null,
+        /**
+         * [cadenceRpm] against the step's Cadence Band. A matched step says under
+         * or over only where the cadence would be cued, and nothing with no band.
+         */
         val cadenceFit: Fit? = null,
         val heartRateBpm: Int? = null,
         /** [heartRateBpm] against the Endurance HR band, on Endurance rides only. */
@@ -165,6 +170,10 @@ data class OverlayStatus(val permissionGranted: Boolean, val side: OverlaySide, 
 /** A target, in whole watts. */
 @Serializable
 data class WattRange(val low: Int, val high: Int)
+
+/** A Cadence Band, in whole rpm. */
+@Serializable
+data class RpmRange(val low: Int, val high: Int)
 
 /** Where a number sits against its target. */
 enum class Fit { Under, In, Over }

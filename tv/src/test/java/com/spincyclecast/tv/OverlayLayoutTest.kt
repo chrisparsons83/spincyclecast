@@ -20,6 +20,7 @@ import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.NextStep
 import com.spincyclecast.shared.OverlaySide
 import com.spincyclecast.shared.OverlayStep
+import com.spincyclecast.shared.RpmRange
 import com.spincyclecast.shared.WattRange
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -87,6 +88,30 @@ class OverlayLayoutTest {
             "0:08", "Recovery 8/8 · 288–318 W", "Next: Cool-down · 80–95 W · 5:00", "13:15 · 5:45 left",
             "888", "W", "288–318 W", "avg 288 W",
             "R100", "≈ R100", "120 rpm", "@ 110",
+            "188", "bpm", "1888 kcal",
+        )
+    }
+
+    @Test
+    fun `a strip reads whole with a matched step's widest Cadence Band`() {
+        draw(OverlaySide.Right, steps, matchedStep)
+
+        assertReadsWhole(
+            "0:08", "Recovery 8/8", "288–318 W", "Next: Cool-down", "80–95 W · 5:00", "13:15 · 5:45 left",
+            "888", "W", "288–318 W", "avg 288 W",
+            "R100", "120 rpm", "@ 100–110",
+            "188", "bpm", "1888 kcal",
+        )
+    }
+
+    @Test
+    fun `a band reads whole with a matched step's widest Cadence Band`() {
+        draw(OverlaySide.Bottom, steps, matchedStep)
+
+        assertReadsWhole(
+            "0:08", "Recovery 8/8 · 288–318 W", "Next: Cool-down · 80–95 W · 5:00", "13:15 · 5:45 left",
+            "888", "W", "288–318 W", "avg 288 W",
+            "R100", "120 rpm", "@ 100–110",
             "188", "bpm", "1888 kcal",
         )
     }
@@ -183,6 +208,9 @@ class OverlayLayoutTest {
         knob = 100, knobHint = 100, cadenceRpm = 120, cadenceHintRpm = 110,
         heartRateBpm = 188, kcal = 1888, elapsedSeconds = 795, remainingSeconds = 345,
     )
+
+    /** A matched step: a Cadence Band, and never a knob hint. */
+    private val matchedStep = liveBike.copy(knobHint = null, cadenceHintRpm = null, cadenceRange = RpmRange(100, 110))
 
     private val freeRide = HubMessage.OverlayFrame(elapsedSeconds = 5025, paused = true, bikeLost = true, heartRateLost = true)
 

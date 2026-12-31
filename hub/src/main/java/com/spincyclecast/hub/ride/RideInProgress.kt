@@ -186,6 +186,7 @@ class RideInProgress private constructor(
             scope: CoroutineScope,
             alerter: RideAlerter = NoRideAlerter,
             knobHints: KnobHintTable = KnobHintTable.Empty,
+            cadenceCurves: CadenceCurves = CadenceCurves.Empty,
             queue: List<QueuedVideo> = emptyList(),
         ): RideInProgress {
             val steps = generateWorkout(plan.family, plan.shape, plan.lengthMinutes, steadyWatts, plan.nudgeWatts)
@@ -214,7 +215,7 @@ class RideInProgress private constructor(
                 plannedLengthSeconds = plannedLengthSeconds,
                 nudgedSteadyWatts = steadyWatts + plan.nudgeWatts,
                 enduranceHrBand = hrBand.takeIf { plan.family == WorkoutFamily.Endurance },
-                cueEngine = CueEngine(steps, plan.family, hrBand, knobHints),
+                cueEngine = CueEngine(steps, plan.family, hrBand, knobHints, cadenceCurves),
                 initialSamples = emptyList(),
                 rides = rides,
                 wallClock = wallClock,
@@ -237,6 +238,7 @@ class RideInProgress private constructor(
             scope: CoroutineScope,
             alerter: RideAlerter = NoRideAlerter,
             knobHints: KnobHintTable = KnobHintTable.Empty,
+            cadenceCurves: CadenceCurves = CadenceCurves.Empty,
         ): RideInProgress {
             val ride = checkNotNull(rides.ride(rideId)) { "ride $rideId is missing" }
             val secondsRidden = rides.sampleCount(rideId)
@@ -250,7 +252,7 @@ class RideInProgress private constructor(
             val recorder = RideRecorder(source, clock, alerter, secondsRidden, ride.plannedLengthSeconds)
             val steps = rides.workoutSteps(rideId)
             val band = HrBand(ride.hrBandLowBpm ?: HrBand.Default.lowBpm, ride.hrBandHighBpm ?: HrBand.Default.highBpm)
-            val cueEngine = if (steps.isEmpty()) null else CueEngine(steps, ride.workoutFamily, band, knobHints)
+            val cueEngine = if (steps.isEmpty()) null else CueEngine(steps, ride.workoutFamily, band, knobHints, cadenceCurves)
             return RideInProgress(
                 rideId = rideId,
                 recorder = recorder,

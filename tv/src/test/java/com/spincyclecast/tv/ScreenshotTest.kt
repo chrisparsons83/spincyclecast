@@ -16,6 +16,7 @@ import com.spincyclecast.shared.Fit
 import com.spincyclecast.shared.HubMessage
 import com.spincyclecast.shared.NextStep
 import com.spincyclecast.shared.OverlaySide
+import com.spincyclecast.shared.RpmRange
 import com.spincyclecast.shared.WattRange
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -54,7 +55,7 @@ class ScreenshotTest {
 
     @Test
     fun `Signal Lost banner`() = capture("signal-lost") {
-        Strip(frame.copy(watts = null, wattsFit = null, knob = null, knobFit = null, cadenceRpm = null, cadenceFit = null, bikeLost = true))
+        Strip(frame.copy(watts = null, wattsFit = null, knob = null, cadenceRpm = null, cadenceRange = null, cadenceFit = null, bikeLost = true))
         // Beside a right strip the banner's window takes the rest of the width.
         SignalBanner(
             OverlayBanner("Bike Signal Lost · pausing in 7 s", lost = true),
@@ -85,7 +86,7 @@ class ScreenshotTest {
         watts = 168, wattsFit = Fit.In, averageWatts = 131,
         step = CurrentStep("Interval 2/2", index = 4, WattRange(160, 175), secondsLeft = 45),
         nextStep = NextStep("Cool-down", WattRange(80, 95), lengthSeconds = 120),
-        knob = 36, knobHint = 38, knobFit = Fit.Under, cadenceRpm = 92, cadenceHintRpm = 90, cadenceFit = Fit.In,
+        knob = 36, cadenceRpm = 92, cadenceRange = RpmRange(88, 95), cadenceFit = Fit.In,
         heartRateBpm = 151, kcal = 212, elapsedSeconds = 615, remainingSeconds = 165,
     )
 }

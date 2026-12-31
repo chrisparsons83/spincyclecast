@@ -52,22 +52,25 @@ const val NUDGE_STEP_WATTS = 5
  * Watts; the nudge is this ride's only. Endurance has no [shape]; every other
  * family needs one of its own, and it must fit the length (see [fitsIn]).
  *
- * Each step's watt band is its percentage of the nudged Steady Watts ± 5
- * points. Every Workout opens with 2 minutes at 65% and closes with 2 minutes
- * at 65%, both spun at 60–70 rpm. Every family but Endurance follows the first
- * with 3 more minutes of warm-up at 100%, before the reps.
+ * Each step's watt band is a range of percentages of the nudged Steady Watts.
+ * Every Workout opens with 2 minutes at 60–70% and closes with 2 minutes at
+ * 60–70%, both spun at 60–70 rpm. Every family but Endurance follows the first
+ * with 3 more minutes of warm-up at 95–105%, before the reps.
  *
  * Endurance holds one block at 95–105% between them, so minutes 10–25 always
  * fall inside the block at every length from 30 to 60 minutes.
  *
- * A shape's main set is its reps, each followed by a recovery at 70%, scaled
+ * A shape's main set is its reps, each followed by a recovery at 80–95%, scaled
  * from the 45-minute ride it is written for: total work time scales with the
  * main set's time, the rep count rounds to the nearest whole number (at least
  * 2), then each rep stretches or shrinks by up to 25% in 15-second steps
  * (whole minutes for Variance) towards that work time, never past the main
  * set. Watts never change with length. Whole minutes left over become a
- * steady block at 100% before the cool-down; the seconds left over lengthen
+ * steady block at 95–105% before the cool-down; the seconds left over lengthen
  * the last recovery.
+ *
+ * A step's cadence is its family's. Where the Cadence Band follows the rider's
+ * knob instead (see the Cue engine), it goes unused.
  */
 fun generateWorkout(
     family: WorkoutFamily,
@@ -85,9 +88,9 @@ fun generateWorkout(
     val steps = StepsBuilder(steadyWatts + nudgeWatts)
     steps.lightSpin(StepKind.WarmUp)
     if (shape == null) {
-        steps.add(lengthMinutes * 60 - 2 * LIGHT_SPIN_SECONDS, StepKind.EnduranceBlock, 100)
+        steps.add(lengthMinutes * 60 - 2 * LIGHT_SPIN_SECONDS, StepKind.EnduranceBlock, STEADY_PERCENT)
     } else {
-        steps.add(WARM_UP_AT_STEADY_SECONDS, StepKind.WarmUp, 100)
+        steps.add(WARM_UP_AT_STEADY_SECONDS, StepKind.WarmUp, STEADY_PERCENT)
         val mainSeconds = mainSetSeconds(lengthMinutes)
         val reps = requireNotNull(scaledReps(shape, mainSeconds)) { "$shape doesn't fit a $lengthMinutes-minute ride" }
         steps.mainSet(shape, reps, mainSeconds)
@@ -129,7 +132,7 @@ private class StepsBuilder(private val watts: Int) {
     val steps = mutableListOf<WorkoutStep>()
     val endSecond: Int get() = steps.lastOrNull()?.endSecond ?: 0
 
-    fun add(seconds: Int, kind: StepKind, percent: Int, cadence: CadenceBand = EASY_CADENCE) {
+    fun add(seconds: Int, kind: StepKind, percent: IntRange, cadence: CadenceBand = EASY_CADENCE) {
         steps += WorkoutStep(endSecond, endSecond + seconds, kind, band(watts, percent), cadence)
     }
 
@@ -143,7 +146,7 @@ private class StepsBuilder(private val watts: Int) {
             val lastRep = rep == reps.count - 1
             add(shape.recoverySeconds + if (lastRep) leftover % 60 else 0, StepKind.Recovery, RECOVERY_PERCENT)
         }
-        if (leftover >= 60) add(leftover / 60 * 60, StepKind.SteadyBlock, 100)
+        if (leftover >= 60) add(leftover / 60 * 60, StepKind.SteadyBlock, STEADY_PERCENT)
     }
 
     private fun addRep(shape: WorkoutShape, seconds: Int) {
@@ -188,27 +191,27 @@ private fun swings(shape: WorkoutShape, seconds: Int): List<Pair<Int, Int>> {
 }
 
 private fun intervalPercent(shape: WorkoutShape) = when (shape) {
-    WorkoutShape.ShortIntervals -> 150
-    WorkoutShape.ClassicIntervals -> 145
-    WorkoutShape.LongIntervals -> 140
+    WorkoutShape.ShortIntervals -> 130..155
+    WorkoutShape.ClassicIntervals -> 125..150
+    WorkoutShape.LongIntervals -> 120..145
     WorkoutShape.ShortClimbs, WorkoutShape.SteadyClimbs, WorkoutShape.LongClimbs,
     WorkoutShape.QuickSwings, WorkoutShape.LongSwings, WorkoutShape.Surges,
     -> error("$shape is not an Intervals shape")
 }
 
-/** [percent] of [watts] ± 5 points, rounded to whole watts. */
-private fun band(watts: Int, percent: Int) = WattBand(
-    low = (watts * (percent - BAND_HALF_WIDTH_PERCENT) / 100.0).roundToInt(),
-    high = (watts * (percent + BAND_HALF_WIDTH_PERCENT) / 100.0).roundToInt(),
+/** [percent] of [watts], rounded to whole watts. */
+private fun band(watts: Int, percent: IntRange) = WattBand(
+    low = (watts * percent.first / 100.0).roundToInt(),
+    high = (watts * percent.last / 100.0).roundToInt(),
 )
 
 private const val LIGHT_SPIN_SECONDS = 2 * 60
-private const val LIGHT_SPIN_PERCENT = 65
+private val LIGHT_SPIN_PERCENT = 60..70
 private const val WARM_UP_AT_STEADY_SECONDS = 3 * 60
-private const val RECOVERY_PERCENT = 70
-private const val UNDER_PERCENT = 110
-private const val OVER_PERCENT = 135
-private const val BAND_HALF_WIDTH_PERCENT = 5
+private val STEADY_PERCENT = 95..105
+private val RECOVERY_PERCENT = 80..95
+private val UNDER_PERCENT = 105..115
+private val OVER_PERCENT = 125..145
 private const val MIN_REPS = 2
 private const val MAX_REP_CHANGE = 0.25
 
@@ -218,4 +221,4 @@ private val LIGHT_SPIN_CADENCE = CadenceBand(60, 70)
 private val EASY_CADENCE = CadenceBand(80, 95)
 private val INTERVALS_CADENCE = CadenceBand(90, 105)
 private val HILLS_CADENCE = CadenceBand(60, 75)
-private val CLIMB_PERCENTS = listOf(120, 125, 130)
+private val CLIMB_PERCENTS = listOf(115..125, 120..130, 125..135)
