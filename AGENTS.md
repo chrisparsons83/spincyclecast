@@ -18,6 +18,7 @@ Navigation for agents working in this repo.
 - Trade-offs: `docs/adr/`.
 - Research: one `research/*` branch per topic (device quirks, captured
   packets, API facts); read with `git show research/<topic>:research/<topic>.md`.
+  `README.md` links to these branches, so never delete them.
 - Product spec: GitHub issue #26, linked from every ticket; it runs to ~46 KB,
   so save it to a file and search it by section (`## Implementation
   Decisions`, `## Testing Decisions`, the data model).
@@ -55,5 +56,5 @@ Navigation for agents working in this repo.
   `YouTubePlayer` (YouTube's TV app and its media session, the only door to
   it, faked in tests), reporting what plays and passing on skip and pause; `CompanionService` is the boot-started foreground
   service that runs it, advertises it over NSD and draws the overlay window.
-  Setup: `README.md`; checks by hand on the Onn: `docs/tv-companion-checks.md`.
+  Setup: `docs/setup.md`; checks by hand on the Onn: `docs/tv-companion-checks.md`.
 - Review rules that are easy to miss: `CODING_STANDARDS.md`.

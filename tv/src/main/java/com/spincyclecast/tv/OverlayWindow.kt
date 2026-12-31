@@ -94,7 +94,7 @@ class OverlayWindow(private val context: Context) {
 
     private fun add(side: OverlaySide): Window<TelemetryOverlay.Showing>? {
         if (!Settings.canDrawOverlays(context)) {
-            Log.w(LOG_TAG, "No overlay permission; grant it with adb (see README.md's TV setup)")
+            Log.w(LOG_TAG, "No overlay permission; grant it with adb (see TV setup in docs/setup.md)")
             return null
         }
         val added = Window<TelemetryOverlay.Showing>(ComposeView(context)) { TelemetryCards(it) }

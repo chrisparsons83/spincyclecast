@@ -1,19 +1,15 @@
 package com.spincyclecast.tv
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.spincyclecast.shared.CurrentStep
 import com.spincyclecast.shared.Fit
@@ -30,9 +26,9 @@ import kotlin.test.Test
 
 /**
  * The README's TV screenshots: the Telemetry Overlay and the Signal Lost
- * banner where [OverlayWindow] puts them, over a stand-in for the video. A
- * plain test run only draws them; `./check recordRoborazziDebug` writes the
- * images to `docs/screenshots/tv`.
+ * banner where [OverlayWindow] puts them, over [VideoStandIn]. A plain test
+ * run only draws them; `./check recordRoborazziDebug` writes the images to
+ * `docs/screenshots/tv`.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -77,8 +73,8 @@ class ScreenshotTest {
 
     private fun capture(name: String, windows: @Composable BoxScope.() -> Unit) {
         compose.setContent {
-            Box(Modifier.fillMaxSize().background(Color(0xFF3A557F))) {
-                Text("YouTube video", Modifier.align(Alignment.Center), color = Color(0x99FFFFFF), fontSize = 32.sp)
+            Box(Modifier.fillMaxSize()) {
+                VideoStandIn()
                 windows()
             }
         }

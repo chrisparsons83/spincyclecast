@@ -450,7 +450,7 @@ test_reports_a_signing_key_mismatch_and_uninstalls_nothing() {
   update
   exits 1
   says "signed with another key"
-  says "Switching to the shared key"
+  says "\"If the signing key changes\" in docs/setup.md"
   ends_with "Phone: not updated, signing key mismatch" "Bike TV: 0.1.149 → 0.1.151"
   ! grep -q uninstall "$FAKE/calls" || fail "uninstalled something"
 }

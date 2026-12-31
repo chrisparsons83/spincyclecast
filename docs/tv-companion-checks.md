@@ -1,8 +1,9 @@
 # TV Companion checks by hand
 
-What to check on the bike TV's Onn, beyond the README's short TV check. It
-assumes [the README's setup](../README.md#tv-setup) is done: both apps
-installed, the two adb grants, and YouTube's TV app signed in.
+What to check on the bike TV's Onn, beyond setup's
+[short TV check](setup.md#check-the-tv). It assumes
+[the TV setup](setup.md#tv-setup) is done: both apps installed, the two adb
+grants, and YouTube's TV app signed in.
 
 ## 1. Overlay and Ride Queue
 
@@ -35,7 +36,7 @@ installed, the two adb grants, and YouTube's TV app signed in.
       SYSTEM_ALERT_WINDOW deny`) and start a ride: the Ride Screen says "TV
       needs the overlay permission" and the show/hide button is greyed out.
       Before that ride, wizard step 4's TV chip already says so.
-      Grant it again ([README](../README.md#permissions-and-youtube-on-the-tv))
+      Grant it again ([setup](setup.md#permissions-and-youtube-on-the-tv))
       afterwards.
 - [ ] Power-cycle the Onn (unplug it), don't open the app, and start another
       ride: the chip still reads "TV: connected" and the strip shows, so the
@@ -78,10 +79,10 @@ installed, the two adb grants, and YouTube's TV app signed in.
       it is marked in the builder while on the simulated source, and not
       after switching debug settings back to Real.
 - [ ] `adb logcat -s TvCompanion` mentions the notification listener if its
-      access is missing: [grant it again](../README.md#permissions-and-youtube-on-the-tv).
+      access is missing: [grant it again](setup.md#permissions-and-youtube-on-the-tv).
 
 If the overlay never shows but the chip reads "TV: connected",
-[grant the overlay permission again](../README.md#permissions-and-youtube-on-the-tv):
+[grant the overlay permission again](setup.md#permissions-and-youtube-on-the-tv):
 `adb logcat -s TvCompanion` says when it is missing. Without it,
 YouTube can't be opened from the background either, and the chip reads "TV
 couldn't open the Ride Queue".

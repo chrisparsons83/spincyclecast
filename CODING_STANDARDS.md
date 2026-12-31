@@ -23,6 +23,12 @@ Read during review. Seams, test shape and assertion rules are in the V1 spec's
   bug, as raising `TvLinkRideTest`'s wait from 5 s to 15 s did while the link
   was losing the ride end.
 
+## Pictures
+
+- A change to a pictured screen re-records the README's pictures
+  (`./check recordRoborazziDebug`) and updates the README's words if they no
+  longer fit. Nothing compares them in CI.
+
 ## Decisions
 
 - A change that departs from an ADR's Consequences (a different library,
