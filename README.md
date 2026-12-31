@@ -2,10 +2,10 @@
 
 Ride Companion turns a BowFlex IC Bike SE and a TV into a ride you run from your
 phone. The **Ride Hub** (an Android phone) reads the bike and the **HR Strap**
-(the heart-rate monitor you wear), runs a timed **Workout** and records it. The
-**TV Companion** (a small app on a Google TV device) plays your videos in
-YouTube's own TV app and draws the **Telemetry Overlay**, the live ride numbers,
-on top.
+(the heart-rate monitor you wear), and runs and records your ride: a timed
+**Workout**, or a Free Ride with no targets. The **TV Companion** (a small app on
+a Google TV device) plays your videos in YouTube's own TV app and draws the
+**Telemetry Overlay**, the live ride numbers, on top.
 
 <img src="docs/screenshots/tv/overlay-strip.png" width="600" alt="The TV during a Workout: a video fills the screen, and a strip of cards on the right shows the time left in the step, watts against their target, knob and cadence, and heart rate">
 
@@ -94,7 +94,8 @@ One Gradle project in Kotlin, four modules:
 
 The facts that cost the most to learn, and why the app does what it does. The
 research linked below was mostly written before the hardware was tried, and it
-marks its own guesses. Where it disagrees with this page, this page is newer.
+marks its own guesses. Where it disagrees with this page, this page is newer,
+and the code has the last word.
 
 ### Reading the bike over Bluetooth
 
@@ -131,8 +132,8 @@ More: [ADR 0004](docs/adr/0004-platform-ble-behind-a-read-only-bike-radio.md),
   app embedding YouTube's player (Google blocks sign-in in embedded web views,
   so no Premium), a picture-in-picture tile (a small corner window the system
   places), and numbers on the phone only (the rider wants eyes on the TV).
-- The phone saves the Ride Queue as a **private playlist**, and the TV opens its
-  URL. Opening it from the background needs the overlay permission, granted once
+- The Ride Hub saves the Ride Queue as a **private playlist**, and the TV opens
+  its URL. Opening it from the background needs the overlay permission, granted once
   with `adb`.
 - Control is YouTube's **media session**, read through a notification listener
   (a second `adb` grant): play, pause and next. It gives title, channel and
@@ -158,8 +159,9 @@ and the [media session](https://github.com/chrisparsons83/spincyclecast/tree/res
   with **NSD** (DNS-SD). The Ride Hub finds it, so nobody types an address.
   There is no authentication: it trusts the home network.
 - Messages are **JSON**. Each side first says its protocol version. If they
-  differ, the phone asks you to update the TV Companion and rides without it.
-- The phone sends an **Overlay Frame**, exactly what the overlay shows, on each
+  differ, the Ride Hub asks you to update the TV Companion and rides without
+  it.
+- The Ride Hub sends an **Overlay Frame**, exactly what the overlay shows, on each
   second of the ride clock, and at once on a pause, resume or Signal Lost.
 - **The TV never disagrees with the phone** because it runs no ride logic. Each
   new connection starts with the whole state of the ride, and a slow link gets

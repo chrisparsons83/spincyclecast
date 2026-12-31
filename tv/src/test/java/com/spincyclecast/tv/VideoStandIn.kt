@@ -55,7 +55,8 @@ private fun DrawScope.road() {
     shape(edge, 0.4225f to HORIZON, 0.4235f to HORIZON, 0.71f to 1f, 0.695f to 1f)
     // Each dash as how far down the road it starts and ends, from 0 at the horizon to 1 at the bottom edge.
     for ((far, near) in listOf(0.05f to 0.09f, 0.15f to 0.22f, 0.32f to 0.45f, 0.62f to 0.86f)) {
-        fun x(down: Float, side: Float) = 0.415f - 0.005f * down + side * 0.008f * down
+        fun x(down: Float, side: Float) =
+            CENTRE_AT_HORIZON + CENTRE_SHIFT * down + side * DASH_HALF_WIDTH * down
         fun y(down: Float) = HORIZON + (1f - HORIZON) * down
         shape(
             Color(0xFFFFD27A),
@@ -83,3 +84,8 @@ private fun DrawScope.shape(color: Color, vararg corners: Pair<Float, Float>) {
 private fun DrawScope.at(x: Float, y: Float) = Offset(size.width * x, size.height * y)
 
 private const val HORIZON = 0.60f
+
+/** The road's centre line: where it starts, how far it has moved by the bottom edge, and a dash's half width there. */
+private const val CENTRE_AT_HORIZON = 0.415f
+private const val CENTRE_SHIFT = -0.005f
+private const val DASH_HALF_WIDTH = 0.008f

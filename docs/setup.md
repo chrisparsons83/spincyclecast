@@ -14,8 +14,8 @@ things that apply only to the maintainer are in
 - A BowFlex IC Bike SE. It is the only bike this is tested on.
 - A Bluetooth HR Strap (the heart-rate monitor you wear), chest or arm. It is
   optional: without it heart rate is left empty.
-- An Android phone (Android 12 or newer), for the **Ride Hub**, the app that
-  reads the bike and runs the ride.
+- An Android phone (Android 12 or newer). With the app on it, it is the **Ride
+  Hub**: the device that reads the bike and runs the ride.
 - A Google TV device on the bike TV, for the **TV Companion**, the app that
   draws the ride numbers over the video. It is tested on an onn. 4K Plus.
 - A PC with `adb`. From WSL, the Windows Android SDK's `adb.exe` works with
@@ -83,7 +83,7 @@ it in **Testing**: Testing sign-ins expire after 7 days.
 
 ## Getting the apps
 
-You need `hub-debug.apk` (the Ride Hub) and `tv-debug.apk` (the TV Companion),
+You need `hub-debug.apk` (the Ride Hub's app) and `tv-debug.apk` (the TV Companion),
 signed with your key. Once the devices are [paired](#wireless-adb),
 `scripts/update-devices` gets them and [installs them](#install-both-apps) in
 one go. To get them yourself, build them on your PC or let your fork's CI do it.
