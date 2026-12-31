@@ -13,6 +13,6 @@ The Ride Hub signs in to YouTube through an Android OAuth client, which Google m
 - The file is the secret (its passwords are public knowledge). Whoever holds the repo's secrets or the rider's PC holds the key.
 - A new machine needs the file copied to it, and the rider keeps a backup: a GitHub secret can't be read back.
 - A build without the file still works, signed with the machine's own debug key and a warning; it can't sign in to YouTube. Pull requests from forks and Dependabot get no secrets and build this way. A push to `main` without the secret fails CI.
-- Apps installed before the change were signed with other keys and have to be uninstalled once, which takes the Ride Hub's history with it: back up first, restore after (the README's one-time switch).
+- Apps installed before the change were signed with other keys and have to be uninstalled once, which takes the Ride Hub's history with it: back up first, restore after (`docs/setup.md`, "If the signing key changes").
 - Changing the key later means registering a new SHA-1 and another uninstall, so the key stays put.
 - A release build, if there ever is one, needs its own key; this decision covers debug builds only.

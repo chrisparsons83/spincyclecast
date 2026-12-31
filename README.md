@@ -1,345 +1,255 @@
 # Ride Companion
 
-A personal companion for riding the BowFlex IC Bike SE. The **Ride Hub** (your
-Android phone) reads the bike and the **HR Strap**, runs the **Workout** and
-records the ride. The **TV Companion** (on the bike TV's Google TV device)
-draws the **Telemetry Overlay** over the video and opens each ride's **Ride
-Queue** in YouTube's own TV app. You control everything from the phone's
-**Ride Screen**. The terms are defined in [`GLOSSARY.md`](GLOSSARY.md).
+Ride Companion turns a BowFlex IC Bike SE and a TV into a ride you run from your
+phone. The **Ride Hub** (an Android phone) reads the bike and the **HR Strap**
+(the heart-rate monitor you wear), runs a timed **Workout** and records it. The
+**TV Companion** (a small app on a Google TV device) plays your videos in
+YouTube's own TV app and draws the **Telemetry Overlay**, the live ride numbers,
+on top.
 
-Work through this page from the top: it goes from nothing to a first real ride.
+<img src="docs/screenshots/tv/overlay-strip.png" width="600" alt="The TV during a Workout: a video fills the screen, and a strip of cards on the right shows the time left in the step, watts against their target, knob and cadence, and heart rate">
 
-## What you need
+This is a personal project built for one rider, not affiliated with BowFlex or
+YouTube. You are free to fork it, but there is no promise of support.
 
-- A BowFlex IC Bike SE.
-- A Bluetooth HR Strap, chest or arm (optional: without it heart rate is left
-  empty).
-- An Android phone (Android 12 or newer), for the Ride Hub.
-- An onn. 4K Plus on the bike TV, for the TV Companion.
-- A PC with `adb`. From WSL, the Windows Android SDK's `adb.exe` works with
-  mirrored networking: put `networkingMode=mirrored` under `[wsl2]` in
-  `%UserProfile%\.wslconfig`, run `wsl --shutdown`, and point `adb` at
-  `/mnt/c/Users/<you>/AppData/Local/Android/Sdk/platform-tools/adb.exe`.
-- A YouTube Premium account.
-- A Google Cloud project (free), made below.
+## What a ride looks like
 
-## Google Cloud and YouTube sign-in
+### 1. Choose a ride
 
-The Ride Hub signs in to YouTube through your own Google Cloud project. Google
-recognises the app by its package name and the SHA-1 of the key that signed it,
-so no client ID or secret goes into the code.
+Pick a **Free Ride** (no targets) or a Workout from one of four families:
+Endurance, Intervals, Hills or Variance. The card at the top, the **Start
+Prompt**, shows how your week stands and which one to ride next.
 
-### The signing key
+<img src="docs/screenshots/hub/wizard.png" width="300" alt="Choose a ride on the phone: the week's progress, then Free Ride, Endurance, Intervals, Hills (suggested this week) and Variance, each with the shape of its steps">
 
-Both apps are signed with one key, kept outside the repo at
-`~/.config/spincyclecast/debug.keystore` and, for CI, in the repository secret
-`DEBUG_KEYSTORE_BASE64` ([ADR 0005](docs/adr/0005-shared-debug-keystore-kept-outside-the-repo.md)).
-**Back that file up** (a password manager will take it). Its SHA-1 is:
+### 2. Build the Ride Queue
 
-```
-36:25:EF:19:ED:F9:88:EE:A5:34:C2:37:89:AE:7B:1C:77:78:F0:9D
-```
+The **Ride Queue** is the list of YouTube videos the TV plays during the ride.
+The meter shows whether they last long enough. A **Fallback Channel**, a live
+channel you choose in Settings, goes at the end, so the TV keeps playing if the
+videos run out.
 
-To print it from the file (`keytool` comes with the JDK):
+<img src="docs/screenshots/hub/ride-queue.png" width="300" alt="The Ride Queue builder: a meter of video time against ride length, the queued videos ending with a live Fallback Channel, and recent videos from your subscriptions to add">
 
-```sh
-keytool -list -v -keystore ~/.config/spincyclecast/debug.keystore \
-  -storepass android -alias androiddebugkey | grep SHA1
-```
+### 3. Ride
 
-On another PC, copy the file to the same path. Only if it is lost, or you are
-setting up your own copy of this repo, make a new one, then register *its*
-SHA-1 below, put it here, and do
-[the one-time switch](#switching-to-the-shared-key-one-time):
+The phone turns sideways into the **Ride Screen**: what to do now, one row of
+live numbers, and large buttons to pause, skip the video, move or hide the
+overlay and end the ride. You watch the TV.
 
-```sh
-mkdir -p ~/.config/spincyclecast
-keytool -genkeypair -keystore ~/.config/spincyclecast/debug.keystore \
-  -storetype PKCS12 -storepass android -keypass android -alias androiddebugkey \
-  -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=Android Debug,O=Android,C=US"
-base64 -w0 ~/.config/spincyclecast/debug.keystore | gh secret set DEBUG_KEYSTORE_BASE64
-```
+<img src="docs/screenshots/hub/ride-screen.png" width="600" alt="The Ride Screen during an interval: the watt target and a cue to turn the knob up, live watts, heart rate, cadence and knob, and buttons for the overlay, pause, skip video and end ride">
 
-### The project
+### 4. Put the numbers where you want them
 
-Do this signed in to the Google account that has YouTube Premium and your
-subscriptions.
+The overlay is a strip on the left or right, as in the picture at the top, or a
+band along the top or bottom.
 
-- [ ] At [console.cloud.google.com](https://console.cloud.google.com), create a
-      project.
-- [ ] Set its OAuth audience to **Personal** mode, from
-      [the Personal mode page](https://console.cloud.google.com/auth/overview/personal).
-      **This choice can never be changed**, and only the account that created
-      the project can ever sign in to it. In exchange there is no verification,
-      no "unverified app" warning and no weekly sign-in.
-- [ ] **APIs & Services → Library → YouTube Data API v3 → Enable.**
-- [ ] **Google Auth Platform → Clients → Create client**, type **Android**,
-      package name `com.spincyclecast.hub`, and the SHA-1 above.
+<img src="docs/screenshots/tv/overlay-band.png" width="600" alt="The TV with the Telemetry Overlay as a band of four cards along the bottom of the video">
 
-**If Personal mode won't take an Android client**, make a new project (the mode
-can't be changed back) and choose **External**; then under **Google Auth
-Platform → Audience**, press **Publish app** so it reads **In production**, and
-leave it unverified. The cost: signing in shows a "Google hasn't verified this
-app" screen, which you pass with **Advanced → Go to … (unsafe)**. Don't leave
-it in **Testing**: Testing sign-ins expire after 7 days.
+### 5. If a signal drops
 
-### Check it
+**Signal Lost** means the Ride Hub has had no fresh value from the bike or the
+HR Strap for about three seconds. The phone and the TV both say so, and a lost
+bike soon pauses the ride.
 
-Once the Ride Hub is installed (below):
+<img src="docs/screenshots/tv/signal-lost.png" width="600" alt="The TV with a red banner reading Bike Signal Lost, pausing in 7 seconds, and dashes where the bike's numbers were">
 
-- [ ] Open the Ride Hub and enter your Steady Watts.
-- [ ] **Settings → Sign in to YouTube**; it then reads "Signed in".
-- [ ] Back, choose **Free Ride → Next → Add or change videos**: your
-      subscriptions' recent videos are listed in the Ride Queue builder.
+### 6. See how it went
 
-<img src="docs/screenshots/hub/ride-queue.png" width="300" alt="The Ride Queue builder: the coverage meter above the queued videos and the subscriptions feed">
+The summary charts the ride's watts and heart rate. On an Endurance ride it also
+gives **Watts at Target HR**: the average power you held with your heart rate in
+the range you aim for.
 
-The Ride Hub doesn't show Google's reason when sign-in fails, so go by what
-happens:
+<img src="docs/screenshots/hub/summary.png" width="300" alt="The ride summary: time, work, watts, heart rate and cadence, charts of watts and heart rate over the ride, and time spent in each step's target">
 
-| What's wrong | What you see | Fix |
-|---|---|---|
-| Wrong SHA-1, including an APK built without the shared key | "Couldn't open Google sign-in.", or Google's screen closes and Settings still reads "Not signed in" | Compare `apksigner verify --print-certs hub-debug.apk` (in the Android SDK's `build-tools`) with the SHA-1 on the Android client |
-| Wrong package name | The same as a wrong SHA-1 | The Android client's package name must be `com.spincyclecast.hub` |
-| YouTube Data API v3 not enabled | Sign-in works, but the builder says "Couldn't reach YouTube." | Enable it in the same project, wait a few minutes, press **Retry** |
-| Wrong audience | Google's screen refuses the account ("Access blocked"), or sign-in is asked for again after a week | Personal: sign in with the account that created the project. External: **Publish app**, so it is not in Testing |
+### 7. Keep the weeks
 
-## Getting the apps
+History shows this week's rides, rides per week, and how your fitness is moving.
 
-Once the devices are [paired](#wireless-adb), `scripts/update-devices` gets the
-apps and [installs them](#install-both-apps) in one go. To get them yourself,
-either of these gives you `hub-debug.apk` and `tv-debug.apk`, under
-`hub/build/outputs/apk/debug/` and `tv/build/outputs/apk/debug/`.
+<img src="docs/screenshots/hub/history.png" width="300" alt="History: the Start Prompt, this week's days ridden, a bar chart of rides per week and a chart of Watts at Target HR against Steady Watts">
 
-**From CI:** on GitHub, **Actions → CI**, branch `main`, the latest green run,
-download the `apks` artifact and unzip it. Or, in a clone of the repo:
+## How it works
 
-```sh
-gh run download -n apks -D apks "$(gh run list --workflow CI --branch main \
-  --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
-cd apks
+```mermaid
+flowchart LR
+    bike["BowFlex IC Bike SE"] -->|"Bluetooth: watts, cadence, resistance"| hub
+    strap["HR Strap"] -->|"Bluetooth: heart rate"| hub
+    hub["Ride Hub<br/>(Android phone)"] <-->|"Wi-Fi: JSON over a WebSocket"| tv["TV Companion<br/>(Google TV device)"]
+    tv <-->|"opens the playlist, plays,<br/>pauses, skips, reads what plays"| youtube["YouTube's TV app"]
+    hub -->|"saves the Ride Queue as a<br/>private playlist"| api["YouTube Data API"]
 ```
 
-Artifacts are kept for 90 days.
+One Gradle project in Kotlin, four modules:
 
-**Built here:** with a JDK and the Android SDK installed and the signing key in
-place, `./check assembleDebug`. Without the key it still builds, with a warning,
-but that Ride Hub can't sign in to YouTube.
+| Module | What is in it |
+|---|---|
+| [`hub`](hub/src/main/java/com/spincyclecast/hub) | The Ride Hub: screens, ride recording, Workout generator, history (Room), Bluetooth, YouTube |
+| [`tv`](tv/src/main/java/com/spincyclecast/tv) | The TV Companion: the overlay window, YouTube's TV app, a service that starts at boot |
+| [`shared`](shared/src/main/kotlin/com/spincyclecast/shared) | The messages between them and both ends of the link, in plain JVM code |
+| [`design`](design/src/main/java/com/spincyclecast/design) | The look both apps share: colours, type, cards and buttons |
 
-## TV setup
+## Building something similar?
 
-If either app is already installed from before the shared key, do
-[Wireless adb](#wireless-adb) and [Connect the phone](#connect-the-phone), then
-[the one-time switch](#switching-to-the-shared-key-one-time), which covers the
-rest of this section.
+The facts that cost the most to learn, and why the app does what it does. The
+research linked below was mostly written before the hardware was tried, and it
+marks its own guesses. Where it disagrees with this page, this page is newer.
 
-### Wireless adb
+### Reading the bike over Bluetooth
 
-- [ ] On the bike TV's Onn: **Settings → System → About**, press **Android TV
-      OS build** seven times to unlock Developer options.
-- [ ] **Settings → System → Developer options → Wireless debugging**, on.
-- [ ] In Wireless debugging, choose **Pair device with pairing code**; note the
-      pairing code and the `IP:port` it shows.
-- [ ] `adb pair <ip>:<pairing-port>` and type the pairing code.
-- [ ] `adb connect <ip>:<port>`, with the port Wireless debugging shows outside
-      the pairing dialog (it differs from the pairing port).
-- [ ] `adb devices` lists the Onn as `device`.
+- The bike advertises as **`ICSE`**, and the app finds it by that name. No
+  pairing or PIN is needed.
+- Watts, cadence and resistance arrive in FTMS (`0x1826`) **Indoor Bike Data**
+  (`0x2AD2`) about twice a second, in a 26-byte frame. That doesn't fit the
+  default MTU, so ask for a bigger one, and read the frame by its flags.
+- The resistance value is the number on the bike's console. The watts closely
+  match the console's but haven't been checked against a power meter. Speed and distance
+  are fiction (44 km/h at 56 rpm).
+- The app is **read-only**: its interface to the bike has no write operation, so
+  it can't send anything to the FTMS Control Point. There is nothing to control:
+  resistance is a hand knob, and the bike offers no target settings.
+- Heart rate comes from the HR Strap directly (`0x180D`). **Turn off the
+  console's Auto Connect HR.** When a strap pairs to the console, the bike drops
+  the phone and stops offering FTMS until it is power-cycled.
+- A strap may have a **random Bluetooth address**. Android assumes a bare
+  address is public until a scan says otherwise, so scan for a remembered strap
+  before connecting, or it can fail after Bluetooth restarts.
 
-### Connect the phone
+More: [ADR 0004](docs/adr/0004-platform-ble-behind-a-read-only-bike-radio.md),
+[what the real bike showed](https://github.com/chrisparsons83/spincyclecast/issues/8),
+[BLE research](https://github.com/chrisparsons83/spincyclecast/blob/research/bowflex-ble/research/bowflex-ble.md),
+[`AndroidBikeRadio`](hub/src/main/java/com/spincyclecast/hub/telemetry/AndroidBikeRadio.kt),
+[`IndoorBikeData`](hub/src/main/java/com/spincyclecast/hub/telemetry/IndoorBikeData.kt),
+[`StrapConnection`](hub/src/main/java/com/spincyclecast/hub/telemetry/StrapConnection.kt).
 
-- [ ] On the phone, unlock Developer options (**Settings → About phone**, press
-      **Build number** seven times), turn on **USB debugging** or **Wireless
-      debugging**, and connect it. `adb devices` now lists both.
-- [ ] Note each one's name from `adb devices`. The commands below use them:
+### Playing YouTube with no ads
 
-```sh
-TV=<ip>:<port>
-PHONE=<the phone's serial>
-```
+- Videos play in **YouTube's own TV app**, signed in with Premium, and the TV
+  Companion draws an overlay on top. No ads was a hard requirement.
+- Rejected: a custom Cast receiver (Premium likely doesn't apply), our own TV
+  app embedding YouTube's player (Google blocks sign-in in embedded web views,
+  so no Premium), a picture-in-picture tile (a small corner window the system
+  places), and numbers on the phone only (the rider wants eyes on the TV).
+- The phone saves the Ride Queue as a **private playlist**, and the TV opens its
+  URL. Opening it from the background needs the overlay permission, granted once
+  with `adb`.
+- Control is YouTube's **media session**, read through a notification listener
+  (a second `adb` grant): play, pause and next. It gives title, channel and
+  position but **no video ID**, so videos are matched by title and channel.
+- The Data API can't read Watch Later. A Google project left in "Testing" asks
+  you to sign in again every 7 days.
+- **The overlay sits outside YouTube's rules.** That was accepted here because
+  this is one rider's sideloaded app, in no store. If it breaks, rides carry on
+  with the Ride Screen alone.
 
-### Install both apps
+More: [ADR 0001](docs/adr/0001-onn-google-tv-with-youtube-app-and-overlay.md),
+research on [Android TV](https://github.com/chrisparsons83/spincyclecast/blob/research/android-tv-youtube/research/android-tv-youtube.md),
+[Cast](https://github.com/chrisparsons83/spincyclecast/blob/research/cast-receiver-youtube/research/cast-receiver-youtube.md)
+and the [Data API](https://github.com/chrisparsons83/spincyclecast/blob/research/youtube-data-api/research/youtube-data-api.md),
+the probe apps for the [overlay](https://github.com/chrisparsons83/spincyclecast/tree/research/onn-overlay-probe/probes)
+and the [media session](https://github.com/chrisparsons83/spincyclecast/tree/research/onn-media-session-probe/probes),
+[`AndroidYouTubePlayer`](tv/src/main/java/com/spincyclecast/tv/AndroidYouTubePlayer.kt),
+[`RidePlaylists`](hub/src/main/java/com/spincyclecast/hub/queue/RidePlaylists.kt).
 
-`scripts/update-devices` puts the current Ride Hub on the phone and the current
-TV Companion on the bike TV's Onn, and opens TV Companion again. It needs a
-clone of the repo, the [GitHub CLI](https://cli.github.com) signed in, and a
-file naming your two devices by serial, `~/.config/spincyclecast/devices`:
+### Linking the phone and the TV
 
-```
-phone=<the phone's serial>
-bike_tv=<the bike TV Onn's serial>
-```
+- The TV Companion runs a WebSocket server and advertises it on the home network
+  with **NSD** (DNS-SD). The Ride Hub finds it, so nobody types an address.
+  There is no authentication: it trusts the home network.
+- Messages are **JSON**. Each side first says its protocol version. If they
+  differ, the phone asks you to update the TV Companion and rides without it.
+- The phone sends an **Overlay Frame**, exactly what the overlay shows, on each
+  second of the ride clock, and at once on a pause, resume or Signal Lost.
+- **The TV never disagrees with the phone** because it runs no ride logic. Each
+  new connection starts with the whole state of the ride, and a slow link gets
+  the newest frame, not a backlog. With no frames the overlay dims, then hides.
+- The ride never waits for the TV.
 
-`adb -s "$PHONE" shell getprop ro.serialno` prints a serial (`"$TV"` for the
-Onn). Then, from the repo:
+More: [ADR 0002](docs/adr/0002-native-kotlin-for-both-apps-with-fake-telemetry-sources.md),
+[Android stack research](https://github.com/chrisparsons83/spincyclecast/blob/research/android-stack/research/android-stack.md),
+[`LinkMessages`](shared/src/main/kotlin/com/spincyclecast/shared/LinkMessages.kt),
+[both ends of the link](shared/src/main/kotlin/com/spincyclecast/shared/link),
+[`TvLink`](hub/src/main/java/com/spincyclecast/hub/tv/TvLink.kt),
+[`TvCompanion`](tv/src/main/java/com/spincyclecast/tv/TvCompanion.kt).
 
-```sh
-scripts/update-devices           # main's latest green CI build
-scripts/update-devices --local   # this checkout, built here
-```
+### Workouts on a bike the app can't control
 
-It finds each device by its serial, so changed addresses don't matter; only a
-lapsed pairing needs you, and it prints the steps. Under WSL it uses the Windows
-SDK's `adb.exe`; set `ADB` to use another. It ends with a line per device, such
-as `Phone: 0.1.149 → 0.1.151`. It installs nothing while a ride is in progress,
-never uninstalls, and with `--local` keeps a Ride Hub that raises the database
-schema off the phone. If it can't reach the phone it can't tell whether a ride is
-on, so it warns you and still updates the Onn.
+- The app can't change the resistance, so it **cues** you: a watt target, a
+  cadence range, and the knob number that should get you there.
+- Every target is a percentage of your **Steady Watts**, the power you can hold
+  steadily, give or take 5 points. It changes only when you accept a suggestion:
+  from your Watts at Target HR over recent Endurance rides, or after two weeks
+  off.
+- The knob number is **learned from your own rides** (what each resistance gave
+  at each cadence). Until there is enough data there is none, and it never
+  extrapolates.
+- One cue at a time: cadence first, then the knob. Warm-up and cool-down put
+  watts first.
+- On Endurance rides **heart rate wins** from minute 10. Outside your range it
+  asks for about 15 W less or more, at most every 90 seconds, because heart rate
+  lags. It then stops cueing the knob, so it never pushes you back up as heart
+  rate drifts.
 
-The version is at the bottom of the Ride Hub's **Settings** and in the title of
-TV Companion. Its last number counts the commits of `main` the build came from;
-a build off `main` adds its commit, and `-dirty` for uncommitted changes.
+More: research on
+[cueing](https://github.com/chrisparsons83/spincyclecast/blob/research/manual-resistance-cueing/research/manual-resistance-cueing.md)
+and [training](https://github.com/chrisparsons83/spincyclecast/blob/research/adaptive-training/research/adaptive-training.md)
+(not all of it was adopted),
+[`WorkoutGenerator`](hub/src/main/java/com/spincyclecast/hub/workout/WorkoutGenerator.kt),
+[`CueEngine`](hub/src/main/java/com/spincyclecast/hub/ride/CueEngine.kt),
+[`KnobHintTable`](hub/src/main/java/com/spincyclecast/hub/ride/KnobHintTable.kt),
+[`SteadyWattsAdvisor`](hub/src/main/java/com/spincyclecast/hub/workout/SteadyWattsAdvisor.kt).
 
-**By hand,** if the script won't do:
+### Testing without pedalling
 
-```sh
-adb -s "$TV" install -r tv/build/outputs/apk/debug/tv-debug.apk
-adb -s "$PHONE" install -r hub/build/outputs/apk/debug/hub-debug.apk
-```
+- Coding agents built this and can't pedal, so live numbers come from a
+  **Telemetry Source**: the real bike and strap, a simulated ride, or a replay
+  of a recorded one.
+- Simulated and replayed rides use the **Sandbox**, a throwaway copy of the
+  history, so a fake ride never changes what the real rider is offered.
+- The bike radio, strap radio, YouTube Data API and YouTube's TV app each sit
+  behind a **narrow interface** that tests fake.
+- The link is never faked: each app's tests run the other end for real.
 
-### Permissions and YouTube on the TV
+More: [ADR 0002](docs/adr/0002-native-kotlin-for-both-apps-with-fake-telemetry-sources.md),
+[ADR 0003](docs/adr/0003-sandbox-database-for-simulated-and-replayed-rides.md),
+[ADR 0004](docs/adr/0004-platform-ble-behind-a-read-only-bike-radio.md),
+[`TelemetrySource`](hub/src/main/java/com/spincyclecast/hub/telemetry/TelemetrySource.kt),
+[`BikeRadio`](hub/src/main/java/com/spincyclecast/hub/telemetry/BikeRadio.kt),
+[`YouTubeGateway`](hub/src/main/java/com/spincyclecast/hub/youtube/YouTubeGateway.kt),
+[`YouTubePlayer`](tv/src/main/java/com/spincyclecast/tv/YouTubePlayer.kt).
 
-- [ ] Let the TV Companion draw over other apps:
+## Set it up
 
-```sh
-adb -s "$TV" shell appops set com.spincyclecast.tv SYSTEM_ALERT_WINDOW allow
-```
+You need:
 
-- [ ] Let it read and drive YouTube's media session (Watch Progress, Skip
-      video, pausing the video with the ride):
+- A BowFlex IC Bike SE, and optionally a Bluetooth HR Strap.
+- An Android phone (Android 12 or newer).
+- A Google TV device on the bike TV. It is tested on an onn. 4K Plus.
+- A YouTube Premium account and a free Google Cloud project.
+- A PC with `adb`, to install the apps you build or your fork's CI builds.
 
-```sh
-adb -s "$TV" shell cmd notification allow_listener com.spincyclecast.tv/com.spincyclecast.tv.MediaSessionListener
-```
+Then follow **[docs/setup.md](docs/setup.md)**, from nothing to a first ride.
 
-- [ ] Sign in to YouTube's own TV app on the Onn with your Premium account, the
-      same account the Ride Hub signs in to.
-- [ ] Open **TV Companion** from the Onn's apps row. It shows "Overlay
-      permission: granted" and "Media session access: allowed". Opening it once
-      is only needed after an install, since it starts by itself at boot.
-
-## Check the TV
-
-- [ ] Phone and Onn on the same Wi-Fi.
-- [ ] On the phone, sign in to YouTube ([Check it](#check-it) above), then at
-      the bottom of the first screen open **Debug settings** and choose
-      **Simulated ride**.
-- [ ] Choose **Free Ride → Next → Add or change videos**, add two ordinary
-      videos (no live streams), **Done**. Before you start, the TV chip on
-      this last step reads "TV: connected"; then **Start ride**.
-- [ ] The Ride Screen's chip reads "TV: connected", then "TV: playing the Ride
-      Queue".
-- [ ] A strip on the right of the TV shows the numbers, changing every second.
-- [ ] YouTube's TV app opens on your two videos and plays them with no ads.
-- [ ] The Ride Screen's first chip reads "Simulated": these numbers are a
-      script, not your bike.
-- [ ] End the ride.
-- [ ] Switch back to **Debug settings → Real bike and HR Strap** (or press
-      **Use the real bike** on the first screen's warning card).
-
-The Ride Screen during a Workout, and the strip it puts on the TV:
-
-<img src="docs/screenshots/hub/ride-screen.png" width="600" alt="The Ride Screen mid-Workout, with the TV chip reading TV: connected">
-
-<img src="docs/screenshots/tv/overlay-strip.png" width="600" alt="The Telemetry Overlay as a strip on the right of the TV during a Workout">
-
-_Photo of the bike TV mid-ride goes here._
-<!-- Add the photo as docs/screenshots/bike-tv.jpg and replace the line above with:
-<img src="docs/screenshots/bike-tv.jpg" width="600" alt="The bike TV mid-ride">
--->
-
-The overlay pad's arrows move the overlay to another side; at the top or bottom
-it is a band:
-
-<img src="docs/screenshots/tv/overlay-band.png" width="600" alt="The Telemetry Overlay as a band along the bottom of the TV">
-
-Anything amiss, and everything else the TV should do, is in the
-[checks by hand](docs/tv-companion-checks.md).
-
-## Switching to the shared key (one time)
-
-Skip this on a device that has never had the app. Apps installed before the
-shared key were signed with another one, so Android refuses to install over
-them: each has to be uninstalled once, **and uninstalling the Ride Hub deletes
-its history**.
-
-- [ ] On the phone: **Settings → Export backup**, saving the zip to Downloads.
-- [ ] Copy it off the phone, and check the copy is there:
-
-```sh
-adb -s "$PHONE" pull /sdcard/Download/ride-companion-backup-<date>.zip .
-```
-
-- [ ] Uninstall both:
-
-```sh
-adb -s "$PHONE" uninstall com.spincyclecast.hub
-adb -s "$TV" uninstall com.spincyclecast.tv
-```
-
-- [ ] [Install the new APKs](#install-both-apps).
-- [ ] Open the Ride Hub. It asks for Steady Watts before anything else: enter
-      any number (the restore replaces it), then **Settings → Restore backup →
-      Choose backup**.
-- [ ] Redo [the two adb grants and open TV Companion](#permissions-and-youtube-on-the-tv)
-      (uninstalling cleared them).
-- [ ] On the phone, sign in to YouTube again. Then press **Allow Bluetooth**
-      on the first screen.
-
-## First ride
-
-Start with a dry run, no bike needed:
-
-- [ ] At the bottom of the first screen open **Debug settings** and choose
-      **Simulated ride**. A simulated ride uses the **Sandbox**, a throwaway
-      copy of your history, so nothing reaches real history.
-- [ ] Ride a Workout for a few minutes, then end it.
-- [ ] Switch back to **Debug settings → Real bike and HR Strap**; it reads
-      "Using real history".
-
-Then set up the Ride Hub for real:
-
-- [ ] Set your **Steady Watts**: the power you can ride steadily for an hour of
-      Endurance. Every Workout target is scaled from it. If you typed a rough
-      number earlier, change it in **Settings**.
-- [ ] Press **Allow Bluetooth** on the first screen and allow Nearby devices.
-      The notification permission is asked for when you first start a ride.
-- [ ] **Settings → Sign in to YouTube**, if it doesn't already read "Signed in".
-- [ ] **Settings → Endurance HR band**: set its low and high.
-- [ ] **Settings → Fallback Channel**: choose a channel that is usually live, so
-      the TV keeps playing if your videos run out.
-
-For the real ride:
-
-- [ ] Pedal to wake the bike, put on the HR Strap and check it's on.
-- [ ] On the bike's console, turn off **Auto Connect HR**, then confirm it on
-      the Ride Hub's "Set up your bike" card. The HR Strap connects to the
-      phone, never the console.
-- [ ] Choose a ride. The first screen suggests one from your week:
-
-<img src="docs/screenshots/hub/wizard.png" width="300" alt="Wizard step 1: the Start Prompt above Free Ride and the Workout Families">
-
-- [ ] Build the Ride Queue, press **Start ride** and get on.
-
-If the bike's or HR Strap's signal is lost mid-ride (Signal Lost), the phone
-and the TV both say so, and a lost bike pauses the ride:
-
-<img src="docs/screenshots/tv/signal-lost.png" width="600" alt="The Signal Lost banner along the top of the TV, beside the overlay strip">
-
-When you end the ride you get its summary, and History (the 📈 on the first
-screen) keeps the weeks:
-
-<img src="docs/screenshots/hub/summary.png" width="300" alt="The summary after an Endurance ride"> <img src="docs/screenshots/hub/history.png" width="300" alt="History: this week, rides per week and fitness">
+It is **only tested on the IC Bike SE**. Another bike would need code changes,
+because the app looks for the advertised name `ICSE`.
 
 ## For developers
 
-Start at [`AGENTS.md`](AGENTS.md). `./check` runs what CI runs, and the
-trade-offs are in [`docs/adr/`](docs/adr).
+Start at [`AGENTS.md`](AGENTS.md). Terms are defined in
+[`GLOSSARY.md`](GLOSSARY.md) and the trade-offs are in [`docs/adr/`](docs/adr).
+`./check` runs what CI runs.
 
-The screenshots above are drawn from fixed sample data by each app's
-`ScreenshotTest`. Re-record them after changing a screen with:
+The pictures on this page are drawn from sample data by each app's
+`ScreenshotTest`. Re-record them with:
 
 ```sh
 ./check recordRoborazziDebug
 ```
 
-Nothing compares them in CI.
+Nothing compares them in CI, so **a pull request that changes a pictured screen
+should re-record the pictures**, and update this page's words if they no longer
+fit.
+
+## Licence
+
+[MIT](LICENSE). The bundled Inter font keeps
+[its own licence](design/INTER-LICENSE.txt).
