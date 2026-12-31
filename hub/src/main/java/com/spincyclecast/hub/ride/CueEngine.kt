@@ -219,7 +219,8 @@ class CueEngine(
  * The cue back into [band], or null when there is none to give. With
  * [wattsFirst], watts in [wattBand] need nothing, and there is no cue that
  * would push them further out; with no watts, the cadence is judged alone.
- * The cue and the Telemetry Overlay both go by this.
+ * The cue goes by this in every step, and the Telemetry Overlay in matched
+ * steps; it colours the other steps by its own rule.
  */
 internal fun cadenceChange(
     cadenceRpm: Double?,

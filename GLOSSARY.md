@@ -118,6 +118,10 @@ _Avoid_: Fitness Baseline, FTP, threshold, target watts
 The range of RPM a step asks for; in most steps, the RPM that gives the step's watts at the knob the rider is using, so the two targets always agree.
 _Avoid_: RPM window, cadence range, target RPM
 
+**Matched step**:
+A step whose Cadence Band follows the rider's knob: every step of Intervals and Variance Workouts, and every step of Hills Workouts except climbs.
+_Avoid_: adaptive step, dynamic step
+
 **Endurance HR band**:
 The range of heart rates the rider aims to stay in on an Endurance ride, set by the rider; each ride keeps the band it was ridden to.
 _Avoid_: HR zone, target zone, Zone 2

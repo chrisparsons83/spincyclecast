@@ -64,8 +64,8 @@ class CadenceCurves private constructor(private val curves: Map<Int, CadenceCurv
     }
 }
 
-/** The mean watts of the [samples] Samples ridden at [rpm]. */
-private data class CurvePoint(val rpm: Int, val watts: Double, val samples: Int)
+/** The mean watts of the [sampleCount] Samples ridden at [rpm]. */
+private data class CurvePoint(val rpm: Int, val watts: Double, val sampleCount: Int)
 
 /** One knob's curve: at least two points, by rising cadence, with watts that never fall. */
 private class CadenceCurve(private val points: List<CurvePoint>) {
@@ -117,7 +117,7 @@ private fun List<CurvePoint>.neverFalling(): List<CurvePoint> {
     }
 }
 
-private fun List<CurvePoint>.meanWatts(): Double = sumOf { it.watts * it.samples } / sumOf { it.samples }
+private fun List<CurvePoint>.meanWatts(): Double = sumOf { it.watts * it.sampleCount } / sumOf { it.sampleCount }
 
 /** How long the cadence must have held before a Sample's watts belong to it. */
 private const val STEADY_SECONDS = 5
