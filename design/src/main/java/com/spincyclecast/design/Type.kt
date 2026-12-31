@@ -46,10 +46,7 @@ object RideHubType {
     val LiveNumbers = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 34.sp)
         .withTabularFigures()
 
-    /** The Ride Screen's Pause label. */
-    val PauseLabel = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 34.sp)
-
-    /** The Ride Screen's other big button labels. */
+    /** The Ride Screen's big button labels. */
     val BigButtonLabel = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp)
 }
 

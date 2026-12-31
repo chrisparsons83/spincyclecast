@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -108,9 +107,10 @@ fun RideScreen(
 
 /**
  * Large controls with the live numbers kept to one compact row, since the
- * rider watches the TV. Pause / Resume is the largest button, with a PAUSED chip
- * while paused. The row also shows the time left, and chips say which of the
- * bike, HR Strap and TV Companion are up. A full-width bar warns when the bike
+ * rider watches the TV. The overlay pad gets the most room, about half the
+ * controls strip; Pause / Resume is as tall as the strip and its one gradient
+ * button, with a PAUSED chip while paused. The row also shows the time left, and
+ * chips say which of the bike, HR Strap and TV Companion are up. A full-width bar warns when the bike
  * or HR Strap is Signal Lost; that device's chip says so, and its numbers show
  * no value with a small red mark. A Workout adds a one-line step readout with its Cadence Band
  * or knob hint, time in band and one cue. The TV chip also says whether it is playing the
@@ -229,14 +229,14 @@ fun RideScreen(
                     }
                 }
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OverlayPad(overlay, onDockOverlay, onToggleOverlay, Modifier.fillMaxHeight().width(280.dp))
+                    OverlayPad(overlay, onDockOverlay, onToggleOverlay, Modifier.weight(OVERLAY_PAD_WEIGHT).fillMaxHeight())
                     GradientButton(
                         onClick = if (paused) onResume else onPause,
-                        modifier = Modifier.weight(2f).fillMaxHeight(),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     ) {
                         Text(
                             stringResource(if (paused) R.string.resume else R.string.pause),
-                            style = RideHubType.PauseLabel,
+                            style = RideHubType.BigButtonLabel,
                         )
                     }
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -426,6 +426,12 @@ private fun failureMessage(failure: PlaylistFailure): String = when (failure) {
 /** No padding above or below, so a button the notices have squeezed keeps its label whole. */
 private val SHRINKING_PADDING = PaddingValues(horizontal = 16.dp)
 
+/** The overlay pad's share of the controls strip's width, to 1 each for Pause / Resume and the column beside it. */
+private const val OVERLAY_PAD_WEIGHT = 2.3f
+
+/** The width of the pad's middle column, to 1 each for ◀ and ▶ beside it. */
+private const val PAD_MIDDLE_WEIGHT = 1.9f
+
 /** The most height the videos named take: a line and the top of the next, which shows there is more. */
 private val NOTICE_HEIGHT = 28.dp
 
@@ -451,7 +457,9 @@ private fun ConnectionChip(
 
 /**
  * Four arrows that dock the Telemetry Overlay to their side, the one it is on
- * marked, around a centre button that shows or hides it.
+ * marked, around a centre button that shows or hides it. Laid out like the TV:
+ * ◀ and ▶ run the full height at either edge, and ▲, show / hide and ▼ are
+ * stacked between them.
  */
 @Composable
 private fun OverlayPad(
@@ -482,30 +490,27 @@ private fun OverlayPad(
             Text(arrow, style = RideHubType.BigButtonLabel)
         }
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val cell = Modifier.fillMaxHeight()
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
-            Arrow(OverlaySide.Top, cell.width(88.dp))
-        }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Arrow(OverlaySide.Left, cell.width(64.dp))
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val edgeCell = Modifier.weight(1f).fillMaxHeight()
+        Arrow(OverlaySide.Left, edgeCell)
+        Column(Modifier.weight(PAD_MIDDLE_WEIGHT).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val middleCell = Modifier.weight(1f).fillMaxWidth()
+            Arrow(OverlaySide.Top, middleCell)
             GlassButton(
                 onClick = onToggle,
                 enabled = !overlay.permissionMissing,
                 contentPadding = PaddingValues(horizontal = 4.dp),
-                modifier = cell.weight(1f),
+                modifier = middleCell,
             ) {
                 Text(
                     stringResource(if (overlay.visible) R.string.hide_overlay else R.string.show_overlay),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = RideHubType.BigButtonLabel,
                     textAlign = TextAlign.Center,
                 )
             }
-            Arrow(OverlaySide.Right, cell.width(64.dp))
+            Arrow(OverlaySide.Bottom, middleCell)
         }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
-            Arrow(OverlaySide.Bottom, cell.width(88.dp))
-        }
+        Arrow(OverlaySide.Right, edgeCell)
     }
 }
 
